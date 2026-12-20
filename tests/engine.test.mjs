@@ -1,0 +1,374 @@
+// Engine tests. Run with:  npm test
+// The engine lives inside index.html (<script id="engine">); the test pulls it out of the page,
+// so what is tested is exactly what players get.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const m = html.match(/<script id="engine">([\s\S]*?)<\/script>/);
+if (!m) throw new Error('engine script not found in index.html');
+const E = new Function(m[1] + ';return Engine')();
+
+const $ = x => Math.round(x * 100);                       // 1.50 -> 150 cents
+const ev = s => E.evaluate(s.split(' '));
+const beats = (a, b) => ev(a).score > ev(b).score;
+const ties = (a, b) => ev(a).score === ev(b).score;
+const name = s => E.handName(ev(s));
+const table = stacks => E.createTable(stacks.map((st, i) => ({ name: 'P' + i, stack: $(st), bot: true, style: 'solid' })));
+// start a hand with these hole cards ({seat: ['AS','KD']}) and board, the rest shuffled
+const deal = (t, button, holes = {}, board = []) => E.startHand(t, { button, deck: E.stackDeck(t, button, holes, board, 99) });
+const A = (t, type, to) => E.act(t, to == null ? { type } : { type, to: $(to) });
+const stacks = t => t.seats.map(s => s.stack / 100);
+
+test('deck: 52 different cards; the same seed gives the same shuffle, another seed a different one', () => {
+  const a = E.shuffle(12345), b = E.shuffle(12345), c = E.shuffle(54321);
+  assert.equal(a.length, 52);
+  assert.equal(new Set(a).size, 52);
+  assert.deepEqual(a, b);
+  assert.notDeepEqual(a, c);
+});
+
+test('hand ranking: every category beats the one below it, with its name', () => {
+  const ladder = [
+    ['AS KD 9H 7C 5S 3D 2H', 'High card, Ace'],
+    ['QS QD 9H 7C 5S 3D 2H', 'Pair of Queens'],
+    ['QS QD 9H 9C 5S 3D 2H', 'Two pair, Queens and Nines'],
+    ['7S 7D 7H KC 5S 3D 2H', 'Three of a kind, Sevens'],
+    ['9S 8D 7H 6C 5S KD 2H', 'Straight, Nine high'],
+    ['AH JH 8H 4H 2H KS QD', 'Flush, Ace high'],
+    ['3S 3D 3H KC KS 9D 2H', 'Full house, Threes full of Kings'],
+    ['5S 5D 5H 5C KS 9D 2H', 'Four of a kind, Fives'],
+    ['9H 8H 7H 6H 5H KS AD', 'Straight flush, Nine high'],
+    ['AH KH QH JH TH 2S 3D', 'Royal flush']
+  ];
+  ladder.forEach(([h, n], i) => {
+    assert.equal(name(h), n);
+    if (i) assert.ok(beats(h, ladder[i - 1][0]), `${n} should beat ${ladder[i - 1][1]}`);
+  });
+});
+
+test('kickers decide hands of the same rank', () => {
+  assert.ok(beats('AS AD KH 7C 5S 3D 2H', 'AH AC QH 7D 5C 3S 2D'), 'pair: K kicker beats Q');
+  assert.ok(beats('AS AD KH 9C 5S 3D 2H', 'AH AC KD 8C 5C 3S 2D'), 'pair: third kicker');
+  assert.ok(beats('KS KD 4H 4C AS 3D 2H', 'KH KC 4D 4S QS 3S 2D'), 'two pair: kicker');
+  assert.ok(beats('KS KD 5H 5C 2S 3D 7H', 'KH KC 4D 4S AS 3S 7D'), 'two pair: second pair before kicker');
+  assert.ok(beats('7S 7D 7H AC 4S 3D 2H', '7S 7D 7H KC QS 3D 2H'), 'trips: kicker');
+  assert.ok(beats('AH JH 9H 4H 2H', 'AD JD 8D 4D 2D'), 'flush: third card');
+  assert.ok(beats('9S 9D 9H 9C AS', '9S 9D 9H 9C KS'), 'quads: kicker');
+  assert.ok(beats('AS KD 9H 7C 4S', 'AH KC 9D 7S 3S'), 'high card: fifth card');
+  assert.ok(beats('QS QD QH 2C 2S', 'JS JD JH AC AS'), 'full house: trips first');
+  assert.ok(beats('QS QD QH 3C 3S', 'QS QD QH 2C 2S 9H 8D'), 'full house: then the pair');
+});
+
+test('wheel straight: A-2-3-4-5 is a five-high straight, the lowest one', () => {
+  assert.equal(name('AS 2D 3H 4C 5S 9D JH'), 'Straight, Five high');
+  assert.ok(beats('6S 2D 3H 4C 5S 9D JH', 'AS 2D 3H 4C 5S 9D JH'), 'six-high beats the wheel');
+  assert.ok(beats('AS 2D 3H 4C 5S 9D JH', '9S 9D 9H 4C 5S 2D JH'), 'the wheel beats trips');
+  assert.equal(name('AH 2H 3H 4H 5H KS KD'), 'Straight flush, Five high');
+  assert.equal(name('AS KD QH JC TS 2D 3H'), 'Straight, Ace high');
+  assert.equal(name('KS AD 2H 3C 4S 9D 8H'), 'High card, Ace', 'no wrap-around K-A-2-3-4');
+});
+
+test('ties: equal hands score the same; best five of seven is used', () => {
+  assert.ok(ties('AS KS QD JC TH 2D 3C', 'AS KS QD JC TH 4H 4D'), 'board straight plays for both');
+  assert.ok(ties('AS AD KH QC JS 3D 2H', 'AH AC KD QS JD 4C 3S'), 'same pair and same three kickers');
+  assert.ok(ties('7S 7D 7H 7C AS 2D', '7S 7D 7H 7C AH KD'), 'quads with the same kicker');
+  assert.equal(name('KS KD 9H 9C 4S 4D AH'), 'Two pair, Kings and Nines', 'three pairs: best two plus kicker');
+  assert.ok(ties('KS KD 9H 9C 4S 4D AH', 'KS KD 9H 9C 2S 2D AH'), 'third pair does not count');
+  assert.equal(name('9S 9D 9H 4C 4S 4D 2H'), 'Full house, Nines full of Fours', 'two sets make a full house');
+  assert.equal(name('AH KH 9H 7H 5H 3H 2D'), 'Flush, Ace high');
+  assert.ok(ties('AH KH 9H 7H 5H 3H', 'AH KH 9H 7H 5H 2H'), 'six of a suit: the top five count');
+  const b = E.best5('AH KH 9H 7H 5H 3H 2D'.split(' '));
+  assert.deepEqual([...b.cards].sort(), ['5H', '7H', '9H', 'AH', 'KH'].sort());
+  const w = E.best5('AS 2D 3H 4C 5S KD KH'.split(' '));
+  assert.deepEqual([...w.cards].sort(), ['2D', '3H', '4C', '5S', 'AS'].sort(), 'wheel cards');
+});
+
+test('blinds and order, 6 seats: SB and BB left of the button, UTG first before the flop, SB first after', () => {
+  const t = table([100, 100, 100, 100, 100, 100]);
+  deal(t, 0);
+  const h = t.hand;
+  assert.equal(h.sb, 1); assert.equal(h.bb, 2); assert.equal(h.toAct, 3);
+  assert.deepEqual(stacks(t), [100, 99, 98, 100, 100, 100]);
+  assert.equal(h.players[1].label, 'SB 1.00'); assert.equal(h.players[2].label, 'BB 2.00');
+  for (const i of [3, 4, 5, 0]) { assert.equal(h.toAct, i); A(t, 'call'); }
+  assert.equal(h.toAct, 1); A(t, 'call');
+  assert.equal(h.toAct, 2, 'big blind gets the option');
+  const L = E.legal(t);
+  assert.ok(L.canCheck && L.canRaise);
+  A(t, 'check');
+  assert.equal(h.street, 'flop'); assert.equal(h.board.length, 3);
+  assert.equal(h.toAct, 1, 'small blind acts first after the flop');
+  assert.equal(E.potTotal(h), $(12));
+});
+
+test('heads-up: the button posts the small blind and acts first before the flop, last after', () => {
+  const t = table([100, 100]);
+  deal(t, 1);
+  const h = t.hand;
+  assert.equal(h.sb, 1); assert.equal(h.bb, 0); assert.equal(h.toAct, 1);
+  A(t, 'call'); A(t, 'check');
+  assert.equal(h.street, 'flop');
+  assert.equal(h.toAct, 0, 'big blind first after the flop');
+  deal(table([100, 100]), 0);
+});
+
+test('min-raise: at least the big blind, then at least the last raise; bad amounts are refused', () => {
+  const t = table([100, 100, 100, 100]);
+  deal(t, 0);                                   // SB 1, BB 2, UTG 3
+  assert.equal(E.legal(t).minTo, $(4));
+  assert.throws(() => A(t, 'raise', 3), RangeError);
+  assert.throws(() => A(t, 'check'), /cannot check/);
+  A(t, 'raise', 6);                             // raises by 4
+  assert.equal(t.hand.players[3].label, 'Raise to 6.00');
+  assert.equal(E.legal(t).minTo, $(10), 'next raise must be by 4 more');
+  assert.throws(() => A(t, 'raise', 9), RangeError);
+  A(t, 'raise', 15);                            // by 9
+  assert.equal(E.legal(t).minTo, $(24));
+  assert.throws(() => A(t, 'raise', 101), RangeError, 'not more than the stack');
+  A(t, 'fold'); A(t, 'fold'); A(t, 'call');
+  assert.equal(t.hand.street, 'flop');
+  assert.equal(E.legal(t).minTo, $(2), 'a new street starts at a minimum bet of the big blind');
+  assert.ok(E.legal(t).isBet);
+  A(t, 'raise', 5);
+  assert.equal(t.hand.players[3].label, 'Bet 5.00');
+});
+
+test('an all-in short of a full raise does not reopen the betting for players who already acted', () => {
+  const t = table([100, 100, 7]);
+  deal(t, 0);                                   // button 0 acts first three-handed; SB 1, BB 2 (7.00 stack)
+  A(t, 'raise', 6);                             // by 4
+  A(t, 'call');                                 // SB
+  A(t, 'raise', 7);                             // BB all-in: only 1.00 more
+  assert.equal(t.hand.players[2].label, 'All-in 7.00');
+  let L = E.legal(t);
+  assert.equal(L.seat, 0); assert.equal(L.toCall, $(1)); assert.equal(L.canRaise, false);
+  A(t, 'call');
+  L = E.legal(t); assert.equal(L.seat, 1); assert.equal(L.canRaise, false);
+  A(t, 'call');
+  assert.equal(t.hand.street, 'flop');
+  assert.equal(E.potTotal(t.hand), $(21));
+});
+
+test('...but a player who has not acted yet may still raise over it', () => {
+  const t = table([100, 100, 100, 100, 7]);
+  deal(t, 0);                                   // SB 1, BB 2, then 3, 4 (7.00), 0
+  A(t, 'raise', 6);                             // seat 3, by 4
+  A(t, 'raise', 7);                             // seat 4 all-in, by 1
+  A(t, 'fold');                                 // button
+  let L = E.legal(t);
+  assert.equal(L.seat, 1); assert.ok(L.canRaise); assert.equal(L.minTo, $(11), 'min stays a full raise of 4 over 7');
+  A(t, 'fold');
+  L = E.legal(t); assert.equal(L.seat, 2); assert.ok(L.canRaise, 'BB has not acted yet');
+  A(t, 'call');
+  L = E.legal(t); assert.equal(L.seat, 3); assert.equal(L.canRaise, false); assert.equal(L.toCall, $(1));
+});
+
+test('an uncalled bet goes back; a hand everyone folds to is won without a showdown', () => {
+  const t = table([100, 100, 100]);
+  deal(t, 0);
+  A(t, 'raise', 10); A(t, 'fold'); A(t, 'fold');
+  const h = t.hand;
+  assert.equal(h.phase, 'done');
+  assert.deepEqual(h.refunds, [{ seat: 0, amount: $(8), street: 'preflop' }]);
+  assert.deepEqual(stacks(t), [103, 99, 98]);
+  assert.equal(h.results[0].won, $(5)); assert.equal(h.results[0].net, $(3));
+  assert.equal(h.results[0].shown, false, 'no cards shown when nobody called');
+
+  const u = table([1000, 300]);
+  deal(u, 0, { 0: ['AS', 'AD'], 1: ['KS', 'KD'] }, ['2C', '7D', '9H', '3S', '4C']);
+  A(u, 'raise', 1000);                          // button (SB) shoves 1,000
+  A(u, 'call');                                 // BB calls all-in for 300
+  assert.equal(u.hand.phase, 'done');
+  assert.equal(u.hand.board.length, 5, 'board runs out');
+  assert.deepEqual(u.hand.refunds.map(r => [r.seat, r.amount]), [[0, $(700)]]);
+  assert.equal(u.hand.pots.length, 1); assert.equal(u.hand.pots[0].amount, $(600));
+  assert.deepEqual(stacks(u), [1300, 0]);
+});
+
+test('side pots across several all-ins: each player can win only what they matched', () => {
+  const t = table([50, 100, 200, 400]);
+  // button 3; SB 0, BB 1, UTG 2. Best hand to worst: seat 0, 1, 2, 3
+  deal(t, 3, { 0: ['AS', 'AH'], 1: ['KS', 'KH'], 2: ['QS', 'QH'], 3: ['JS', 'JH'] }, ['2C', '7D', '9C', '3H', '8S']);
+  A(t, 'raise', 200);                           // seat 2 all-in
+  A(t, 'raise', 400);                           // seat 3 all-in, covers everyone
+  A(t, 'call');                                 // seat 0 all-in for 50
+  A(t, 'call');                                 // seat 1 all-in for 100
+  const h = t.hand;
+  assert.equal(h.phase, 'done');
+  assert.deepEqual(h.refunds.map(r => [r.seat, r.amount]), [[3, $(200)]], '200 nobody could match goes back');
+  assert.deepEqual(h.pots.map(p => [p.amount / 100, p.eligible, p.winners]), [
+    [200, [0, 1, 2, 3], [0]],
+    [150, [1, 2, 3], [1]],
+    [200, [2, 3], [2]]
+  ]);
+  assert.deepEqual(stacks(t), [200, 150, 200, 200]);
+  assert.equal(t.seats.reduce((a, s) => a + s.stack, 0), $(750), 'no chips made or lost');
+  assert.equal(h.results[3].net, -$(200));
+  assert.equal(h.pots[0].hand, 'Pair of Aces');
+});
+
+test('side pots: a folded player\u2019s chips stay in, and the short stack can win the main pot only', () => {
+  const t = table([30, 200, 200, 200]);
+  // button 0 (30.00), SB 1, BB 2, UTG 3
+  deal(t, 0, { 0: ['AS', 'AH'], 1: ['7C', '2D'], 2: ['KS', 'KH'], 3: ['QS', 'QH'] }, ['2C', '8D', '9C', '3H', '4S']);
+  A(t, 'raise', 10);                            // UTG
+  A(t, 'raise', 30);                            // button all-in
+  A(t, 'call');                                 // SB calls 30
+  A(t, 'call');                                 // BB calls 30
+  A(t, 'call');                                 // UTG calls 30
+  assert.equal(t.hand.street, 'flop');
+  A(t, 'raise', 50);                            // SB bets the flop
+  A(t, 'call');                                 // BB
+  A(t, 'call');                                 // UTG
+  A(t, 'fold');                                 // turn: SB folds after putting in 80
+  A(t, 'check'); A(t, 'check');
+  A(t, 'check'); A(t, 'check');                 // river
+  const h = t.hand;
+  assert.equal(h.phase, 'done');
+  assert.deepEqual(h.pots.map(p => [p.amount / 100, p.eligible, p.winners]), [
+    [120, [0, 2, 3], [0]],
+    [150, [2, 3], [2]]
+  ]);
+  assert.deepEqual(stacks(t), [120, 120, 270, 120]);
+});
+
+test('split pot: odd chip goes to the first winner left of the button', () => {
+  const t = table([2.51, 100, 100, 100]);   // button 0 (2.51), SB 1, BB 2, UTG 3
+  deal(t, 0, { 0: ['9S', '9D'], 1: ['5C', '6D'], 2: ['TH', '3C'], 3: ['TD', '4C'] }, ['AS', 'KS', 'QD', 'JC', '2H']);
+  A(t, 'call');                                 // UTG 3
+  A(t, 'raise', 2.51);                          // button all-in, 0.51 more
+  A(t, 'fold');                                 // SB
+  A(t, 'call'); A(t, 'call');                   // BB, UTG
+  // flop onwards: BB and UTG check it down
+  while (t.hand.phase === 'betting') A(t, 'check');
+  const h = t.hand;
+  assert.equal(h.pots.length, 1);
+  assert.equal(h.pots[0].amount, 853);
+  assert.deepEqual(h.pots[0].winners, [2, 3]);
+  assert.deepEqual(h.pots[0].shares, { 2: 427, 3: 426 });
+  assert.equal(h.pots[0].hand, 'Straight, Ace high');
+  assert.equal(h.results[2].won + h.results[3].won, 853);
+});
+
+test('split pot three ways when the board plays', () => {
+  const t = table([100, 100, 100]);
+  deal(t, 0, { 0: ['2S', '3D'], 1: ['2C', '4D'], 2: ['3C', '4H'] }, ['AS', 'KD', 'QH', 'JC', 'TD']);
+  A(t, 'call'); A(t, 'call'); A(t, 'check');
+  while (t.hand.phase === 'betting') A(t, 'check');
+  assert.deepEqual(t.hand.pots[0].winners, [1, 2, 0]);
+  assert.deepEqual(stacks(t), [100, 100, 100]);
+});
+
+test('button moves to the next seat with chips; broke seats are skipped and dealt nothing', () => {
+  const t = table([100, 0, 100, 100]);
+  E.startHand(t, { seed: 1, button: 0 });
+  let h = t.hand;
+  assert.equal(h.players[1], null, 'broke seat has no hand');
+  assert.equal(h.sb, 2); assert.equal(h.bb, 3);
+  while (h.phase === 'betting') A(t, 'fold');
+  E.startHand(t, { seed: 2 });
+  h = t.hand;
+  assert.equal(h.button, 2, 'button skips the broke seat');
+  assert.equal(h.sb, 3); assert.equal(h.bb, 0);
+  while (h.phase === 'betting') A(t, 'fold');
+  E.startHand(t, { seed: 3 });
+  assert.equal(t.hand.button, 3);
+  assert.throws(() => E.startHand(t, { seed: 4 }), /already in play/);
+});
+
+test('a player who loses everything is out; one player left with chips means no more hands', () => {
+  const t = table([100, 50]);
+  deal(t, 0, { 0: ['AS', 'AH'], 1: ['KS', 'KH'] }, ['2C', '7D', '9C', '3H', '8S']);
+  A(t, 'raise', 100); A(t, 'call');
+  assert.deepEqual(stacks(t), [150, 0]);
+  assert.equal(E.canPlay(t.seats[1]), false);
+  assert.throws(() => E.startHand(t, { seed: 5 }), /need two players/);
+});
+
+test('short blinds: a big blind with less than 2.00 is all-in, and the others still call a full 2.00', () => {
+  const t = table([100, 100, 0.5]);
+  deal(t, 0);
+  const h = t.hand;
+  assert.equal(h.players[2].label, 'BB 0.50 all-in');
+  assert.equal(E.legal(t).toCall, $(2));
+  A(t, 'call'); A(t, 'call');
+  assert.equal(h.street, 'flop');
+});
+
+test('bots are honest: their view holds no hidden cards, and other players\u2019 cards do not change a decision', () => {
+  const t = table([100, 100, 100, 100]);
+  deal(t, 0, { 0: ['AS', 'KS'] }, ['QS', '7D', '2S']);
+  while (t.hand.street === 'preflop') A(t, E.legal(t).canCheck ? 'check' : 'call');
+  const i = t.hand.toAct, v = E.view(t);
+  const hidden = t.hand.players.flatMap((p, j) => j === i ? [] : p.cards).concat(t.hand.deck.slice(t.hand.pos));
+  const text = JSON.stringify(v);
+  for (const c of hidden) assert.ok(!text.includes('"' + c + '"'), `view leaks ${c}`);
+  const a1 = E.botAction(t, E.rng32(42), { iters: 200 });
+  // swap every hidden card and the rest of the deck around: same seed, same decision
+  const u = JSON.parse(JSON.stringify(t));
+  const pool = E.shuffle(7, hidden);
+  u.hand.players.forEach((p, j) => { if (j !== i) p.cards = [pool.pop(), pool.pop()]; });
+  u.hand.deck = [...u.hand.deck.slice(0, u.hand.pos), ...pool];
+  const a2 = E.botAction(u, E.rng32(42), { iters: 200 });
+  assert.deepEqual(a1, a2);
+});
+
+test('bots: sensible preflop ranges by style', () => {
+  const v = (cards, style, extra = {}) => ({ style, cards, board: [], street: 'preflop', toCall: 200, canCheck: false, canRaise: true,
+    minTo: 400, maxTo: 100000, currentBet: 200, myBet: 0, stack: 100000, pot: 300, bb: 200, raises: 0, opponents: 5, late: false, early: false, ...extra });
+  const r = E.rng32(1);
+  for (const s of ['tight', 'solid', 'loose', 'station']) {
+    assert.equal(E.decide(v(['AS', 'AD'], s), r).type, s === 'station' ? 'raise' : 'raise', `${s} raises aces`);
+    assert.equal(E.decide(v(['7C', '2D'], s), r).type, 'fold', `${s} folds 7-2 offsuit`);
+  }
+  assert.equal(E.decide(v(['9S', '8S'], 'tight', { early: true }), r).type, 'fold', 'tight folds 9-8 suited up front');
+  assert.notEqual(E.decide(v(['9S', '8S'], 'loose'), r).type, 'fold', 'loose plays 9-8 suited');
+  assert.equal(E.chen(['AS', 'AD']), 20); assert.equal(E.chen(['AS', 'KS']), 12); assert.equal(E.chen(['7C', '2D']), -1);
+  // facing a big raise, a medium hand gives up
+  assert.equal(E.decide(v(['JC', 'TD'], 'solid', { toCall: 2400, currentBet: 2600, raises: 2, pot: 5500 }), r).type, 'fold');
+});
+
+test('bots: post-flop, pot odds decide a call; strong hands bet', () => {
+  const r = E.rng32(3);
+  const v = extra => ({ style: 'solid', board: ['AS', '7D', '2C'], street: 'flop', canRaise: true, minTo: 200, maxTo: 100000, myBet: 0, stack: 100000,
+    bb: 200, raises: 0, opponents: 1, late: false, early: false, ...extra });
+  assert.equal(E.decide(v({ cards: ['AH', 'AD'], toCall: 0, canCheck: true, currentBet: 0, pot: 1000 }), r, { iters: 300 }).type, 'raise', 'set of aces bets');
+  assert.equal(E.decide(v({ cards: ['4H', '3D'], toCall: 5000, canCheck: false, currentBet: 5000, pot: 6000 }), r, { iters: 300 }).type, 'fold', 'nothing vs a big bet folds');
+  assert.equal(E.decide(v({ cards: ['KH', '7C'], toCall: 100, canCheck: false, currentBet: 100, pot: 2000 }), r, { iters: 300 }).type === 'fold' ? 'fold' : 'plays', 'plays', 'second pair, tiny bet: does not fold');
+});
+
+for (const [size, count] of [[6, 2000], [9, 800], [2, 1500]]) test(`chip conservation: ${count} bot-only hands at ${size} seats never make or lose a chip (and the state survives JSON)`, () => {
+  const styles = ['tight', 'solid', 'loose', 'station'];
+  const rnd = E.rng32(2024 + size);
+  // stacks from 20 to 500 big blinds, so all-ins and side pots come up often
+  const buyIn = () => (20 + Math.floor(rnd() * 481)) * 200 + (rnd() < 0.3 ? Math.floor(rnd() * 100) : 0);
+  let t = E.createTable(Array.from({ length: size }, (_, i) => ({ name: 'B' + i, stack: buyIn(), bot: true, style: styles[i % 4] })));
+  let total = t.seats.reduce((a, s) => a + s.stack, 0), hands = 0, showdowns = 0, sidePots = 0, splits = 0, rebuys = 0, actions = 0;
+  const sum = () => t.seats.reduce((a, s) => a + s.stack, 0) + (t.hand && t.hand.phase === 'betting' ? E.potTotal(t.hand) : 0);
+  for (let n = 0; n < count; n++) {
+    t.seats.forEach(s => { if (s.stack === 0) { s.stack = buyIn(); total += s.stack; rebuys++; } });
+    E.startHand(t, { seed: Math.floor(rnd() * 2 ** 32) });
+    hands++;
+    while (t.hand.phase === 'betting') {
+      const a = E.botAction(t, rnd, { iters: 24 });
+      E.act(t, a); actions++;
+      assert.equal(sum(), total, `hand ${hands}: chips changed after ${a.type}`);
+      if (actions % 7 === 0) t = JSON.parse(JSON.stringify(t));   // as if the page reloaded
+    }
+    const h = t.hand;
+    const potSum = h.pots.reduce((a, p) => a + p.amount, 0);
+    assert.equal(h.results.reduce((a, r) => a + (r ? r.won : 0), 0), potSum, 'pots paid in full');
+    assert.equal(h.results.reduce((a, r) => a + (r ? r.net : 0), 0), 0, 'every win is someone\u2019s loss');
+    for (const p of h.pots) assert.equal(Object.values(p.shares).reduce((a, b) => a + b, 0), p.amount);
+    if (h.street === 'showdown') showdowns++;
+    if (h.pots.length > 1) sidePots++;
+    if (h.pots.some(p => p.winners.length > 1)) splits++;
+    assert.ok(t.seats.every(s => Number.isInteger(s.stack) && s.stack >= 0));
+  }
+  assert.equal(sum(), total);
+  console.log(`  ${size} seats: ${hands} hands, ${actions} bot actions, ${showdowns} showdowns, ${sidePots} with side pots, ${splits} split, ${rebuys} rebuys`);
+  assert.ok(showdowns > 50, 'the session reached showdowns');
+  if (size > 2) assert.ok(sidePots > 3, 'the session covered side pots');
+});

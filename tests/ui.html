@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Velvet River 6 - UI tests</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{font:14px/1.4 system-ui,sans-serif;background:#111;color:#ddd;margin:16px}
+h1{font-size:18px;margin:0 0 4px}p{margin:0 0 12px;color:#999}
+table{border-collapse:collapse;width:100%;max-width:980px}td{padding:4px 8px;border-bottom:1px solid #333;vertical-align:top}
+.pass{color:#5ad17a}.fail{color:#ff6b6b;font-weight:600}
+#stage{position:fixed;right:8px;bottom:8px;border:1px solid #444;background:#000;transform-origin:100% 100%}
+#sum{font-weight:700;margin:8px 0}
+</style></head><body>
+<h1>Velvet River 6 &mdash; UI tests</h1>
+<p>Plays the real app in a frame through its <code>?test</code> hook, with stacked decks and scripted opponents: blinds, betting, presets,
+side pots, showdown, split pots, reload, keys, credit reset, table size, and layout at 355&times;640, 412&times;923 and 1280&times;800 for
+2, 6 and 9 seats. Your saved game is put back when the run ends. Serve the folder (<code>npm run serve</code>) and open <code>/tests/ui.html</code>.</p>
+<div id="sum">Running&hellip;</div>
+<table id="out"></table>
+<iframe id="stage" title="app under test"></iframe>
+<script>
+const KEY = 'velvetRiver6';
+const backup = localStorage.getItem(KEY);
+const restore = () => backup == null ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, backup);
+addEventListener('pagehide', restore);   // leaving mid-run must not leave a test table behind
+const frame = document.getElementById('stage'), out = document.getElementById('out');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let W, errors = [];
+const $ = id => W.document.getElementById(id);
+const q = s => W.document.querySelector(s), qa = s => [...W.document.querySelectorAll(s)];
+const txt = id => $(id).textContent.trim();
+const ok = (c, m) => { if (!c) throw new Error(m); };
+const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`); };
+const fresh = (over = {}) => JSON.stringify({ v: 1, theme: 'velvet', back: 'lattice', mute: true, size: 6, table: null, lastNet: null, ...over });
+
+async function open(w, h, saved = fresh(), animate = false) {
+  frame.style.width = w + 'px'; frame.style.height = h + 'px';
+  frame.style.transform = `scale(${Math.min(1, 320 / w, 460 / h)})`;
+  if (saved !== null) localStorage.setItem(KEY, saved);
+  await new Promise(r => { frame.onload = r; frame.src = '../index.html?test&t=' + Date.now(); });
+  W = frame.contentWindow; errors = [];
+  W.addEventListener('error', e => errors.push(e.message));
+  W.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+  await W.document.fonts.ready;
+  W.__vr.fast = !animate;
+  await idle();
+}
+async function idle(max = 10000) {
+  const t = Date.now();
+  await sleep(20);
+  while (W.__vr.busy) { if (Date.now() - t > max) throw new Error('still busy after ' + max + 'ms'); await sleep(20); }
+  await sleep(20);
+  // a background tab can run CSS animations behind the game's timers: wait for those too
+  const anims = W.document.getAnimations ? W.document.getAnimations() : [];
+  if (anims.length) await Promise.race([Promise.all(anims.map(a => a.finished.catch(() => {}))), sleep(max)]);
+}
+const click = async id => { const b = $(id); ok(!b.disabled, `#${id} is disabled`); ok(!b.closest('.off'), `#${id} is hidden`); b.click(); await idle(); };
+const key = async k => { W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: k, bubbles: true })); await idle(); };
+const visible = id => !$(id).classList.contains('off');
+const seat = i => q(`.seat[data-seat="${i}"]`);
+const tag = i => seat(i).querySelector('.tag').textContent;
+const codes = sel => qa(sel).map(s => s.dataset.code);
+const S = () => W.__vr.S, hand = () => W.__vr.S.table.hand;
+// stack the next deck, script the opponents (then they check or call), deal
+async function dealWith(rig, script = []) {
+  W.__vr.rig(rig);
+  W.__vr.script(script);
+  await click('deal');
+}
+const checkDown = async () => { let n = 0; while (hand().phase === 'betting') { ok(n++ < 12, 'hand did not end'); await key('c'); } };
+
+const results = [];
+async function t(name, fn) {
+  const row = out.insertRow();
+  try { await fn(); if (errors.length) throw new Error('page error: ' + errors.join(' | ')); row.innerHTML = `<td class="pass">pass</td><td>${name}</td><td></td>`; results.push(true); }
+  catch (e) { row.innerHTML = `<td class="fail">FAIL</td><td>${name}</td><td>${String(e.message).replace(/</g, '&lt;')}</td>`; results.push(false); console.error(name, e); }
+}
+
+// ---- layout checks ----
+const rect = el => el.getBoundingClientRect();
+const inside = (a, b, pad = 0.5) => a.left >= b.left - pad && a.right <= b.right + pad && a.top >= b.top - pad && a.bottom <= b.bottom + pad;
+const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+const mid = r => (r.left + r.right) / 2;
+function checkLayout(label) {
+  const d = W.document.documentElement, vw = W.innerWidth, vh = W.innerHeight;
+  ok(d.scrollHeight <= vh && d.scrollWidth <= vw, `${label}: page scrolls (${d.scrollWidth}x${d.scrollHeight} in ${vw}x${vh})`);
+  const view = { left: 0, top: 0, right: vw, bottom: vh };
+  const parts = ['.top', '#table', '#msg', '#controls', '#panel'].map(s => [s, rect(q(s))]);
+  for (const [s, r] of parts) ok(inside(r, view), `${label}: ${s} leaves the screen`);
+  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++)
+    ok(!overlap(parts[i][1], parts[j][1]), `${label}: ${parts[i][0]} overlaps ${parts[j][0]}`);
+  const table = rect($('table')), axis = mid(table);
+  const seats = qa('.seat').map(el => [el, rect(el)]);
+  for (const [el, r] of seats) ok(inside(r, table, 1), `${label}: seat ${el.dataset.seat} leaves the table`);
+  for (let i = 0; i < seats.length; i++) for (let j = i + 1; j < seats.length; j++)
+    ok(!overlap(seats[i][1], seats[j][1]), `${label}: seats ${seats[i][0].dataset.seat} and ${seats[j][0].dataset.seat} overlap`);
+  const center = [rect($('pot')), rect($('sidepots')), rect($('board'))];
+  for (const r of center) {
+    ok(inside(r, table, 1), `${label}: pot or board leaves the table`);
+    for (const [el, sr] of seats) ok(!overlap(r, sr), `${label}: seat ${el.dataset.seat} covers the pot or board`);
+  }
+  // symmetric and centred: name, board, your seat and the panel on one line; seat k mirrors seat n-k
+  for (const s of ['.brand>span', '#board', '.seat.hero', '#panel', '#controls'])
+    ok(Math.abs(mid(rect(q(s))) - axis) <= 1.5, `${label}: ${s} is ${(mid(rect(q(s))) - axis).toFixed(1)}px off the centre line`);
+  const n = seats.length;
+  for (let k = 1; k < n; k++) {
+    const a = rect(seat(k)), b = rect(seat(n - k));
+    ok(Math.abs((mid(a) - axis) + (mid(b) - axis)) <= 1.5 && Math.abs(a.top - b.top) <= 1.5, `${label}: seats ${k} and ${n - k} are not mirror images`);
+  }
+  for (const s of ['.brand svg', '.brand b']) for (const btn of ['menuBtn', 'muteBtn'])
+    ok(!overlap(rect(q(s)), rect($(btn))), `${label}: ${s} runs into #${btn}`);
+  for (const s of qa('.slot')) ok(inside(rect(s), table, 1), `${label}: a card leaves the table`);
+  for (const b of qa('#panel b, .stk, .nm, .tag.on, .ctl:not(.off) .act span'))
+    ok(b.scrollWidth <= b.clientWidth + 1, `${label}: "${b.textContent}" is cut off`);
+  const m = $('msg').firstElementChild;
+  ok(m.scrollHeight <= $('msg').clientHeight + 1 && m.scrollWidth <= $('msg').clientWidth, `${label}: message is cut off`);
+  for (const b of qa('.ctl:not(.off) button')) ok(inside(rect(b), view), `${label}: button ${b.id || b.textContent} off screen`);
+  // readable: board cards at least 30px wide on a phone, your own cards bigger than the opponents'
+  const bc = rect(q('.bslot')).width;
+  ok(bc >= 30, `${label}: board cards only ${bc.toFixed(0)}px wide`);
+}
+
+// a deck where you hold aces and nobody else can improve: board 6S 8D TC QH KS, opponents hold 2s, 3s and 4s
+const WEAK = { 1: ['2C', '3D'], 2: ['2D', '3C'], 3: ['2H', '4S'], 4: ['3H', '4D'], 5: ['2S', '4C'], 6: ['3S', '4H'], 7: ['5C', '7S'], 8: ['5D', '7H'] };
+const BOARD = ['6S', '8D', 'TC', 'QH', 'KS'];
+const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(Object.entries(WEAK).filter(([k]) => +k < n)) }, board: BOARD });
+
+(async () => {
+  // Opened from disk (or a host that isolates frames) the page can't reach into the app frame, so no test
+  // could run. Say that instead of reporting failures that aren't about the app.
+  let blocked = location.protocol === 'file:' ? 'it was opened as a file' : '';
+  if (!blocked) {
+    try { await open(412, 923); void W.document.body; if (!W.__vr) blocked = 'the app\u2019s ?test hook is missing'; }
+    catch (e) { blocked = 'the browser blocks access to the app frame (' + e.name + ')'; }
+  }
+  if (blocked) {
+    restore();
+    const sum = document.getElementById('sum');
+    sum.className = 'fail';
+    sum.innerHTML = `Not run: ${blocked}. Nothing was tested. Run <code>npm run serve</code> and open
+      <a href="http://127.0.0.1:5191/tests/ui.html">http://127.0.0.1:5191/tests/ui.html</a>.`;
+    document.title = 'UI tests not run';
+    return;
+  }
+
+  await t('first visit: 6 seats, 5,000.00 credit, opponents with 1,000.00, Deal button', async () => {
+    eq(qa('.seat').length, 6, 'seats');
+    eq(seat(0).querySelector('.stk').textContent, '5,000.00', 'your stack');
+    for (let i = 1; i < 6; i++) eq(seat(i).querySelector('.stk').textContent, '1,000.00', 'opponent stack');
+    eq(txt('vCredit'), '5,000.00', 'credit'); eq(txt('vRes'), '\u2014', 'last hand');
+    ok(visible('dealCtl') && !visible('actCtl'), 'deal controls show');
+    ok(/Press Deal/.test(txt('msg')), txt('msg'));
+    eq(new Set(qa('.seat:not(.hero)').map(s => s.querySelector('.nm').textContent)).size, 5, 'five different opponent names');
+  });
+
+  await t('deal: blinds posted, your cards face up, opponents\u2019 cards face down and not in the page', async () => {
+    await dealWith(ACES(6));               // button you; SB seat 1, BB seat 2; seats 3, 4, 5 call
+    eq(tag(1), 'SB 1.00', 'small blind tag'); eq(tag(2), 'BB 2.00', 'big blind tag');
+    ok(seat(0).querySelector('.mk .d') && seat(1).querySelector('.mk .sb') && seat(2).querySelector('.mk .bb'), 'D, SB and BB markers');
+    eq(codes('.seat.hero .slot').join(), 'AS,AH', 'your cards');
+    eq(qa('.seat:not(.hero) .slot.down').length, 10, 'ten face-down cards');
+    for (const s of qa('.seat:not(.hero) .slot')) { eq(s.dataset.code, '', 'hidden card code'); eq(s.querySelector('.face').innerHTML, '', 'hidden card face'); }
+    eq(txt('pot'), 'Pot 9.00', 'pot');
+    eq(txt('msg'), 'Your turn: 2.00 to call', 'message');
+    eq(q('#call span').textContent, 'Call 2.00', 'call button'); eq(q('#raise span').textContent, 'Raise to 4.00', 'raise button');
+    eq($('amt').min, '400', 'slider starts at the minimum raise');
+    eq(txt('vCredit'), '5,000.00', 'button has paid nothing yet'); eq(txt('vRes'), '\u2014', 'no result mid-hand');
+  });
+
+  await t('presets and keys set the raise: min 4.00, \u00bd pot 7.50, pot 13.00, all-in 5,000.00', async () => {
+    await key('2'); eq(q('#raise span').textContent, 'Raise to 7.50', '\u00bd pot');
+    await key('3'); eq(q('#raise span').textContent, 'Raise to 13.00', 'pot');
+    await key('4'); eq(q('#raise span').textContent, 'All-in 5,000.00', 'all-in');
+    await key('1'); eq(q('#raise span').textContent, 'Raise to 4.00', 'min');
+    await key('ArrowDown'); eq(q('#raise span').textContent, 'Raise to 4.00', 'never below the minimum');
+    await key('ArrowUp'); eq(q('#raise span').textContent, 'Raise to 6.00', 'one big blind more');
+    q('.pre[data-p="half"]').click(); await idle(); eq(W.__vr.amt, 750, 'button sets the amount too');
+    await key('1');
+  });
+
+  await t('call (C): flop dealt, the same cards stay on the table (keyed, not re-dealt)', async () => {
+    const mine = qa('.seat.hero .slot'), theirs = qa('.seat:not(.hero) .slot');
+    await key('c');                          // call 2.00; SB calls, BB checks; flop; everyone checks to you
+    eq(hand().street, 'flop', 'street');
+    eq(codes('#board .slot').join(), '6S,8D,TC', 'flop');
+    eq(txt('vCredit'), '4,998.00', 'credit'); eq(txt('vPot'), '2.00', 'in pot');
+    eq(txt('msg'), 'Your turn: check or bet', 'message');
+    ok(qa('.seat.hero .slot').every((s, i) => s === mine[i]), 'your card nodes were kept');
+    ok(qa('.seat:not(.hero) .slot').every((s, i) => s === theirs[i]), 'opponents\u2019 card nodes were kept');
+    const flop = qa('#board .slot');
+    await key('c');
+    ok(qa('#board .slot').slice(0, 3).every((s, i) => s === flop[i]), 'flop nodes kept on the turn');
+    eq(q('#call span').textContent, 'Check', 'check label');
+    eq(q('#raise span').textContent, 'Bet 2.00', 'bet label when nobody has bet');
+  });
+
+  await t('showdown: you win 12.00 with a pair of aces; the five winning cards are lit; hands are named', async () => {
+    await checkDown();
+    const h = hand();
+    eq(h.phase, 'done', 'hand over');
+    eq(txt('msg'), 'You win 12.00 with Pair of Aces', 'message');
+    ok($('msg').classList.contains('win'), 'message is green');
+    eq(txt('vRes'), '+10.00', 'last hand'); eq(txt('vCredit'), '5,010.00', 'credit');
+    eq(tag(0), 'Won 12.00', 'your tag');
+    eq(tag(3), 'High card', 'opponents\u2019 hands are named');
+    eq(qa('.seat:not(.hero) .slot.down').length, 0, 'all hands turned up');
+    const lit = codes('.slot.hi').sort();
+    eq(lit.join(), ['AS', 'AH', 'KS', 'QH', 'TC'].sort().join(), 'winning five lit');
+    ok(qa('#board .slot.lo').length === 2, 'the two board cards that don\u2019t play are dimmed');
+    ok(visible('dealCtl'), 'deal again');
+  });
+
+  await t('split pot: two straights share 12.00, 6.00 each', async () => {
+    await dealWith({ button: 0, holes: { 0: ['8S', '9C'], 1: ['8D', '9D'], 2: ['2C', '3D'], 3: ['2H', '3S'], 4: ['2S', 'QC'], 5: ['3H', 'QD'] }, board: ['5D', '6S', '7H', 'KC', 'KH'] });
+    await checkDown();
+    ok(/^Split pot 12\.00: \S+ 6\.00, You 6\.00 with Straight, Nine high$/.test(txt('msg')), txt('msg'));
+    eq(txt('vRes'), '+4.00', 'net'); eq(tag(0), 'Won 6.00', 'tag');
+  });
+
+  await t('fold (F) from the big blind after a raise: lose 2.00, opponents finish the hand', async () => {
+    await open(412, 923);
+    await dealWith({ button: 4, holes: { 0: ['7C', '2D'] } }, ['raise:600']);   // SB 5, BB you; seat 1 raises to 6.00
+    eq(txt('msg'), 'Your turn: 4.00 to call', 'message');
+    eq(q('#raise span').textContent, 'Raise to 10.00', 'min re-raise is 4.00 more');
+    await key('f');
+    eq(hand().phase, 'done', 'hand finished');
+    eq(txt('vRes'), '\u22122.00', 'lost the blind'); eq(txt('vCredit'), '4,998.00', 'credit');
+    ok(seat(0).classList.contains('folded'), 'your seat shows folded');
+  });
+
+  await t('side pots: three all-ins of 10.00, 30.00 and 1,000.00; main and side pots paid separately', async () => {
+    await open(412, 923);
+    W.__vr.stacks([null, 1000, 3000]); await idle();       // seat 1: 10.00, seat 2: 30.00
+    await dealWith(ACES(6), ['call', 'fold', 'fold', 'call', 'call', 'call']);
+    await key('4'); await key('r');          // you go all-in
+    const h = hand();
+    eq(h.phase, 'done', 'hand over');
+    eq(txt('sidepots'), 'Main 40.00 \u00b7 Side 1 60.00 \u00b7 Side 2 1,940.00', 'side pot line');
+    eq(txt('msg'), 'Main pot: You win 40.00 with Pair of Aces \u00b7 Side pot 1: You win 60.00 with Pair of Aces \u00b7 Side pot 2: You win 1,940.00 with Pair of Aces', 'message');
+    eq(txt('vRes'), '+1,040.00', 'net'); eq(txt('vCredit'), '6,040.00', 'credit');
+    eq(seat(1).querySelector('.stk').textContent, '0.00', 'seat 1 is out of chips');
+    const gone = [1, 2, 3].map(i => seat(i).querySelector('.nm').textContent);
+    await dealWith({ button: 1 }, ['fold', 'fold', 'fold', 'fold', 'fold']);
+    for (const i of [1, 2, 3]) {
+      eq(seat(i).querySelector('.stk').textContent.replace(/^9\d\d\.00|^1,000\.00|^99\d\.00/, 'ok'), 'ok', `seat ${i} has a fresh 1,000.00 stack`);
+      ok(seat(i).querySelector('.nm').textContent !== gone[i - 1], `seat ${i} has a new player`);
+    }
+  });
+
+  await t('reload mid-hand: same cards, same pot, your turn again, with a note', async () => {
+    await open(412, 923);
+    await dealWith(ACES(6));
+    await key('c');                          // to the flop
+    const before = { mine: codes('.seat.hero .slot').join(), board: codes('#board .slot').join(), pot: txt('pot'), credit: txt('vCredit') };
+    await open(412, 923, null);
+    W.__vr.script([]);                       // a reloaded page starts with real bots; keep them passive here
+    eq(codes('.seat.hero .slot').join(), before.mine, 'your cards');
+    eq(codes('#board .slot').join(), before.board, 'board');
+    eq(txt('pot'), before.pot, 'pot'); eq(txt('vCredit'), before.credit, 'credit');
+    eq(txt('msg'), 'Hand restored after reload \u00b7 Your turn: check or bet', 'message');
+    eq(qa('.seat:not(.hero) .slot.down').length, 10, 'opponents\u2019 cards still hidden');
+  });
+
+  await t('Menu mid-hand: credit reset and table size are blocked and say why', async () => {
+    $('menuBtn').click(); await sleep(30);
+    ok($('credReset').disabled, 'reset disabled');
+    ok(/Finish the hand first: 2\.00 of yours is in the pot\./.test(txt('credNote')), txt('credNote'));
+    ok(qa('.sizeopt').every(b => b.disabled), 'size buttons disabled');
+    $('menuClose').click();
+    await checkDown();
+  });
+
+  await t('reset credit after the hand: asks first, then sets 5,000.00 and says what changed', async () => {
+    $('menuBtn').click(); await sleep(30);
+    ok(!$('credReset').disabled, 'reset enabled');
+    ok(/Your opponents' stacks stay as they are/.test(txt('credNote')), txt('credNote'));
+    $('credReset').click(); await sleep(30);
+    eq(txt('credAsk'), 'Set your credit from 5,010.00 to 5,000.00?', 'question');
+    $('credNo').click(); eq(txt('vCredit'), '5,010.00', 'cancel changes nothing');
+    $('credReset').click(); $('credYes').click(); await idle();
+    ok(!$('menu').open, 'menu closed');
+    eq(txt('vCredit'), '5,000.00', 'credit'); eq(txt('vRes'), '\u2014', 'last hand cleared');
+    eq(txt('msg'), 'Credit reset: 5,010.00 \u2192 5,000.00', 'message');
+  });
+
+  await t('out of credit: all-in and lose, then the Reset to 5,000.00 button', async () => {
+    W.__vr.stacks([300]); await idle();
+    await dealWith({ button: 0, holes: { 0: ['7C', '2D'], 1: ['AS', 'AH'] }, board: BOARD }, ['call']);
+    await key('4'); await key('r');
+    eq(txt('vCredit'), '0.00', 'credit');
+    ok(visible('brokeCtl') && !visible('dealCtl'), 'reset offered instead of deal');
+    await key(' '); ok(!hand() || hand().phase === 'done', 'cannot deal with no credit');
+    await click('reset');
+    eq(txt('vCredit'), '5,000.00', 'credit back');
+    ok(visible('dealCtl'), 'can deal again');
+  });
+
+  await t('table size from the Menu: 9 seats, then heads-up; credit comes along', async () => {
+    W.__vr.stacks([123456]); await idle();
+    $('menuBtn').click(); await sleep(30);
+    q('.sizeopt[data-size="9"]').click(); await idle();
+    eq(qa('.seat').length, 9, 'nine seats');
+    eq(txt('msg'), 'Table set to 9 seats: 8 opponents with 1,000.00 each. Your credit is still 1,234.56', 'message');
+    eq(txt('vCredit'), '1,234.56', 'credit');
+    $('menuBtn').click(); await sleep(30);
+    q('.sizeopt[data-size="2"]').click(); await idle();
+    eq(qa('.seat').length, 2, 'two seats');
+    await dealWith({ button: 0, holes: { 0: ['AS', 'AH'], 1: ['2C', '7D'] }, board: BOARD });
+    ok(seat(0).querySelector('.mk .d') && seat(0).querySelector('.mk .sb'), 'heads-up: the button is the small blind');
+    eq(txt('msg'), 'Your turn: 1.00 to call', 'button acts first before the flop');
+    await key('c');
+    eq(hand().street, 'flop');
+    ok(hand().toAct === 0 && hand().log.at(-1).type === 'check', 'big blind acted first after the flop');
+    await checkDown();
+    eq(txt('vRes'), '+2.00', 'won the big blind');
+  });
+
+  await t('theme and card back are saved and applied before the page draws', async () => {
+    await open(412, 923, fresh({ theme: 'emerald', back: 'river' }));
+    eq(W.document.documentElement.dataset.theme, 'emerald', 'theme'); eq(W.document.documentElement.dataset.back, 'river', 'back');
+    ok(/dataset\.theme/.test(W.document.head.querySelector('script').textContent), 'a head script sets it before the styles');
+    $('menuBtn').click(); await sleep(30);
+    q('.theme[data-theme="graphite"]').click(); q('.backopt[data-back="dots"]').click();
+    $('menuClose').click();
+    await open(412, 923, null);
+    eq(W.document.documentElement.dataset.theme, 'graphite', 'theme saved'); eq(W.document.documentElement.dataset.back, 'dots', 'back saved');
+  });
+
+  await t('M toggles sound; the button says which', async () => {
+    eq($('muteBtn').getAttribute('aria-label'), 'Sound off', 'starts muted in tests');
+    await key('m'); eq($('muteBtn').getAttribute('aria-label'), 'Sound on', 'on'); eq(S().mute, false, 'saved state');
+    await key('m'); eq(S().mute, true, 'off again');
+  });
+
+  await t('with animations on: cards are dealt in, the hand still plays out right', async () => {
+    await open(412, 923, fresh(), true);
+    W.__vr.rig(ACES(6)); W.__vr.script([]);
+    $('deal').click();
+    await sleep(60);
+    ok(qa('.slot.in').length > 0, 'deal animation runs');
+    ok(W.__vr.busy, 'controls wait while dealing');
+    await idle();
+    eq(qa('.slot.in').length, 0, 'animation classes cleared');
+    eq(txt('msg'), 'Your turn: 2.00 to call', 'message');
+    W.__vr.fast = true;
+    await checkDown();
+    eq(txt('vRes'), '+10.00', 'result');
+  });
+
+  await t('a computer player acts on its own with the real bot logic and a short delay', async () => {
+    await open(412, 923, fresh(), true);
+    W.__vr.script([], null);                 // real bots
+    W.__vr.rig({ button: 3 });               // you are UTG... no: SB 4, BB 5, you act first
+    $('deal').click(); await idle();
+    eq(hand().toAct, 0, 'your turn first');
+    const t0 = Date.now();
+    $('call').click();
+    await sleep(100);
+    ok(W.__vr.busy && hand().toAct === 1, 'seat 1 is thinking, not acted yet');
+    ok(seat(1).classList.contains('toact'), 'its seat is lit');
+    while (hand().toAct === 1 && hand().phase === 'betting') await sleep(30);
+    const dt = Date.now() - t0;
+    ok(dt >= 500 && dt < 2500, `acted after ${dt}ms`);
+    ok(/^(Fold|Check|Call \d|Raise to \d|All-in \d)/.test(tag(1)), 'readable action tag: ' + tag(1));
+    W.__vr.fast = true;
+    while (hand().phase === 'betting') { if (hand().toAct === 0) await key('f'); else await sleep(30); }
+    await idle();
+  });
+
+  for (const [w, h] of [[355, 640], [412, 923], [1280, 800]]) for (const n of [6, 9, 2]) {
+    await t(`layout ${w}\u00d7${h}, ${n} seats: waiting, betting, showdown, Menu`, async () => {
+      await open(w, h, fresh({ size: n }));
+      checkLayout('waiting');
+      W.__vr.stacks([null, 4321]); await idle();
+      await dealWith(ACES(n), n > 2 ? ['raise:all'] : []);
+      checkLayout('betting');
+      await key('3');
+      checkLayout('raise amount set');
+      await checkDown();
+      checkLayout('showdown');
+      ok(qa('.tag.on').length >= n, 'every seat has a tag at showdown');
+      $('menuBtn').click(); await sleep(50);
+      const r = rect(q('#menu .sheet'));
+      ok(r.top >= 0 && r.bottom <= W.innerHeight + 1 && r.left >= 0 && r.right <= W.innerWidth + 1, 'menu sheet fits the screen');
+      for (const b of qa('.theme')) ok(inside(rect(b), r), 'menu option fits: ' + b.textContent);
+      $('menuClose').click();
+    });
+  }
+
+  restore();
+  const pass = results.filter(Boolean).length;
+  const sum = document.getElementById('sum');
+  sum.textContent = `${pass} / ${results.length} passed`;
+  sum.className = pass === results.length ? 'pass' : 'fail';
+  document.title = sum.textContent;
+})();
+</script>
+</body></html>

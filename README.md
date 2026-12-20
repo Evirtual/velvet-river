@@ -1,0 +1,53 @@
+# Velvet River 6
+
+Free-play No-Limit Texas Hold'em against computer players, in one page. Works offline and installs as an app (PWA).
+**Free credits only:** no real money, nothing to buy, nothing to cash out. You start with 5,000.00 credit, kept on
+your device under its own storage key (`velvetRiver6`), separate from Nightcap 21 and Chime Rush 40.
+
+## The game
+
+- Blinds 1.00 / 2.00, no ante, **no rake**: nothing is taken from any pot, so there is no house edge.
+- Table size in the Menu: heads-up (you + 1), 6-max (you + 5, the default) or 9-max (you + 8). Changing it is
+  blocked during a hand; new opponents sit down with 1,000.00 each and your credit comes with you.
+- You play your whole credit as your stack. An opponent who runs out of chips leaves, and a new one sits down
+  with 1,000.00 before the next hand (the message says who).
+- Full rules: button and blinds (heads-up the button posts the small blind), minimum bet and raise, an all-in
+  short of a full raise does not reopen the betting, uncalled bets are returned, side pots, split pots with
+  the odd cent to the first winner left of the button. All of it is in the Menu under Rules.
+- Opponents never see your cards or the deck. Before the flop they play a starting-hand range set by their
+  style (Tight, Solid, Loose, Caller); after it they estimate their chance by dealing random hands for the
+  cards they can't see and compare it with the pot odds. They act after a short pause, and their seat shows
+  what they did ("Raise to 6.00", "Call 2.00", "Fold").
+- Menu: table size, four table themes (Velvet, Emerald, Midnight, Graphite), four card backs (Lattice, Stripes,
+  Dots, River), "Reset credit to 5,000.00" (asks first; blocked while a hand is in play), Rules and Keys.
+- A hand in progress is saved after every action, so a reload carries on where it left off.
+
+Keys: Space or Enter deal, F fold, C check or call, R bet or raise the amount set, 1 min, 2 half pot, 3 pot,
+4 all-in (these set the amount), Up/Down one big blind more or less, M sound.
+
+## Files
+
+- `index.html`: the whole app. The engine sits in `<script id="engine">` (seeded shuffle, hand ranking, blinds,
+  betting rounds, side pots, showdown, the bots) and has no DOM code; it keeps money in whole cents and its
+  state is plain JSON. The UI script follows it.
+- `sw.js`, `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png`: offline cache and install.
+- `sounds/`: Kenney CC0 clips, copied from Nightcap 21 with their licence files.
+- `tools/serve.mjs`: local static server. `tools/icons.html` draws the icons (`?save` writes them).
+
+## Tests
+
+```
+npm test
+```
+
+Engine tests with `node:test`: every hand category, kickers, the wheel, ties, blinds and order (6-max and
+heads-up), min-raise and incomplete all-ins, uncalled bets, side pots across several all-ins, split pots and
+the odd chip, button rotation past broke players, bot honesty and ranges, and bot-only sessions at 2, 6 and 9
+seats that check no chip is made or lost after every action (with the state round-tripped through JSON).
+
+UI tests run in a browser: `npm run serve`, then open http://127.0.0.1:5191/tests/ui.html. They play the real
+app in a frame through a `?test`-only hook with stacked decks and scripted opponents, and check layout at
+355×640, 412×923 and 1280×800 for 2, 6 and 9 seats. Your saved game is put back afterwards. Opened as a file,
+the page says "Not run" instead of reporting failures.
+
+After changing any file, bump `VERSION` in `sw.js` so installed copies update.
