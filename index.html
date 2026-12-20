@@ -40,10 +40,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 
 /* header: one button each side, name in the middle */
 .top{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;height:40px;flex:none}
-/* what you are playing, at the very bottom; a tap opens the Menu to change it */
-.info{flex:none;align-self:center;max-width:100%;height:22px;margin-top:-3px;padding:0 12px;border-radius:11px;font:500 11.5px/20px Rubik;letter-spacing:.02em;
-  color:var(--dim);background:none;border:1px solid #f5c45133;white-space:nowrap;overflow:hidden}
-.info i{font-style:normal;color:var(--dim);font-weight:500}
+/* what you are playing: pops up over the table when it changes, then fades; always written in the Menu */
+#toast{position:absolute;left:50%;top:var(--cy,47%);z-index:4;transform:translate(-50%,-50%) scale(.85);opacity:0;pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 20px 11px;border-radius:16px;white-space:nowrap;
+  background:color-mix(in srgb,var(--deep) 92%,transparent);border:1px solid #f5c45188;box-shadow:0 8px 28px #000a,0 0 22px #f5c45133;
+  transition:opacity .3s,transform .35s cubic-bezier(.2,.9,.3,1.3)}
+#toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#toast b{font:400 15px/1 Bungee,sans-serif;letter-spacing:.04em;color:var(--gold2)}
+#toast span{font:600 14px/1.2 Rubik;color:var(--ink)}
+.now{margin:-4px 0 6px;padding:8px 12px;border-radius:12px;border:1px solid #f5c45155;color:var(--gold2);font-weight:600}
 .icon{width:44px;height:40px;border-radius:12px;display:grid;place-items:center;background:#ffffff10;border:1px solid #f5c45155;color:var(--gold)}
 .icon svg{width:22px;height:22px}
 .icon:hover{background:#f5c4511f}
@@ -235,7 +240,7 @@ dialog::backdrop{background:#000a}
   #app{max-width:1100px;--gap:10px;padding-top:14px;padding-bottom:14px}
   .brand{font-size:26px}
   #msg{font-size:16px;height:40px}
-  .info{height:26px;font-size:13px;line-height:24px;padding:0 16px;border-radius:13px}
+  #toast b{font-size:19px}#toast span{font-size:17px}
   .nm{font-size:13px}.stk{font-size:15px}.hero .nm{font-size:14px}.hero .stk{font-size:17px}
   .tag{height:22px;font-size:13px;line-height:22px;border-radius:11px}
   .plate{padding:4px 8px 6px}
@@ -253,6 +258,7 @@ dialog::backdrop{background:#000a}
   <main id="table" aria-label="Poker table">
     <div class="felt"></div>
     <div id="seats"></div>
+    <div id="toast" aria-hidden="true"><b></b><span></span></div>
     <div id="center">
       <div id="pot" aria-live="polite"></div>
       <div id="sidepots"></div>
@@ -302,7 +308,6 @@ dialog::backdrop{background:#000a}
     <div><small>In pot</small><b id="vPot">0.00</b></div>
     <div><small id="lRes">Last hand</small><b id="vRes">&mdash;</b></div>
   </footer>
-  <button class="info" id="info" title="Game and blinds: tap to change them in the Menu"></button>
 </div>
 
 <div id="fx" aria-hidden="true"></div>
@@ -311,9 +316,10 @@ dialog::backdrop{background:#000a}
   <div class="sheet">
     <button class="close" id="menuClose" aria-label="Close">&times;</button>
     <h2 id="menuTitle">Menu</h2>
+    <p class="now" id="nowPlaying"></p>
     <h3>Game</h3>
     <div class="themes two" role="group" aria-label="Game">
-      <button class="theme modeopt" data-mode="cash" aria-pressed="true"><b>Cash</b>Cash game<small>blinds stay 1.00 / 2.00</small></button>
+      <button class="theme modeopt" data-mode="cash" aria-pressed="true"><b>Cash</b>Cash game<small>fixed blinds you pick</small></button>
       <button class="theme modeopt" data-mode="sng" aria-pressed="false"><b>S&amp;G</b>Sit &amp; Go<small>blinds rise, last one wins</small></button>
     </div>
     <p id="modeNote"></p>
@@ -1425,7 +1431,7 @@ function fitVal(b) {
   while (b.scrollWidth > b.clientWidth + .5 && fs > 8 && k++ < 60) { fs -= .5; b.style.fontSize = fs + 'px'; }
 }
 function fitAll() {
-  for (const id of ['vCredit', 'vPot', 'vRes', 'info']) fitVal($(id));
+  for (const id of ['vCredit', 'vPot', 'vRes']) fitVal($(id));
   for (const b of document.querySelectorAll('.stk, .nm, .tag.on, .act span')) fitVal(b);
   fitMsg();
 }
@@ -1531,24 +1537,26 @@ function renderControls() {
   const dl = $('deal');
   const sizeName = n => n === 2 ? 'Heads-up' : n + '-max', dot = ' \u00b7 ';
   let info;
-  if (!g) { const st = stake(); info = `Cash game${dot}${sizeName(t.seats.length)}${dot}blinds ${fmt(st.sb)} / ${fmt(st.bb)}`; $('dealAsk').textContent = ''; dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; }
+  if (!g) { const st = stake(); info = [`Cash game${dot}${sizeName(t.seats.length)}`, `Blinds ${fmt(st.sb)} / ${fmt(st.bb)}`]; $('dealAsk').textContent = ''; dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; }
   else if (g.state === 'running') {
     // the level that is playing now, or (between hands) the one the next hand uses
     const k = h && h.phase === 'betting' ? Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / SNG.per[g.size])) : levelNo(g);
     const b = blindsAt(k), left = t.seats.filter(E.canPlay).length;
-    info = `Sit & Go${dot}Level ${k + 1}${dot}blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`;
+    info = [`Sit & Go${dot}Level ${k + 1}`, `Blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`];
     const nextIn = levelNo(g) < SNG.levels.length - 1 ? SNG.per[g.size] - g.hands % SNG.per[g.size] : 0;
     $('dealAsk').textContent = `${nextIn ? `Blinds up in ${nextIn} hand${nextIn > 1 ? 's' : ''}${dot}` : ''}${left} of ${g.size} left${dot}pool ${fmt(g.buyIn * g.entries)}${rebuyOpen(g) ? dot + 'rebuys open' : ''}`;
     dl.textContent = 'DEAL'; dl.title = 'Deal (Space)';
   } else {
     const p = prizes(S.size);
-    info = `Sit & Go${dot}${sizeName(S.size)}${dot}buy-in ${fmt(S.sngBuyIn)}`;
+    info = [`Sit & Go${dot}${S.size} players`, `Buy-in ${fmt(S.sngBuyIn)}${dot}${S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys'}`];
     $('dealAsk').textContent = (g.state === 'done' ? (g.prize ? `You finished ${ord(g.place)}: won ${fmt(g.prize)} \u00b7 ` : `You finished ${ord(g.place)} of ${g.size} \u00b7 `) : '')
       + `Sit & Go, ${S.size} players \u00b7 ${S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys'} \u00b7 prizes ${p.map(fmt).join(' / ')}${S.sngRebuys ? ' + rebuys' : ''}`;
     dl.textContent = g.state === 'done' ? `PLAY AGAIN \u00b7 ${fmt(S.sngBuyIn)}` : `BUY IN ${fmt(S.sngBuyIn)}`;
     dl.title = `Pay ${fmt(S.sngBuyIn)} of your credit and start (Space)`;
   }
-  if ($('info').textContent !== info) { $('info').textContent = info; fitVal($('info')); }
+  gameInfo = info;
+  $('nowPlaying').textContent = 'Now playing: ' + info.join(' \u00b7 ');
+  popGame();
   $('brokeAsk').textContent = g ? `The buy-in is ${fmt(S.sngBuyIn)} and you have ${fmt(credit())}. Credits are free and have no cash value.` : 'You are out of credit. Credits are free and have no cash value.';
   // panel
   const p0 = h && h.players[0], won = h && h.phase === 'done' && h.results[0] ? h.results[0].won : 0;
@@ -1568,6 +1576,18 @@ function renderControls() {
   }
   renderMute();
   fitAll();
+}
+// the game and blinds pop up when they change (first visit, new game, stakes, table, blind level), then fade
+let gameInfo = null, shownInfo = '', toastTimer = null;
+function popGame() {
+  if (!gameInfo || $('menu').open) return;          // shown once the Menu closes
+  const key = gameInfo.join('|');
+  if (key === shownInfo) return;
+  shownInfo = key;
+  const el = $('toast');
+  el.firstElementChild.textContent = gameInfo[0]; el.lastElementChild.textContent = gameInfo[1];
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 2600);
 }
 function renderMute() {
   const b = $('muteBtn');
@@ -1876,7 +1896,7 @@ function renderOpponents() {
   $('oppList').innerHTML = T().seats.slice(1).map(s => `<li><b>${s.name}</b>: ${(E.STYLES[s.style] || E.STYLES.solid).label}, ${(E.SKILLS[s.skill] || E.SKILLS.regular).label}${s.out ? ' (out)' : ''}</li>`).join('');
 }
 $('menuBtn').onclick = () => { renderCreditMenu(); renderOpponents(); $('menu').showModal(); };
-$('info').onclick = () => $('menuBtn').onclick();
+$('menu').addEventListener('close', popGame);
 $('credReset').onclick = () => { if (!inPlay()) { renderCreditMenu(true); $('credYes').focus(); } };
 $('credNo').onclick = () => renderCreditMenu();
 $('credYes').onclick = () => { if (doReset()) $('menu').close(); else renderCreditMenu(); };
