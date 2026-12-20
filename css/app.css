@@ -105,9 +105,20 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 .mk .d{background:#fff}.mk .sb{background:#8fb6ff}.mk .bb{background:var(--gold)}
 
 #msg{flex:none;height:38px;display:grid;place-items:center;padding:0 10px;text-align:center;overflow:hidden;
-  font:600 14px/1.25 Rubik;color:var(--ink);border-radius:12px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--deep) 70%,transparent) 15%,color-mix(in srgb,var(--deep) 70%,transparent) 85%,transparent)}
+  font:600 14px/1.25 Rubik;color:var(--ink)}
 #msg.win{color:var(--win)}#msg.lose{color:var(--lose)}#msg.gold{color:var(--gold2)}
-#msg span{display:block;max-height:2.5em}
+/* the message is a pill that pops in when it changes; wins glow */
+#msg span{display:inline-block;max-width:100%;padding:5px 16px;border-radius:19px;
+  background:color-mix(in srgb,var(--deep) 88%,transparent);border:1px solid #f5c45144;box-shadow:0 3px 12px #0007}
+#msg span:empty{visibility:hidden}
+#msg.win span{border-color:color-mix(in srgb,var(--win) 65%,transparent);box-shadow:0 0 16px color-mix(in srgb,var(--win) 35%,transparent)}
+#msg.lose span{border-color:color-mix(in srgb,var(--lose) 55%,transparent)}
+#msg.gold span{border-color:color-mix(in srgb,var(--gold2) 75%,transparent);box-shadow:0 0 16px #f5c45140}
+#msg span.pop{animation:msgpop .34s cubic-bezier(.2,.9,.3,1.3)}
+#msg.win span.pop,#msg.gold span.pop{animation:msgpop .34s cubic-bezier(.2,.9,.3,1.3),msgglow 1.6s ease-out .3s}
+@keyframes msgpop{from{opacity:0;transform:translateY(7px) scale(.86)}to{opacity:1;transform:none}}
+@keyframes msgglow{40%{box-shadow:0 0 30px color-mix(in srgb,currentColor 65%,transparent)}}
+@media (prefers-reduced-motion:reduce){#msg span.pop{animation:none!important}}
 
 /* controls: every set sits in the same grid cell, so the box keeps one height */
 #controls{display:grid;flex:none;width:100%;max-width:560px;margin:0 auto}

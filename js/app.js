@@ -499,10 +499,11 @@ function refreshSeats() {
 
 // ---------- text ----------
 function setMsg(text, tone = '') {
-  const m = $('msg');
+  const m = $('msg'), s = m.firstElementChild, changed = s.textContent !== text;
   m.className = tone;
-  m.firstElementChild.textContent = text;
+  s.textContent = text;
   fitMsg();
+  if (changed && motion()) { s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); }
 }
 function fitMsg() {
   const m = $('msg'), s = m.firstElementChild;
