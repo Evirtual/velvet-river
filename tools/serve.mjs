@@ -1,3 +1,4 @@
+// From arcade-kit (the shared folder next to the games): edit it there, then run `npm run kit` in each game.
 // Tiny static server for local testing:  node tools/serve.mjs [dir] [port]
 // It also accepts PUT /__icon/<name>.png from tools/icons.html, so the icon PNGs can be drawn in a browser
 // and written into the project. Only those icon file names are writable, and it listens on 127.0.0.1 only.
@@ -6,7 +7,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { resolve, join, extname, sep } from 'node:path';
 
 const root = resolve(process.argv[2] || '.');
-const port = +process.argv[3] || 5191;
+const port = +process.argv[3] || 5190;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ogg': 'audio/ogg', '.txt': 'text/plain; charset=utf-8' };
 const ICONS = /^\/__icon\/(icon-192|icon-512|icon-maskable-512|apple-touch-icon)\.png$/;

@@ -40,10 +40,11 @@ Keys: Space or Enter deal, F fold, C check or call, R bet or raise the amount se
 
 ## Files
 
-- `index.html`: the whole app. The engine sits in `<script id="engine">` (seeded shuffle, hand ranking, blinds,
+- `js/engine.js`: the engine (seeded shuffle, hand ranking, blinds,
   betting rounds, side pots, showdown, the bots) and has no DOM code; it keeps money in whole cents and its
   state is plain JSON. The UI script follows it.
-- `sw.js`, `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png`: offline cache and install.
+- `index.html` (page), `css/app.css`, `js/engine.js` (rules, no DOM), `js/app.js` (screen and controls).
+- `sw.js`, `precache.json`, `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png`: offline cache and install.
 - `sounds/`: Kenney CC0 clips, copied from Nightcap 21 with their licence files.
 - `tools/serve.mjs`: local static server. `tools/icons.html` draws the icons (`?save` writes them).
 
@@ -63,4 +64,6 @@ app in a frame through a `?test`-only hook with stacked decks and scripted oppon
 355×640, 412×923 and 1280×800 for 2, 6 and 9 seats. Your saved game is put back afterwards. Opened as a file,
 the page says "Not run" instead of reporting failures.
 
-After changing any file, bump `VERSION` in `sw.js` so installed copies update.
+Shared tooling comes from arcade-kit (a folder named `arcade-kit` next to this one; not on GitHub yet): `sw.js`, `js/version.js`, `tools/serve.mjs`, `tools/precache.mjs`, `tools/run-ui-tests.mjs` and `.github/workflows/deploy.yml`. Edit them there, then run `npm run kit` here (with arcade-kit checked out next to this folder).
+
+Deploys: every push to main runs the engine tests and the UI tests in headless Chromium on GitHub Actions. Only if they all pass is the commit published to GitHub Pages. The deploy stamps the commit id into `sw.js` (so installed copies update) and writes `version.json`, shown at the bottom of the Menu. There is nothing to bump by hand. After adding or removing a sound, image, script or stylesheet, run `npm run kit` (or `node tools/precache.mjs`) to refresh `precache.json`, the offline file list; CI fails if it is out of date.
