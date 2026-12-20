@@ -252,12 +252,17 @@ function layout() {
   const boxes = [...$('seats').children];
   if (!boxes.length) return;
   const sH = boxes[1].offsetHeight, sW = boxes[1].offsetWidth, hH = boxes[0].offsetHeight;
-  const topB = 2 + sH, heroT = h - 2 - hH, cy = (topB + heroT) / 2;
+  const topB = 2 + sH, heroT = h - 2 - hH;
+  // the pot and board sit in the middle of the felt (whose rail runs through the seats), so the table looks the
+  // same above and below; they only move off-centre when that is the only way to keep clear of the seats
+  const feltMid = (2 + sH * 0.45 + h - hH * 0.45) / 2;
+  const centreFor = bh => clamp(feltMid, topB + 4 + bh / 2, heroT - 4 - bh / 2);
+  let cy = (topB + heroT) / 2;
   const blockH = bc => bc * 1.4 + (bc * 0.36 + 6) + 14 + 10;   // pot, side pots, board and the gaps
   const xOf = px => clamp(px / 100 * w, sW / 2 + 2, w - sW / 2 - 2);
   let bc = Math.round(Math.min(w * 0.15, h * 0.15, 80)), ys;
   for (; bc > 26; bc--) {
-    const bh = blockH(bc), bt = cy - bh / 2, bb = cy + bh / 2;
+    const bh = blockH(bc); cy = centreFor(bh); const bt = cy - bh / 2, bb = cy + bh / 2;
     if (bt < topB + 4 || bb > heroT + (n === 2 ? 0 : 0) - 4) continue;
     ys = spots.map(([, a]) => a === 'hero' ? h - 2 - hH / 2 : a === 'top' ? 2 + sH / 2 : a === 'bottom' ? h - 2 - sH / 2 : a === 'mid' ? cy
       : a === 'above' ? Math.max(2 + sH / 2, bt - 6 - sH / 2) : Math.min(h - 2 - sH / 2, bb + 6 + sH / 2));
@@ -272,7 +277,7 @@ function layout() {
     if (5 * bc + 4 * bc * 0.08 <= room) break;
   }
   if (!ys || bc <= 26) {
-    bc = 26; const bh = blockH(bc), bt = cy - bh / 2, bb = cy + bh / 2;
+    bc = 26; const bh = blockH(bc); cy = topB + 4 + bh / 2 <= heroT - 4 - bh / 2 ? centreFor(bh) : (topB + heroT) / 2; const bt = cy - bh / 2, bb = cy + bh / 2;
     ys = spots.map(([, a]) => a === 'hero' ? h - 2 - hH / 2 : a === 'top' ? 2 + sH / 2 : a === 'bottom' ? h - 2 - sH / 2 : a === 'mid' ? cy
       : a === 'above' ? Math.max(2 + sH / 2, bt - 6 - sH / 2) : Math.min(h - 2 - sH / 2, bb + 6 + sH / 2));
   }

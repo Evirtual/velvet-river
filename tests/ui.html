@@ -86,6 +86,10 @@ function checkLayout(label) {
   ok(d.scrollHeight <= vh && d.scrollWidth <= vw, `${label}: page scrolls (${d.scrollWidth}x${d.scrollHeight} in ${vw}x${vh})`);
   const view = { left: 0, top: 0, right: vw, bottom: vh };
   const parts = ['.top', '#table', '#msg', '#controls', '#panel'].map(s => [s, rect(q(s))]);
+  // pot and board in the middle of the felt, unless a seat leaves no room (then they sit just clear of it)
+  { const f = rect(q('.felt')), top = rect(q('#pot')).top, bot = rect(q('#board')).bottom, off = (top + bot) / 2 - (f.top + f.bottom) / 2;
+    const seatGap = Math.min(...qa('.seat').map(s => { const r = rect(s); return r.top >= bot ? r.top - bot : r.bottom <= top ? top - r.bottom : Infinity; }));
+    ok(Math.abs(off) <= 2 || seatGap <= 8, `${label}: board is ${off.toFixed(0)}px off the felt's middle with room to spare`); }
   for (const [s, r] of parts) ok(inside(r, view), `${label}: ${s} leaves the screen`);
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++)
     ok(!overlap(parts[i][1], parts[j][1]), `${label}: ${parts[i][0]} overlaps ${parts[j][0]}`);
