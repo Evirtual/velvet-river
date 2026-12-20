@@ -1455,8 +1455,8 @@ function message() {
   // a note (hand restored, new opponent, credit reset) stays up until your next move or the end of the hand
   if (note && !(h && h.phase === 'betting' && h.toAct === 0 && !busy)) return setMsg(note, 'gold');
   if (saveFailed) return setMsg('Can\u2019t save on this device: a reload will lose this hand', 'lose');
-  if (!h && sngMode()) return setMsg(credit() >= S.sngBuyIn ? `Sit & Go: buy in for ${fmt(S.sngBuyIn)} to start` : `You need ${fmt(S.sngBuyIn)} credit for the buy-in`, credit() >= S.sngBuyIn ? '' : 'lose');
-  if (!h) return setMsg(t.seats[0].stack ? `Press Deal to start \u00b7 blinds ${fmt(stake().sb)} / ${fmt(stake().bb)}` : 'Out of credit', t.seats[0].stack ? '' : 'lose');
+  if (!h && sngMode()) return setMsg(credit() >= S.sngBuyIn ? 'Press Buy in to start' : `You need ${fmt(S.sngBuyIn)} credit for the buy-in`, credit() >= S.sngBuyIn ? '' : 'lose');
+  if (!h) return setMsg(t.seats[0].stack ? 'Press Deal to start' : 'Out of credit', t.seats[0].stack ? '' : 'lose');
   if (h.phase === 'betting') {
     const L = E.legal(t), last = h.log[h.log.length - 1];
     if (h.toAct === 0 && !busy) return setMsg((note ? note + ' \u00b7 ' : '') + (L.canCheck ? 'Your turn: check or bet' : `Your turn: ${fmt(L.toCall)} to call` + (L.toCall === t.seats[0].stack ? ' (all-in)' : '')), 'gold');
@@ -1800,7 +1800,7 @@ function setMode(m) {
   if (m === 'sng') {
     if (!S.sng) S.sng = newSng(S.size);
     if (S.sng.state === 'running') { S.size = S.sng.size; note = `Back to your Sit & Go: level ${levelNo(S.sng) + 1}, ${t0left()} of ${S.sng.size} left`; }
-    else note = `Sit & Go: buy in for ${fmt(S.sngBuyIn)} to start`;
+    else note = 'Sit & Go chosen: press Buy in to start';
   } else {
     if (S.table.seats.length !== S.size) S.table = newTable(S.size, credit());
     note = `Cash game: your credit is ${fmt(credit())}` + (S.sng && S.sng.state === 'running' ? ' \u00b7 your Sit & Go waits in the Menu' : '');
