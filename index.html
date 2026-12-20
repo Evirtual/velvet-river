@@ -87,119 +87,140 @@
   <div class="sheet">
     <button class="close" id="menuClose" aria-label="Close">&times;</button>
     <h2 id="menuTitle">Menu</h2>
-    <p class="now" id="nowPlaying"></p>
-    <h3>Game</h3>
-    <div class="themes two" role="group" aria-label="Game">
-      <button class="theme modeopt" data-mode="cash" aria-pressed="true"><b>Cash</b>Cash game<small>fixed blinds you pick</small></button>
-      <button class="theme modeopt" data-mode="sng" aria-pressed="false"><b>S&amp;G</b>Sit &amp; Go<small>blinds rise, last one wins</small></button>
+    <div class="mtabs" role="tablist" aria-label="Menu sections">
+      <button class="mtab" id="mt-play" role="tab" data-tab="play" aria-controls="tab-play" aria-selected="true">Play</button>
+      <button class="mtab" id="mt-look" role="tab" data-tab="look" aria-controls="tab-look" aria-selected="false" tabindex="-1">Look</button>
+      <button class="mtab" id="mt-players" role="tab" data-tab="players" aria-controls="tab-players" aria-selected="false" tabindex="-1">Players</button>
+      <button class="mtab" id="mt-rules" role="tab" data-tab="rules" aria-controls="tab-rules" aria-selected="false" tabindex="-1">Rules</button>
+      <button class="mtab" id="mt-more" role="tab" data-tab="more" aria-controls="tab-more" aria-selected="false" tabindex="-1">More</button>
     </div>
-    <p id="modeNote"></p>
-    <h3>Cash game stakes</h3>
-    <div class="themes" role="group" aria-label="Cash game stakes">
-      <button class="theme stakeopt" data-stake="micro" aria-pressed="false"><b>0.50/1</b>Micro</button>
-      <button class="theme stakeopt" data-stake="low" aria-pressed="true"><b>1/2</b>Low</button>
-      <button class="theme stakeopt" data-stake="mid" aria-pressed="false"><b>5/10</b>Mid</button>
-      <button class="theme stakeopt" data-stake="high" aria-pressed="false"><b>25/50</b>High</button>
-    </div>
-    <p id="stakeNote"></p>
-    <h3>Sit &amp; Go buy-in</h3>
-    <div class="themes" role="group" aria-label="Sit and Go buy-in">
-      <button class="theme buyopt" data-buy="2000" aria-pressed="false"><b>20</b>20.00</button>
-      <button class="theme buyopt" data-buy="10000" aria-pressed="true"><b>100</b>100.00</button>
-      <button class="theme buyopt" data-buy="50000" aria-pressed="false"><b>500</b>500.00</button>
-      <button class="theme buyopt" data-buy="100000" aria-pressed="false"><b>1K</b>1,000.00</button>
-    </div>
-    <div class="themes two" role="group" aria-label="Rebuys">
-      <button class="theme rebuyopt" data-rebuys="0" aria-pressed="true"><b>0</b>Freezeout<small>out is out</small></button>
-      <button class="theme rebuyopt" data-rebuys="2" aria-pressed="false"><b>2</b>Rebuys<small>2 each, first 3 levels</small></button>
-    </div>
-    <p id="buyNote"></p>
-    <h3>Table</h3>
-    <div class="themes three" role="group" aria-label="Table size">
-      <button class="theme sizeopt" data-size="2" aria-pressed="false"><b>2</b>Heads-up<small>you + 1</small></button>
-      <button class="theme sizeopt" data-size="6" aria-pressed="true"><b>6</b>6-max<small>you + 5</small></button>
-      <button class="theme sizeopt" data-size="9" aria-pressed="false"><b>9</b>9-max<small>you + 8</small></button>
-    </div>
-    <p id="sizeNote"></p>
-    <h3>Table theme</h3>
-    <div class="themes" role="group" aria-label="Table theme">
-      <button class="theme" data-theme="velvet" aria-pressed="true"><i></i>Velvet</button>
-      <button class="theme" data-theme="emerald" aria-pressed="false"><i></i>Emerald</button>
-      <button class="theme" data-theme="midnight" aria-pressed="false"><i></i>Midnight</button>
-      <button class="theme" data-theme="graphite" aria-pressed="false"><i></i>Graphite</button>
-    </div>
-    <h3>Card backs</h3>
-    <div class="themes" role="group" aria-label="Card backs">
-      <button class="theme backopt" data-back="lattice" aria-pressed="true"><i class="mini"></i>Lattice</button>
-      <button class="theme backopt" data-back="stripes" aria-pressed="false"><i class="mini"></i>Stripes</button>
-      <button class="theme backopt" data-back="dots" aria-pressed="false"><i class="mini"></i>Dots</button>
-      <button class="theme backopt" data-back="river" aria-pressed="false"><i class="mini"></i>River</button>
-    </div>
-    <h3>Credit</h3>
-    <p id="credNote"></p>
-    <button class="side credbtn" id="credReset">Reset credit to 5,000.00</button>
-    <div id="credConfirm" hidden>
-      <p id="credAsk"></p>
-      <div class="grid2"><button class="side" id="credNo">Cancel</button><button class="side go" id="credYes">Reset</button></div>
-    </div>
-    <h3>Rules</h3>
-    <ul>
-      <li>No-Limit Texas Hold'em. Cash game: blinds set under Stakes (Micro 0.50 / 1.00, Low 1.00 / 2.00, Mid 5.00 / 10.00, High 25.00 / 50.00), no ante. The Sit &amp; Go has its own rules below.</li>
-      <li><b>No rake and no house edge:</b> nothing is taken from any pot. You win or lose only against the other players.</li>
-      <li>You play your whole credit as your stack. Each opponent sits down with a set amount for the stakes (Micro 500.00, Low 1,000.00, Mid 2,500.00, High 5,000.00); when one runs out of chips, a new opponent takes the seat with the same.</li>
-      <li>Each hand gets a freshly shuffled 52-card deck from a random seed (your browser's <code>crypto.getRandomValues</code>). A card is burned before the flop, the turn and the river.</li>
-      <li>The dealer button moves one seat to the left each hand, skipping anyone with no chips. The two seats to its left post the small and big blind. Heads-up, the button posts the small blind and acts first before the flop, last after it.</li>
-      <li>Everyone gets two cards. Betting goes round after the deal, the flop (3 cards), the turn and the river.</li>
-      <li>The smallest bet is the big blind. A raise must be at least as big as the last bet or raise in that round. You can always go all-in for less.</li>
-      <li>An all-in that is smaller than a full raise does not reopen the betting: players who already acted can only call or fold.</li>
-      <li>A bet that nobody calls goes back to whoever made it.</li>
-      <li>When someone is all-in, they can win from each player only as much as they put in. What others bet beyond that forms side pots, which only those players can win.</li>
-      <li>At the showdown every hand still in is shown. Your best five cards from your two and the five on the board count; the winning five are lit up.</li>
-      <li>Equal hands split the pot. A split that doesn't divide evenly gives the odd cent to the winner closest to the left of the button.</li>
-      <li><b>Pot</b> counts every chip in the middle, this round's bets included. The line under it shows main and side pots from earlier rounds.</li>
-    </ul>
-    <h3>Sit &amp; Go</h3>
-    <ul>
-      <li>A one-table tournament. You pick the buy-in in the Menu: 20.00, 100.00, 500.00 or 1,000.00 of your credit. Every computer player pays the same, and all of it goes into the prize pool. Nothing is kept by the house.</li>
-      <li>Prizes: heads-up, the winner takes the pool. 6 players: 1st 65%, 2nd 35%. 9 players: 1st 50%, 2nd 30%, 3rd 20%. At 100.00 that is 200.00; 390.00 / 210.00; 450.00 / 270.00 / 180.00. Your prize is added to your credit as soon as your place is known, from the pool as it is at that moment.</li>
-      <li><b>Rebuys</b> (if you pick them): during the first 3 blind levels, a player who runs out of chips can buy back in for the same buy-in and gets 1,500.00 chips again, up to 2 times. Computer players always rebuy while they can; you are asked. Every rebuy goes into the prize pool. If you leave instead, you finish just ahead of anyone else knocked out in that hand.</li>
-      <li>Everyone starts with 1,500.00 in tournament chips. Chips are not credit: they only count for the place you finish.</li>
-      <li>The blinds rise every 8 hands at 6 players (6 heads-up, 10 at 9 players): 10.00 / 20.00, 15.00 / 30.00, 25.00 / 50.00, 50.00 / 100.00, 75.00 / 150.00, then 100.00 / 200.00 and up.</li>
-      <li><b>Ante:</b> from level 6 every player dealt in also puts a small forced bet, the ante, into the pot before the blinds (25.00 at 100.00 / 200.00). It makes every pot worth fighting for. It is not a bet: it does not count towards a call.</li>
-      <li>A player with no chips left is out. Players knocked out in the same hand: the one who started the hand with more chips finishes higher; equal stacks, the one closer to the left of the button.</li>
-      <li>When you are knocked out, the tournament ends for you with your place. You can switch to the cash game between hands and come back: the Sit &amp; Go waits where you left it.</li>
-    </ul>
-    <p>Hand ranks, best first:</p>
-    <ul class="ranks">
-      <li>Royal flush</li><li>Straight flush</li><li>Four of a kind</li><li>Full house</li><li>Flush</li>
-      <li>Straight (A-2-3-4-5 is the lowest)</li><li>Three of a kind</li><li>Two pair</li><li>Pair</li><li>High card</li>
-    </ul>
-    <h3>Opponents</h3>
-    <p>The other players are computer players. They only see their own two cards, the board, the bets and the stacks, never yours and never the deck. Each has a <b>style</b> and a <b>skill level</b>, picked at random when they sit down.</p>
-    <ul id="oppList"></ul>
-    <p>Skill shows as dots under each robot's screen: one, two or three.</p>
-    <ul>
-      <li><b>Beginner (1 dot):</b> plays too many hands, ignores position, misjudges its chances, calls too much and bluffs at random.</li>
-      <li><b>Regular (2 dots):</b> a starting-hand score before the flop; after it, its chance of winning against random hands (by dealing them out) against the price of a call (pot odds).</li>
-      <li><b>Expert (3 dots):</b> also weighs position and stack sizes, plays all-in-or-fold when short, rates its hand lower against big bets, keeps betting as the raiser, bluffs where it works, sizes bets by strength and calls draws when the chips behind pay for it.</li>
-    </ul>
-    <p>In a test of 2,400 computer-only hands, experts won about 2 big blinds a hand on average and beginners lost about 3; regulars came out a little ahead. Luck still decides any single hand.</p>
-    <p>Styles:</p>
-    <ul>
-      <li><b>Tight:</b> plays few hands, bets them hard.</li>
-      <li><b>Solid:</b> a middle range, a little aggressive.</li>
-      <li><b>Loose:</b> plays many hands and bluffs more.</li>
-      <li><b>Caller:</b> plays many hands, rarely raises, calls a lot.</li>
-    </ul>
-    <p>The robot faces react only to what everyone at the table can see (whose turn it is, bets, folds, wins), never to hidden cards, so they give nothing away.</p>
-    <h3>Keys</h3>
-    <p><kbd>Space</kbd> or <kbd>Enter</kbd> deal the next hand &middot; <kbd>F</kbd> fold &middot; <kbd>C</kbd> check or call &middot; <kbd>R</kbd> bet or raise the amount set &middot;
-      <kbd>1</kbd> min &middot; <kbd>2</kbd> &frac12; pot &middot; <kbd>3</kbd> pot &middot; <kbd>4</kbd> all-in (these set the amount; <kbd>R</kbd> places it) &middot;
-      <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> one big blind more or less &middot; <kbd>M</kbd> sound</p>
-    <h3>Free play</h3>
-    <p>Credits are free, have no cash value and can't be bought or paid out. They are kept on this device only. A hand in progress is saved after every action, so a reload carries on where it left off.</p>
-    <p>Sounds by Kenney (kenney.nl), CC0.</p>
-    <p class="ver" id="ver"></p>
+    <section class="mpanel" id="tab-play" role="tabpanel" aria-labelledby="mt-play">
+      <p class="now" id="nowPlaying"></p>
+      <h3>Game</h3>
+      <div class="themes two" role="group" aria-label="Game">
+        <button class="theme modeopt" data-mode="cash" aria-pressed="true"><b>Cash</b>Cash game<small>fixed blinds you pick</small></button>
+        <button class="theme modeopt" data-mode="sng" aria-pressed="false"><b>S&amp;G</b>Sit &amp; Go<small>blinds rise, last one wins</small></button>
+      </div>
+      <p id="modeNote"></p>
+      <div id="cashOpts">
+        <h3>Cash game stakes</h3>
+        <div class="themes" role="group" aria-label="Cash game stakes">
+          <button class="theme stakeopt" data-stake="micro" aria-pressed="false"><b>0.50/1</b>Micro</button>
+          <button class="theme stakeopt" data-stake="low" aria-pressed="true"><b>1/2</b>Low</button>
+          <button class="theme stakeopt" data-stake="mid" aria-pressed="false"><b>5/10</b>Mid</button>
+          <button class="theme stakeopt" data-stake="high" aria-pressed="false"><b>25/50</b>High</button>
+        </div>
+        <p id="stakeNote"></p>
+      </div>
+      <div id="sngOpts">
+        <h3>Sit &amp; Go buy-in</h3>
+        <div class="themes" role="group" aria-label="Sit and Go buy-in">
+          <button class="theme buyopt" data-buy="2000" aria-pressed="false"><b>20</b>20.00</button>
+          <button class="theme buyopt" data-buy="10000" aria-pressed="true"><b>100</b>100.00</button>
+          <button class="theme buyopt" data-buy="50000" aria-pressed="false"><b>500</b>500.00</button>
+          <button class="theme buyopt" data-buy="100000" aria-pressed="false"><b>1K</b>1,000.00</button>
+        </div>
+        <div class="themes two" role="group" aria-label="Rebuys">
+          <button class="theme rebuyopt" data-rebuys="0" aria-pressed="true"><b>0</b>Freezeout<small>out is out</small></button>
+          <button class="theme rebuyopt" data-rebuys="2" aria-pressed="false"><b>2</b>Rebuys<small>2 each, first 3 levels</small></button>
+        </div>
+        <p id="buyNote"></p>
+      </div>
+      <h3>Table</h3>
+      <div class="themes three" role="group" aria-label="Table size">
+        <button class="theme sizeopt" data-size="2" aria-pressed="false"><b>2</b>Heads-up<small>you + 1</small></button>
+        <button class="theme sizeopt" data-size="6" aria-pressed="true"><b>6</b>6-max<small>you + 5</small></button>
+        <button class="theme sizeopt" data-size="9" aria-pressed="false"><b>9</b>9-max<small>you + 8</small></button>
+      </div>
+      <p id="sizeNote"></p>
+    </section>
+    <section class="mpanel" id="tab-look" role="tabpanel" aria-labelledby="mt-look" hidden>
+      <h3>Table theme</h3>
+      <div class="themes" role="group" aria-label="Table theme">
+        <button class="theme" data-theme="velvet" aria-pressed="true"><i></i>Velvet</button>
+        <button class="theme" data-theme="emerald" aria-pressed="false"><i></i>Emerald</button>
+        <button class="theme" data-theme="midnight" aria-pressed="false"><i></i>Midnight</button>
+        <button class="theme" data-theme="graphite" aria-pressed="false"><i></i>Graphite</button>
+      </div>
+      <h3>Card backs</h3>
+      <div class="themes" role="group" aria-label="Card backs">
+        <button class="theme backopt" data-back="lattice" aria-pressed="true"><i class="mini"></i>Lattice</button>
+        <button class="theme backopt" data-back="stripes" aria-pressed="false"><i class="mini"></i>Stripes</button>
+        <button class="theme backopt" data-back="dots" aria-pressed="false"><i class="mini"></i>Dots</button>
+        <button class="theme backopt" data-back="river" aria-pressed="false"><i class="mini"></i>River</button>
+      </div>
+    </section>
+    <section class="mpanel" id="tab-players" role="tabpanel" aria-labelledby="mt-players" hidden>
+      <h3>Your opponents</h3>
+      <p>The other players are computer players. They only see their own two cards, the board, the bets and the stacks, never yours and never the deck. Each has a <b>style</b> and a <b>skill level</b>, picked at random when they sit down.</p>
+      <ul id="oppList"></ul>
+      <p>Skill shows as dots under each robot's screen: one, two or three.</p>
+      <ul>
+        <li><b>Beginner (1 dot):</b> plays too many hands, ignores position, misjudges its chances, calls too much and bluffs at random.</li>
+        <li><b>Regular (2 dots):</b> a starting-hand score before the flop; after it, its chance of winning against random hands (by dealing them out) against the price of a call (pot odds).</li>
+        <li><b>Expert (3 dots):</b> also weighs position and stack sizes, plays all-in-or-fold when short, rates its hand lower against big bets, keeps betting as the raiser, bluffs where it works, sizes bets by strength and calls draws when the chips behind pay for it.</li>
+      </ul>
+      <p>In a test of 2,400 computer-only hands, experts won about 2 big blinds a hand on average and beginners lost about 3; regulars came out a little ahead. Luck still decides any single hand.</p>
+      <p>Styles:</p>
+      <ul>
+        <li><b>Tight:</b> plays few hands, bets them hard.</li>
+        <li><b>Solid:</b> a middle range, a little aggressive.</li>
+        <li><b>Loose:</b> plays many hands and bluffs more.</li>
+        <li><b>Caller:</b> plays many hands, rarely raises, calls a lot.</li>
+      </ul>
+      <p>The robot faces react only to what everyone at the table can see (whose turn it is, bets, folds, wins), never to hidden cards, so they give nothing away.</p>
+    </section>
+    <section class="mpanel" id="tab-rules" role="tabpanel" aria-labelledby="mt-rules" hidden>
+      <h3>Rules</h3>
+      <ul>
+        <li>No-Limit Texas Hold'em. Cash game: blinds set under Stakes (Micro 0.50 / 1.00, Low 1.00 / 2.00, Mid 5.00 / 10.00, High 25.00 / 50.00), no ante. The Sit &amp; Go has its own rules below.</li>
+        <li><b>No rake and no house edge:</b> nothing is taken from any pot. You win or lose only against the other players.</li>
+        <li>You play your whole credit as your stack. Each opponent sits down with a set amount for the stakes (Micro 500.00, Low 1,000.00, Mid 2,500.00, High 5,000.00); when one runs out of chips, a new opponent takes the seat with the same.</li>
+        <li>Each hand gets a freshly shuffled 52-card deck from a random seed (your browser's <code>crypto.getRandomValues</code>). A card is burned before the flop, the turn and the river.</li>
+        <li>The dealer button moves one seat to the left each hand, skipping anyone with no chips. The two seats to its left post the small and big blind. Heads-up, the button posts the small blind and acts first before the flop, last after it.</li>
+        <li>Everyone gets two cards. Betting goes round after the deal, the flop (3 cards), the turn and the river.</li>
+        <li>The smallest bet is the big blind. A raise must be at least as big as the last bet or raise in that round. You can always go all-in for less.</li>
+        <li>An all-in that is smaller than a full raise does not reopen the betting: players who already acted can only call or fold.</li>
+        <li>A bet that nobody calls goes back to whoever made it.</li>
+        <li>When someone is all-in, they can win from each player only as much as they put in. What others bet beyond that forms side pots, which only those players can win.</li>
+        <li>At the showdown every hand still in is shown. Your best five cards from your two and the five on the board count; the winning five are lit up.</li>
+        <li>Equal hands split the pot. A split that doesn't divide evenly gives the odd cent to the winner closest to the left of the button.</li>
+        <li><b>Pot</b> counts every chip in the middle, this round's bets included. The line under it shows main and side pots from earlier rounds.</li>
+      </ul>
+      <h3>Sit &amp; Go</h3>
+      <ul>
+        <li>A one-table tournament. You pick the buy-in in the Menu: 20.00, 100.00, 500.00 or 1,000.00 of your credit. Every computer player pays the same, and all of it goes into the prize pool. Nothing is kept by the house.</li>
+        <li>Prizes: heads-up, the winner takes the pool. 6 players: 1st 65%, 2nd 35%. 9 players: 1st 50%, 2nd 30%, 3rd 20%. At 100.00 that is 200.00; 390.00 / 210.00; 450.00 / 270.00 / 180.00. Your prize is added to your credit as soon as your place is known, from the pool as it is at that moment.</li>
+        <li><b>Rebuys</b> (if you pick them): during the first 3 blind levels, a player who runs out of chips can buy back in for the same buy-in and gets 1,500.00 chips again, up to 2 times. Computer players always rebuy while they can; you are asked. Every rebuy goes into the prize pool. If you leave instead, you finish just ahead of anyone else knocked out in that hand.</li>
+        <li>Everyone starts with 1,500.00 in tournament chips. Chips are not credit: they only count for the place you finish.</li>
+        <li>The blinds rise every 8 hands at 6 players (6 heads-up, 10 at 9 players): 10.00 / 20.00, 15.00 / 30.00, 25.00 / 50.00, 50.00 / 100.00, 75.00 / 150.00, then 100.00 / 200.00 and up.</li>
+        <li><b>Ante:</b> from level 6 every player dealt in also puts a small forced bet, the ante, into the pot before the blinds (25.00 at 100.00 / 200.00). It makes every pot worth fighting for. It is not a bet: it does not count towards a call.</li>
+        <li>A player with no chips left is out. Players knocked out in the same hand: the one who started the hand with more chips finishes higher; equal stacks, the one closer to the left of the button.</li>
+        <li>When you are knocked out, the tournament ends for you with your place. You can switch to the cash game between hands and come back: the Sit &amp; Go waits where you left it.</li>
+      </ul>
+      <p>Hand ranks, best first:</p>
+      <ul class="ranks">
+        <li>Royal flush</li><li>Straight flush</li><li>Four of a kind</li><li>Full house</li><li>Flush</li>
+        <li>Straight (A-2-3-4-5 is the lowest)</li><li>Three of a kind</li><li>Two pair</li><li>Pair</li><li>High card</li>
+      </ul>
+      <h3>Keys</h3>
+      <p><kbd>Space</kbd> or <kbd>Enter</kbd> deal the next hand &middot; <kbd>F</kbd> fold &middot; <kbd>C</kbd> check or call &middot; <kbd>R</kbd> bet or raise the amount set &middot;
+        <kbd>1</kbd> min &middot; <kbd>2</kbd> &frac12; pot &middot; <kbd>3</kbd> pot &middot; <kbd>4</kbd> all-in (these set the amount; <kbd>R</kbd> places it) &middot;
+        <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> one big blind more or less &middot; <kbd>M</kbd> sound</p>
+    </section>
+    <section class="mpanel" id="tab-more" role="tabpanel" aria-labelledby="mt-more" hidden>
+      <h3>Credit</h3>
+      <p id="credNote"></p>
+      <button class="side credbtn" id="credReset">Reset credit to 5,000.00</button>
+      <div id="credConfirm" hidden>
+        <p id="credAsk"></p>
+        <div class="grid2"><button class="side" id="credNo">Cancel</button><button class="side go" id="credYes">Reset</button></div>
+      </div>
+      <h3>Free play</h3>
+      <p>Credits are free, have no cash value and can't be bought or paid out. They are kept on this device only. A hand in progress is saved after every action, so a reload carries on where it left off.</p>
+      <p>Sounds by Kenney (kenney.nl), CC0.</p>
+      <p class="ver" id="ver"></p>
+    </section>
   </div>
 </dialog>
 

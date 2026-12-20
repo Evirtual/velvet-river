@@ -60,7 +60,7 @@ const tag = i => seat(i).querySelector('.tag').textContent;
 const codes = sel => qa(sel).map(s => s.dataset.code);
 const S = () => W.__vr.S, hand = () => (S().mode === 'sng' && S().sng ? S().sng.table : S().table).hand;
 const credit = () => S().table.seats[0].stack;
-const mode = async m => { $('menuBtn').click(); await sleep(30); q(`.modeopt[data-mode="${m}"]`).click(); await idle(); };
+const mode = async m => { $('menuBtn').click(); await sleep(30); q(`.modeopt[data-mode="${m}"]`).click(); if ($('menu').open) $('menuClose').click(); await sleep(30); await idle(); };
 // stack the next deck, script the opponents (then they check or call), deal
 async function dealWith(rig, script = []) {
   W.__vr.rig(rig);
@@ -161,6 +161,14 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(txt('dealAsk'), '', 'not repeated above the Deal button');
     $('menuBtn').click(); await sleep(30);
     eq(txt('nowPlaying'), 'Now playing: Cash game \u00b7 6-max \u00b7 Blinds 1.00 / 2.00', 'and are written in the Menu');
+    const shown = () => qa('.mpanel').filter(p => !p.hidden).map(p => p.id).join();
+    eq(shown(), 'tab-play', 'the Menu opens on Play'); ok(!$('cashOpts').hidden && $('sngOpts').hidden, 'Play shows the cash stakes only');
+    q('#mt-rules').click(); eq(shown(), 'tab-rules', 'Rules tab'); eq(q('#mt-rules').getAttribute('aria-selected'), 'true', 'Rules marked selected');
+    q('#mt-rules').dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); eq(shown(), 'tab-more', 'arrow key moves to More');
+    ok(!$('credReset').hidden && W.getComputedStyle($('credReset')).display !== 'none', 'credit reset is under More');
+    q('#mt-play').click(); q('.modeopt[data-mode="sng"]').click(); await idle();
+    ok($('menu').open && $('cashOpts').hidden && !$('sngOpts').hidden, 'switching to Sit & Go keeps the Menu open and shows the buy-in');
+    q('.modeopt[data-mode="cash"]').click(); await idle(); ok(!$('cashOpts').hidden && W.__vr.S.mode === 'cash', 'and back to cash: ' + JSON.stringify([W.__vr.S.mode, q('.modeopt[data-mode="cash"]').disabled, typeof W.__vr.busy === 'function' ? W.__vr.busy() : W.__vr.busy, W.__vr.S.sng && W.__vr.S.sng.state])); $('menuClose').click(); await sleep(30);
     $('menuClose').click();
     eq(new Set(qa('.seat:not(.hero)').map(s => s.querySelector('.nm').textContent)).size, 5, 'five different opponent names');
   });
@@ -530,7 +538,11 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       $('menuBtn').click(); await sleep(50);
       const r = rect(q('#menu .sheet'));
       ok(r.top >= 0 && r.bottom <= W.innerHeight + 1 && r.left >= 0 && r.right <= W.innerWidth + 1, 'menu sheet fits the screen');
-      for (const b of qa('.theme')) { b.scrollIntoView({ block: 'nearest' }); ok(inside(rect(b), rect(q('#menu .sheet'))), 'menu option fits: ' + b.textContent); }
+      ok(new Set(qa('.mtab').map(b => Math.round(rect(b).top))).size === 1 && qa('.mtab').every(b => inside(rect(b), rect(q('#menu .sheet')))), 'menu tabs fit on one row');
+      for (const tb of qa('.mtab')) {
+        tb.click(); await sleep(20);
+        for (const b of qa('.mpanel:not([hidden]) .theme')) { if (b.closest('[hidden]')) continue; b.scrollIntoView({ block: 'nearest' }); ok(inside(rect(b), rect(q('#menu .sheet'))), 'menu option fits: ' + b.textContent); }
+      }
       $('menuClose').click();
     });
   }

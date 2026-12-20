@@ -227,3 +227,10 @@ dialog::backdrop{background:#000a}
   .plate{padding:4px 8px 6px}
 }
 .ver{margin-top:14px;font-size:12px;opacity:.65}
+/* Menu tabs: one short page each instead of one long scroll */
+.mtabs{position:sticky;top:-18px;z-index:2;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:0 -20px 8px;padding:8px 12px;background:var(--rail);border-bottom:1px solid #f5c45133}
+.mtab{height:36px;border-radius:10px;font:600 13px/1 Rubik;color:var(--dim);border:1px solid transparent}
+.mtab[aria-selected=true]{color:var(--gold2);background:var(--deep);border-color:#f5c45188}
+.mtab:hover{color:var(--ink)}
+.mpanel>h3:first-child,.mpanel>.now+h3{margin-top:8px}
+@media (min-width:700px){.mtab{height:40px;font-size:15px}}

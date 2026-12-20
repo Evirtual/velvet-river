@@ -868,7 +868,8 @@ function renderCreditMenu(confirming = false) {
     : g ? `The next Sit & Go has ${S.size} players: buy-in ${fmt(S.sngBuyIn)} each, prizes ${prizes(S.size).map(fmt).join(' / ')}.`
     : `Changing the table seats new opponents with ${fmt(stake().stack)} each. Your credit comes with you unchanged.`;
   renderStakeMenu(playing);
-  document.querySelectorAll('.modeopt').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.mode === (g ? 'sng' : 'cash'))); b.disabled = playing || busy; });
+  $('cashOpts').hidden = !!g; $('sngOpts').hidden = !g;   // only the settings for the game you are in
+  document.querySelectorAll('.modeopt').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.mode === (g ? 'sng' : 'cash'))); b.disabled = playing; });
   $('modeNote').textContent = playing ? 'Finish the hand first to switch games.'
     : S.sng && S.sng.state === 'running' ? `Sit & Go in progress: level ${levelNo(S.sng) + 1}, ${t0left()} of ${S.sng.size} left, your chips ${fmt(S.sng.table.seats[0].stack)}. It waits while you play cash.`
     : `Sit & Go: buy-in ${fmt(S.sngBuyIn)} from your credit, everyone starts with ${fmt(SNG.chips)} chips, blinds rise, the top places win prizes.`;
@@ -968,14 +969,32 @@ document.querySelectorAll('.buyopt').forEach(b => b.addEventListener('click', ()
 document.querySelectorAll('.rebuyopt').forEach(b => b.addEventListener('click', () => { setSngOpt(null, +b.dataset.rebuys); renderCreditMenu(); }));
 $('rebuy').onclick = heroRebuy;
 $('leave').onclick = heroLeave;
-document.querySelectorAll('.modeopt').forEach(b => b.addEventListener('click', () => { if (setMode(b.dataset.mode)) $('menu').close(); else renderCreditMenu(); }));
+// switching games keeps the Menu open, so the new game's stakes or buy-in can be picked straight away
+document.querySelectorAll('.modeopt').forEach(b => b.addEventListener('click', () => {
+  if (busy && !inPlay()) { setTimeout(() => b.click(), 120); return; }   // the table is still redrawing: try again in a moment
+  setMode(b.dataset.mode); renderCreditMenu();
+}));
 document.querySelectorAll('.sizeopt').forEach(b => b.addEventListener('click', () => { if (setSize(+b.dataset.size)) $('menu').close(); else renderCreditMenu(); }));
 const toggleMute = () => { S.mute = !S.mute; save(); renderMute(); };
 $('muteBtn').onclick = toggleMute;
 function renderOpponents() {
   $('oppList').innerHTML = T().seats.slice(1).map(s => `<li><b>${s.name}</b>: ${(E.STYLES[s.style] || E.STYLES.solid).label}, ${(E.SKILLS[s.skill] || E.SKILLS.regular).label}${s.out ? ' (out)' : ''}</li>`).join('');
 }
-$('menuBtn').onclick = () => { renderCreditMenu(); renderOpponents(); $('menu').showModal(); };
+const mtabs = [...document.querySelectorAll('.mtab')];
+function showTab(id, focus) {
+  for (const b of mtabs) { const on = b.dataset.tab === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
+  document.querySelectorAll('.mpanel').forEach(p => { p.hidden = p.id !== 'tab-' + id; });
+  $('menu').querySelector('.sheet').scrollTop = 0;
+}
+mtabs.forEach((b, i) => {
+  b.addEventListener('click', () => showTab(b.dataset.tab));
+  b.addEventListener('keydown', e => {
+    const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: mtabs.length - 1 }[e.key];
+    if (k === undefined) return;
+    e.preventDefault(); showTab(mtabs[(k + mtabs.length) % mtabs.length].dataset.tab, true);
+  });
+});
+$('menuBtn').onclick = () => { renderCreditMenu(); renderOpponents(); showTab('play'); $('menu').showModal(); };
 $('menu').addEventListener('close', popGame);
 $('credReset').onclick = () => { if (!inPlay()) { renderCreditMenu(true); $('credYes').focus(); } };
 $('credNo').onclick = () => renderCreditMenu();
