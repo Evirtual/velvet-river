@@ -398,6 +398,57 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     $('menuClose').click();
   });
 
+  await t('stakes: Mid 5.00 / 10.00 from the Menu seats opponents with 2,500.00 and posts the right blinds', async () => {
+    await open(355, 640);
+    $('menuBtn').click(); await sleep(30);
+    q('.stakeopt[data-stake="mid"]').click(); await idle();
+    ok(/blinds 5\.00 \/ 10\.00/.test(txt('stakeNote')), 'note: ' + txt('stakeNote'));
+    $('menuClose').click();
+    for (let i = 1; i < 6; i++) eq(S().table.seats[i].stack, 250000, 'opponent ' + i);
+    eq(credit(), 500000, 'your credit unchanged');
+    ok(/blinds 5\.00 \/ 10\.00/.test(txt('dealAsk')), 'deal line: ' + txt('dealAsk'));
+    await dealWith(ACES(6));
+    eq(hand().players[1].bet, 500, 'small blind 5.00'); eq(hand().players[2].bet, 1000, 'big blind 10.00');
+    await checkDown();
+    await open(355, 640, null);
+    eq(S().stakes, 'mid', 'the choice is saved');
+  });
+
+  await t('Sit & Go buy-in 500.00 with rebuys: an opponent rebuys by itself; you are asked, rebuy once, then leave', async () => {
+    await open(355, 640, fresh({ size: 2 }));
+    await mode('sng');
+    $('menuBtn').click(); await sleep(30);
+    q('.buyopt[data-buy="50000"]').click(); await idle();
+    q('.rebuyopt[data-rebuys="2"]').click(); await idle();
+    $('menuClose').click();
+    eq(txt('deal'), 'BUY IN 500.00', 'deal button');
+    ok(/up to 2 rebuys .* prizes 1,000\.00 \+ rebuys/.test(txt('dealAsk')), 'deal line: ' + txt('dealAsk'));
+    await dealWith({ button: 0, holes: { 0: ['AS', 'AH'], 1: ['7C', '2D'] }, board: BOARD }, ['call']);
+    eq(credit(), 450000, 'paid 500.00');
+    await key('4'); await key('r'); await idle();
+    eq(S().sng.state, 'running', 'not over: the opponent rebought');
+    eq(S().sng.table.seats[1].stack, 150000, 'opponent back with 1,500.00 chips');
+    eq(S().sng.entries, 3, 'two buy-ins and one rebuy in the pool');
+    ok(/rebuys \(1 of 2\)/.test(txt('msg')), 'says so: ' + txt('msg'));
+    W.__vr.stacks([150000]); await idle();
+    await dealWith({ button: 0, holes: { 0: ['7C', '2D'], 1: ['AS', 'AH'] }, board: BOARD }, ['call']);
+    await key('4'); await key('r'); await idle();
+    ok(visible('rebuyCtl') && !visible('dealCtl'), 'rebuy or leave offered');
+    ok(/Rebuy 1 of 2/.test(txt('rebuyAsk')), txt('rebuyAsk'));
+    await key(' '); eq(hand().phase, 'done', 'no dealing while you decide');
+    await click('rebuy');
+    eq(credit(), 400000, 'rebuy paid');
+    eq(S().sng.table.seats[0].stack, 150000, 'your chips back');
+    ok(/pool 2,000\.00/.test(txt('dealAsk')), 'pool grows: ' + txt('dealAsk'));
+    await dealWith({ button: 0, holes: { 0: ['7C', '2D'], 1: ['AS', 'AH'] }, board: BOARD }, ['call']);
+    await key('4'); await key('r'); await idle();
+    ok(/Rebuy 2 of 2/.test(txt('rebuyAsk')), txt('rebuyAsk'));
+    await click('leave');
+    eq(S().sng.state, 'done', 'over'); eq(S().sng.place, 2, '2nd of 2');
+    eq(credit(), 400000, 'heads-up pays only the winner');
+    ok(/You finished 2nd of 2: no prize/.test(txt('msg')), txt('msg'));
+  });
+
   await t('Sit & Go heads-up: the buy-in comes off your credit, chips are separate, the winner gets 200.00', async () => {
     await open(355, 640, fresh({ size: 2 }));
     await mode('sng');
