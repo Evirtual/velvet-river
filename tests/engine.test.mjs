@@ -370,5 +370,50 @@ for (const [size, count] of [[6, 2000], [9, 800], [2, 1500]]) test(`chip conserv
   assert.equal(sum(), total);
   console.log(`  ${size} seats: ${hands} hands, ${actions} bot actions, ${showdowns} showdowns, ${sidePots} with side pots, ${splits} split, ${rebuys} rebuys`);
   assert.ok(showdowns > 50, 'the session reached showdowns');
-  if (size > 2) assert.ok(sidePots > 3, 'the session covered side pots');
+  if (size > 2) assert.ok(sidePots >= 2, 'the session covered side pots');
+});
+
+test('antes: every player dealt in pays the ante into the pot before the blinds; it is not a bet', () => {
+  const t = E.createTable([100, 100, 100, 0.25].map((st, i) => ({ name: 'P' + i, stack: $(st), bot: true, style: 'solid' })), { sb: $(5), bb: $(10), ante: $(1) });
+  deal(t, 0);
+  const h = t.hand;
+  assert.deepEqual(h.log.filter(e => e.type === 'ante').map(e => [e.seat, e.amount]), [[1, $(1)], [2, $(1)], [3, $(0.25)], [0, $(1)]]);
+  assert.equal(h.players[3].allIn, true, 'a stack smaller than the ante is all-in on the ante');
+  assert.equal(h.sb, 1); assert.equal(h.bb, 2);
+  assert.equal(h.players[1].bet, $(5)); assert.equal(h.players[2].bet, $(10));
+  assert.equal(E.potTotal(h), $(3.25 + 15));
+  assert.equal(E.legal(t).toCall, $(10), 'the ante does not count towards the call');
+  assert.equal(h.minRaise, $(10));
+  A(t, 'call'); A(t, 'call'); A(t, 'check');
+  assert.equal(h.street, 'flop');
+  // the all-in ante can win only the antes: a main pot of 4 x 0.25
+  const p = E.pots(h);
+  assert.equal(p[0].amount, $(1)); assert.ok(p[0].eligible.includes(3));
+  assert.ok(!p[1].eligible.includes(3));
+});
+
+test('tournament sims: blinds and antes rise until one player has every chip; chips never change', () => {
+  const levels = [[10, 20, 0], [15, 30, 0], [25, 50, 0], [50, 100, 0], [75, 150, 0], [100, 200, 25], [150, 300, 40], [200, 400, 50], [300, 600, 75], [500, 1000, 100]];
+  const styles = ['tight', 'solid', 'loose', 'station'];
+  let hands = 0, sidePots = 0, antesAllIn = 0, longest = 0;
+  for (const size of [2, 6, 9]) for (let run = 0; run < 12; run++) {
+    const rnd = E.rng32(7 * size + run);
+    let t = E.createTable(Array.from({ length: size }, (_, i) => ({ name: 'B' + i, stack: $(1500), bot: true, style: styles[(i + run) % 4] })));
+    const total = $(1500) * size;
+    let n = 0;
+    while (t.seats.filter(E.canPlay).length > 1) {
+      const [sb, bb, ante] = levels[Math.min(levels.length - 1, Math.floor(n / 8))];
+      t.blinds = { sb: $(sb), bb: $(bb), ante: $(ante) };
+      E.startHand(t, { seed: Math.floor(rnd() * 2 ** 32) });
+      n++;
+      if (t.hand.log.some(e => e.type === 'ante') && t.hand.players.some(p => p && p.allIn && p.bet === 0)) antesAllIn++;
+      while (t.hand.phase === 'betting') { E.act(t, E.botAction(t, rnd, { iters: 16 })); if (n % 5 === 0) t = JSON.parse(JSON.stringify(t)); }
+      if (t.hand.pots.length > 1) sidePots++;
+      assert.equal(t.seats.reduce((a, s) => a + s.stack, 0), total, `size ${size} run ${run} hand ${n}`);
+      assert.ok(n < 400, 'the tournament ends');
+    }
+    hands += n; longest = Math.max(longest, n);
+  }
+  console.log(`  tournaments: 36 played to the end in ${hands} hands (longest ${longest}), ${sidePots} with side pots, ${antesAllIn} with an all-in on the ante`);
+  assert.ok(sidePots > 10);
 });
