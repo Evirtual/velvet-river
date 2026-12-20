@@ -85,7 +85,7 @@ function checkLayout(label) {
   const d = W.document.documentElement, vw = W.innerWidth, vh = W.innerHeight;
   ok(d.scrollHeight <= vh && d.scrollWidth <= vw, `${label}: page scrolls (${d.scrollWidth}x${d.scrollHeight} in ${vw}x${vh})`);
   const view = { left: 0, top: 0, right: vw, bottom: vh };
-  const parts = ['.top', '#table', '#msg', '#controls', '#panel'].map(s => [s, rect(q(s))]);
+  const parts = ['.top', '#table', '#msg', '#controls', '#panel', '#info'].map(s => [s, rect(q(s))]);
   for (const [s, r] of parts) ok(inside(r, view), `${label}: ${s} leaves the screen`);
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++)
     ok(!overlap(parts[i][1], parts[j][1]), `${label}: ${parts[i][0]} overlaps ${parts[j][0]}`);
@@ -100,7 +100,7 @@ function checkLayout(label) {
     for (const [el, sr] of seats) ok(!overlap(r, sr), `${label}: seat ${el.dataset.seat} covers the pot or board`);
   }
   // symmetric and centred: name, board, your seat and the panel on one line; seat k mirrors seat n-k
-  ok(rect($('info')).bottom <= rect(q('.top')).bottom + 0.5 && $('info').scrollWidth <= $('info').clientWidth + 0.5, `${label}: the top line is cut off`);
+  ok(rect($('info')).top >= rect($('panel')).bottom - 0.5 && $('info').scrollWidth <= $('info').clientWidth + 0.5, `${label}: the game line is not below the panel, or is cut off`);
   for (const s of ['.brand>span', '#info', '#board', '.seat.hero', '#panel', '#controls'])
     ok(Math.abs(mid(rect(q(s))) - axis) <= 1.5, `${label}: ${s} is ${(mid(rect(q(s))) - axis).toFixed(1)}px off the centre line`);
   const n = seats.length;
@@ -157,7 +157,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(txt('vCredit'), '5,000.00', 'credit'); eq(txt('vRes'), '\u2014', 'last hand');
     ok(visible('dealCtl') && !visible('actCtl'), 'deal controls show');
     ok(/Press Deal/.test(txt('msg')), txt('msg'));
-    eq(txt('info'), 'Cash game \u00b7 6-max \u00b7 blinds 1.00 / 2.00', 'game and blinds at the top');
+    eq(txt('info'), 'Cash game \u00b7 6-max \u00b7 blinds 1.00 / 2.00', 'game and blinds at the bottom');
     eq(txt('dealAsk'), '', 'not repeated above the Deal button');
     $('info').click(); await sleep(30); ok($('menu').open, 'the top line opens the Menu'); $('menuClose').click();
     eq(new Set(qa('.seat:not(.hero)').map(s => s.querySelector('.nm').textContent)).size, 5, 'five different opponent names');
