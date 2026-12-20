@@ -417,3 +417,33 @@ test('tournament sims: blinds and antes rise until one player has every chip; ch
   console.log(`  tournaments: 36 played to the end in ${hands} hands (longest ${longest}), ${sidePots} with side pots, ${antesAllIn} with an all-in on the ante`);
   assert.ok(sidePots > 10);
 });
+
+test('skill levels: every level is honest, and over many hands experts beat regulars and regulars beat beginners', () => {
+  // honesty: same view, same seed, same decision, whatever the hidden cards are
+  for (const skill of ['rookie', 'regular', 'expert']) {
+    const t = E.createTable([0, 1, 2, 3].map(i => ({ name: 'P' + i, stack: $(100), bot: true, style: 'solid', skill })));
+    deal(t, 0, {}, ['QS', '7D', '2S', '9H', 'KC']);
+    for (let k = 0; k < 40 && t.hand.phase === 'betting'; k++) {
+      const i = t.hand.toAct, u = JSON.parse(JSON.stringify(t));
+      const hidden = u.hand.players.flatMap((p, j) => j === i || !p ? [] : p.cards).concat(u.hand.deck.slice(u.hand.pos));
+      const pool = E.shuffle(k + 3, hidden);
+      u.hand.players.forEach((p, j) => { if (p && j !== i) p.cards = [pool.pop(), pool.pop()]; });
+      u.hand.deck = [...u.hand.deck.slice(0, u.hand.pos), ...pool];
+      const a1 = E.botAction(t, E.rng32(k), { iters: 40 }), a2 = E.botAction(u, E.rng32(k), { iters: 40 });
+      assert.deepEqual(a1, a2, `${skill}: hidden cards changed a decision`);
+      E.act(t, a1);
+    }
+  }
+  // strength: two of each level at 6 seats, rotated every hand, 100 big blinds each hand
+  const skills = ['rookie', 'regular', 'expert'], styles = ['tight', 'solid', 'loose', 'station'];
+  const net = { rookie: 0, regular: 0, expert: 0 }, rnd = E.rng32(5), N = 2400;
+  for (let n = 0; n < N; n++) {
+    const t = E.createTable(Array.from({ length: 6 }, (_, i) => ({ name: 'B' + i, stack: 20000, bot: true, style: styles[(i + Math.floor(n / 6)) % 4], skill: skills[(i + n) % 3] })));
+    E.startHand(t, { button: n % 6, seed: Math.floor(rnd() * 2 ** 32) });
+    while (t.hand.phase === 'betting') E.act(t, E.botAction(t, rnd, { iters: 40 }));
+    t.seats.forEach(s => { net[s.skill] += s.stack - 20000; });
+  }
+  const bb100 = k => net[k] / 200 / (N * 2) * 100;
+  console.log(`  skill, big blinds won per 100 hands over ${N} hands: beginner ${bb100('rookie').toFixed(1)}, regular ${bb100('regular').toFixed(1)}, expert ${bb100('expert').toFixed(1)}`);
+  assert.ok(bb100('expert') > bb100('regular') && bb100('regular') > bb100('rookie'));
+});

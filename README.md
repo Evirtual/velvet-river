@@ -17,6 +17,11 @@ your device under its own storage key (`velvetRiver6`), separate from Nightcap 2
   with 1,500.00 tournament chips; blinds rise every 8 hands (6 heads-up, 10 at 9 players), with an ante from
   level 6. Places are kept as players are knocked out; your prize goes to your credit once your place is known.
   It waits where you left it if you switch to the cash game.
+- Opponents have a style (Tight, Solid, Loose, Caller) and a random skill level: Beginner, Regular or Expert,
+  shown as one to three dots under each robot's screen and listed in the Menu. All of them decide only from what
+  is on the table. In the engine test (2,400 bot-only hands) experts win most and beginners lose most.
+- Each computer player has a robot face on a little screen. Its mood (thinking, bold, shocked, happy, sad, bored,
+  switched off) follows only public events, so it never gives a hand away.
 - Full rules: button and blinds (heads-up the button posts the small blind), minimum bet and raise, an all-in
   short of a full raise does not reopen the betting, uncalled bets are returned, side pots, split pots with
   the odd cent to the first winner left of the button. All of it is in the Menu under Rules.

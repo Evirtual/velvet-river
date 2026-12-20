@@ -49,7 +49,7 @@ async function idle(max = 10000) {
   while (W.__vr.busy) { if (Date.now() - t > max) throw new Error('still busy after ' + max + 'ms'); await sleep(20); }
   await sleep(20);
   // a background tab can run CSS animations behind the game's timers: wait for those too
-  const anims = W.document.getAnimations ? W.document.getAnimations() : [];
+  const anims = (W.document.getAnimations ? W.document.getAnimations() : []).filter(a => a.effect && a.effect.getComputedTiming().iterations !== Infinity);   // a blink or a thinking loop never ends
   if (anims.length) await Promise.race([Promise.all(anims.map(a => a.finished.catch(() => {}))), sleep(max)]);
 }
 const click = async id => { const b = $(id); ok(!b.disabled, `#${id} is disabled`); ok(!b.closest('.off'), `#${id} is hidden`); b.click(); await idle(); };
@@ -110,6 +110,12 @@ function checkLayout(label) {
   for (const s of ['.brand svg', '.brand b']) for (const btn of ['menuBtn', 'muteBtn'])
     ok(!overlap(rect(q(s)), rect($(btn))), `${label}: ${s} runs into #${btn}`);
   for (const s of qa('.slot')) ok(inside(rect(s), table, 1), `${label}: a card leaves the table`);
+  for (const a of qa('.av')) {
+    const ar = rect(a), own = a.closest('.seat');
+    ok(inside(ar, table, 1), `${label}: a robot screen leaves the table`);
+    for (const [el, sr] of seats) if (el !== own) ok(!overlap(ar, sr), `${label}: seat ${own.dataset.seat}'s robot runs into seat ${el.dataset.seat}`);
+    for (const r of center) ok(!overlap(ar, r), `${label}: a robot screen covers the pot or board`);
+  }
   for (const b of qa('#panel b, .stk, .nm, .tag.on, .ctl:not(.off) .act span'))
     ok(b.scrollWidth <= b.clientWidth + 1, `${label}: "${b.textContent}" is cut off`);
   const m = $('msg').firstElementChild;
@@ -358,6 +364,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await sleep(100);
     ok(W.__vr.busy && hand().toAct === 1, 'seat 1 is thinking, not acted yet');
     ok(seat(1).classList.contains('toact'), 'its seat is lit');
+    eq(seat(1).querySelector('.av').dataset.mood, 'think', 'its robot is thinking');
     while (hand().toAct === 1 && hand().phase === 'betting') await sleep(30);
     const dt = Date.now() - t0;
     ok(dt >= 500 && dt < 2500, `acted after ${dt}ms`);
@@ -365,6 +372,30 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     W.__vr.fast = true;
     while (hand().phase === 'betting') { if (hand().toAct === 0) await key('f'); else await sleep(30); }
     await idle();
+  });
+
+  await t('robots: a screen for every computer player, skill dots match, faces follow what everyone can see', async () => {
+    await open(355, 640);
+    eq(qa('.seat .av').length, 5, 'five robot screens'); ok(!seat(0).querySelector('.av'), 'none for you');
+    for (let i = 1; i < 6; i++) {
+      const s = S().table.seats[i], pips = { rookie: 1, regular: 2, expert: 3 }[s.skill];
+      ok(pips, 'seat ' + i + ' has a skill level: ' + s.skill);
+      eq(seat(i).querySelectorAll('.pip.on').length, pips, 'dots for seat ' + i);
+      ok(seat(i).title.includes({ rookie: 'Beginner', regular: 'Regular', expert: 'Expert' }[s.skill]), 'title names the skill: ' + seat(i).title);
+    }
+    const mood = i => seat(i).querySelector('.av').dataset.mood;
+    await dealWith(ACES(6), ['fold']);       // seat 3 is first to act and folds; the rest call
+    eq(mood(3), 'meh', 'the folder looks bored');
+    eq(mood(1), 'idle', 'a caller is calm');
+    await key('4'); await key('r');          // you go all-in
+    while (hand().phase === 'betting' && hand().toAct !== 0) await idle();
+    await checkDown();
+    eq(mood(1), 'sad', 'a loser at the showdown is sad');
+    eq(mood(3), 'meh', 'the folder still bored');
+    $('menuBtn').click(); await sleep(30);
+    eq(qa('#oppList li').length, 5, 'the Menu lists every opponent');
+    ok(/: (Tight|Solid|Loose|Caller), (Beginner|Regular|Expert)/.test(txt('oppList')), 'with style and skill: ' + txt('oppList'));
+    $('menuClose').click();
   });
 
   await t('Sit & Go heads-up: the buy-in comes off your credit, chips are separate, the winner gets 200.00', async () => {
@@ -387,6 +418,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(S().sng.table.seats[1].place, 2, 'opponent finished 2nd');
     ok(/You finished 1st: won 200\.00/.test(txt('dealAsk')), 'standing stays on the deal line: ' + txt('dealAsk'));
     ok(/Out \u00b7 2nd/.test(tag(1)), 'the opponent shows its place: ' + tag(1));
+    eq(seat(1).querySelector('.av').dataset.mood, 'off', 'its screen is switched off');
   });
 
   await t('Sit & Go 6 players: blinds rise with antes; switching to cash and back keeps it; out in 6th pays nothing', async () => {
