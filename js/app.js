@@ -659,15 +659,30 @@ function renderControls() {
 }
 // the game and blinds pop up when they change (first visit, new game, stakes, table, blind level), then fade
 let gameInfo = null, shownInfo = '', toastTimer = null;
+// not while the page is still loading or out of sight (an installed app's splash screen covers the first moments)
+const onScreen = () => document.visibilityState === 'visible' && document.readyState === 'complete';
+let toastWaiting = false;
+function popWhenSeen() {
+  if (toastWaiting) return;
+  toastWaiting = true;
+  const go = () => {
+    if (!onScreen()) return;
+    toastWaiting = false;
+    removeEventListener('load', go); document.removeEventListener('visibilitychange', go);
+    requestAnimationFrame(() => requestAnimationFrame(popGame));   // after the first frame is painted
+  };
+  addEventListener('load', go); document.addEventListener('visibilitychange', go);
+}
 function popGame() {
   if (!gameInfo || $('menu').open) return;          // shown once the Menu closes
+  if (!onScreen()) return popWhenSeen();
   const key = gameInfo.join('|');
   if (key === shownInfo) return;
   shownInfo = key;
   const el = $('toast');
   el.firstElementChild.textContent = gameInfo[0]; el.lastElementChild.textContent = gameInfo[1];
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 2600);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 4200);
 }
 function renderMute() {
   const b = $('muteBtn');
