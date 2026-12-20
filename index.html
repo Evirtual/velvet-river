@@ -39,7 +39,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
   padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
 
 /* header: one button each side, name in the middle */
-.top{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;height:40px;flex:none}
+.top{display:grid;grid-template-columns:44px 1fr 44px;grid-template-rows:40px auto;row-gap:5px;align-items:center;flex:none}
+/* what you are playing, always in view; a tap opens the Menu to change it */
+.info{grid-column:1/-1;justify-self:center;max-width:100%;height:24px;padding:0 12px;border-radius:12px;font:600 12px/22px Rubik;letter-spacing:.02em;
+  color:var(--gold2);background:color-mix(in srgb,var(--deep) 80%,transparent);border:1px solid #f5c45155;white-space:nowrap;overflow:hidden}
+.info i{font-style:normal;color:var(--dim);font-weight:500}
 .icon{width:44px;height:40px;border-radius:12px;display:grid;place-items:center;background:#ffffff10;border:1px solid #f5c45155;color:var(--gold)}
 .icon svg{width:22px;height:22px}
 .icon:hover{background:#f5c4511f}
@@ -231,6 +235,7 @@ dialog::backdrop{background:#000a}
   #app{max-width:1100px;--gap:10px;padding-top:14px;padding-bottom:14px}
   .brand{font-size:26px}
   #msg{font-size:16px;height:40px}
+  .info{height:28px;font-size:14px;line-height:26px;padding:0 16px;border-radius:14px}
   .nm{font-size:13px}.stk{font-size:15px}.hero .nm{font-size:14px}.hero .stk{font-size:17px}
   .tag{height:22px;font-size:13px;line-height:22px;border-radius:11px}
   .plate{padding:4px 8px 6px}
@@ -243,6 +248,7 @@ dialog::backdrop{background:#000a}
     <button class="icon" id="menuBtn" aria-label="Menu: table size, theme, card backs, credit reset, rules and keys" title="Menu: table, theme, card backs, credit, rules and keys"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg></button>
     <h1 class="brand" aria-label="Velvet River 6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M2 8c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 4.5-2 5-1M2 16c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 4.5-2 5-1"/></svg><span>VELVET RIVER</span><b>6</b></h1>
     <button class="icon" id="muteBtn" aria-label="Sound on" title="Sound on (M)"></button>
+    <button class="info" id="info" title="Game and blinds: tap to change them in the Menu"></button>
   </header>
 
   <main id="table" aria-label="Poker table">
@@ -1419,7 +1425,7 @@ function fitVal(b) {
   while (b.scrollWidth > b.clientWidth + .5 && fs > 8 && k++ < 60) { fs -= .5; b.style.fontSize = fs + 'px'; }
 }
 function fitAll() {
-  for (const id of ['vCredit', 'vPot', 'vRes']) fitVal($(id));
+  for (const id of ['vCredit', 'vPot', 'vRes', 'info']) fitVal($(id));
   for (const b of document.querySelectorAll('.stk, .nm, .tag.on, .act span')) fitVal(b);
   fitMsg();
 }
@@ -1523,32 +1529,39 @@ function renderControls() {
   }
   $('deal').disabled = busy;
   const dl = $('deal');
-  if (!g) { const st = stake(); $('dealAsk').textContent = `${t.seats.length === 2 ? 'Heads-up' : t.seats.length + '-max'} No-Limit Hold'em \u00b7 blinds ${fmt(st.sb)} / ${fmt(st.bb)}`; dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; }
+  const sizeName = n => n === 2 ? 'Heads-up' : n + '-max', dot = ' \u00b7 ';
+  let info;
+  if (!g) { const st = stake(); info = `Cash game${dot}${sizeName(t.seats.length)}${dot}blinds ${fmt(st.sb)} / ${fmt(st.bb)}`; $('dealAsk').textContent = ''; dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; }
   else if (g.state === 'running') {
-    const k = levelNo(g), b = blindsAt(k), left = t.seats.filter(E.canPlay).length;
-    const nextIn = k < SNG.levels.length - 1 ? SNG.per[g.size] - g.hands % SNG.per[g.size] : 0;
-    $('dealAsk').textContent = `Level ${k + 1} \u00b7 blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? ' \u00b7 ante ' + fmt(b.ante) : ''}${nextIn ? ` \u00b7 up in ${nextIn} hand${nextIn > 1 ? 's' : ''}` : ''} \u00b7 ${left} of ${g.size} left \u00b7 pool ${fmt(g.buyIn * g.entries)}${rebuyOpen(g) ? ' \u00b7 rebuys open' : ''}`;
+    // the level that is playing now, or (between hands) the one the next hand uses
+    const k = h && h.phase === 'betting' ? Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / SNG.per[g.size])) : levelNo(g);
+    const b = blindsAt(k), left = t.seats.filter(E.canPlay).length;
+    info = `Sit & Go${dot}Level ${k + 1}${dot}blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`;
+    const nextIn = levelNo(g) < SNG.levels.length - 1 ? SNG.per[g.size] - g.hands % SNG.per[g.size] : 0;
+    $('dealAsk').textContent = `${nextIn ? `Blinds up in ${nextIn} hand${nextIn > 1 ? 's' : ''}${dot}` : ''}${left} of ${g.size} left${dot}pool ${fmt(g.buyIn * g.entries)}${rebuyOpen(g) ? dot + 'rebuys open' : ''}`;
     dl.textContent = 'DEAL'; dl.title = 'Deal (Space)';
   } else {
     const p = prizes(S.size);
+    info = `Sit & Go${dot}${sizeName(S.size)}${dot}buy-in ${fmt(S.sngBuyIn)}`;
     $('dealAsk').textContent = (g.state === 'done' ? (g.prize ? `You finished ${ord(g.place)}: won ${fmt(g.prize)} \u00b7 ` : `You finished ${ord(g.place)} of ${g.size} \u00b7 `) : '')
       + `Sit & Go, ${S.size} players \u00b7 ${S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys'} \u00b7 prizes ${p.map(fmt).join(' / ')}${S.sngRebuys ? ' + rebuys' : ''}`;
     dl.textContent = g.state === 'done' ? `PLAY AGAIN \u00b7 ${fmt(S.sngBuyIn)}` : `BUY IN ${fmt(S.sngBuyIn)}`;
     dl.title = `Pay ${fmt(S.sngBuyIn)} of your credit and start (Space)`;
   }
+  if ($('info').textContent !== info) { $('info').textContent = info; fitVal($('info')); }
   $('brokeAsk').textContent = g ? `The buy-in is ${fmt(S.sngBuyIn)} and you have ${fmt(credit())}. Credits are free and have no cash value.` : 'You are out of credit. Credits are free and have no cash value.';
   // panel
   const p0 = h && h.players[0], won = h && h.phase === 'done' && h.results[0] ? h.results[0].won : 0;
   delete $('vCredit').dataset.cu;
   $('vCredit').textContent = fmt(t.seats[0].stack - (revealing ? won : 0));
   $('lCredit').textContent = g ? 'Chips' : 'Credit';
-  $('lRes').textContent = g ? 'Blinds' : 'Last hand';
+  $('lRes').textContent = g ? 'Players left' : 'Last hand';
   $('vPot').textContent = fmt(betting && p0 ? p0.total : 0);
   const hideRes = betting || revealing || S.lastNet == null;
   const res = $('vRes');
   if (g) {
-    const b = h && h.blinds && g.state === 'running' && h.phase === 'betting' ? h.blinds : blindsAt(g.state === 'running' ? levelNo(g) : 0);
-    res.textContent = `${fmt(b.sb)} / ${fmt(b.bb)}`; res.className = '';
+    const n = g.state === 'ready' ? S.size : g.size, left = g.state === 'ready' ? n : t.seats.filter(st => !st.out && (st.stack > 0 || (g.offer && st === t.seats[0]))).length;
+    res.textContent = `${left} / ${n}`; res.className = '';
   } else {
     res.textContent = hideRes ? '\u2014' : sfmt(S.lastNet);
     res.className = hideRes ? '' : S.lastNet > 0 ? 'pos' : S.lastNet < 0 ? 'neg' : '';
@@ -1863,6 +1876,7 @@ function renderOpponents() {
   $('oppList').innerHTML = T().seats.slice(1).map(s => `<li><b>${s.name}</b>: ${(E.STYLES[s.style] || E.STYLES.solid).label}, ${(E.SKILLS[s.skill] || E.SKILLS.regular).label}${s.out ? ' (out)' : ''}</li>`).join('');
 }
 $('menuBtn').onclick = () => { renderCreditMenu(); renderOpponents(); $('menu').showModal(); };
+$('info').onclick = () => $('menuBtn').onclick();
 $('credReset').onclick = () => { if (!inPlay()) { renderCreditMenu(true); $('credYes').focus(); } };
 $('credNo').onclick = () => renderCreditMenu();
 $('credYes').onclick = () => { if (doReset()) $('menu').close(); else renderCreditMenu(); };
