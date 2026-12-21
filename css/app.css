@@ -82,7 +82,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 .ix i{font-style:normal;font-size:.8em;line-height:1}
 .ix.b{top:auto;left:auto;bottom:5%;right:8%;transform:rotate(180deg)}
 .pip{position:absolute;inset:0;display:grid;place-items:center;padding-top:8%;font-size:calc(var(--w)*.5);line-height:1}
-.court .pip{inset:24% 22% 20%;padding:0;border:calc(var(--w)*.025) solid #c9952e;border-radius:calc(var(--w)*.06);background:linear-gradient(#fff6dc,#f4dfae);font:400 calc(var(--w)*.36)/1 Bungee,sans-serif}
+/* the frame stays clear of the corner index (it ends at 26% across); the index is never covered */
+.court .pip{inset:24% 30% 20%;padding:0;border:calc(var(--w)*.025) solid #c9952e;border-radius:calc(var(--w)*.06);background:linear-gradient(#fff6dc,#f4dfae);font:400 calc(var(--w)*.3)/1 Bungee,sans-serif}
 .slot.in{animation:deal .32s cubic-bezier(.2,.75,.3,1) var(--d,0ms) both}
 @keyframes deal{from{transform:translate(var(--fx,0),var(--fy,0)) scale(.6) rotate(-20deg);opacity:0}to{transform:none;opacity:1}}
 .slot.hi{transform:translateY(calc(var(--w)*-.12))}

@@ -177,6 +177,21 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(new Set(qa('.seat:not(.hero)').map(s => s.querySelector('.nm').textContent)).size, 5, 'five different opponent names');
   });
 
+  for (const [w, h] of [[355, 640], [412, 923]]) await t(`${w}x${h}: a face card's corner index and suit are never covered by its picture frame`, async () => {
+    await open(w, h, fresh({ size: 2 }));
+    await dealWith({ button: 0, holes: { 0: ['KH', 'QS'], 1: ['JD', '2C'] }, board: ['KC', 'QD', 'JH', '3S', '4D'] }, ['call', 'check', 'check', 'check', 'check', 'check', 'check', 'check']);
+    const faces = [...W.document.querySelectorAll('.court .face')];
+    ok(faces.length >= 2, 'face cards on the table: ' + faces.length);
+    for (const f of faces) {
+      const pip = f.querySelector('.pip').getBoundingClientRect();
+      for (const ix of f.querySelectorAll('.ix')) {
+        const r = ix.getBoundingClientRect(), o = Math.min(r.right, pip.right) - Math.max(r.left, pip.left) > 0.5 && Math.min(r.bottom, pip.bottom) - Math.max(r.top, pip.top) > 0.5;
+        ok(!o, `${f.textContent.trim().slice(0, 2)}: the corner index runs under the picture frame`);
+      }
+    }
+    await open(412, 923);
+  });
+
   await t('phone: a win message glows without being cut; DEAL and BUY IN are rectangles their label fits; the Menu rows have room', async () => {
     await open(355, 640);
     const m = $('msg');
