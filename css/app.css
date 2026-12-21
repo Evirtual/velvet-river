@@ -179,6 +179,9 @@ dialog::backdrop{background:#000a}
 /* room between a row of choices and what follows it; a note with nothing to say takes no space */
 .sheet .themes+.themes,.sheet .themes+p{margin-top:10px}
 .sheet p:empty{display:none}
+/* no single word left alone on a line: short lines split into even halves, longer notes keep two or more words on their last line */
+.ask,#msg span,.now,.theme,.sheet h3{text-wrap:balance}
+.sheet p{text-wrap:pretty}.sheet li{text-wrap:balance}
 .sheet kbd{display:inline-block;min-width:22px;padding:1px 6px;border-radius:5px;border:1px solid #f5c45166;background:var(--deep);font:600 12px Rubik;text-align:center}
 .themes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .themes.three{grid-template-columns:repeat(3,1fr)}.themes.two{grid-template-columns:repeat(2,1fr)}

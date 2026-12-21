@@ -1055,3 +1055,14 @@ try { if ('serviceWorker' in navigator && !TEST && (location.protocol === 'https
 })();
 
 showVersion(document.getElementById('ver'));
+// long fixed text in the Menu: the last two words are joined, so one word never sits alone on the last line
+document.querySelectorAll('.sheet li, .sheet p:not([id])').forEach(el => {   // fixed text only: a p with an id is rewritten by the game
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
+  for (let n; (n = w.nextNode());) if (n.data.trim()) nodes.push(n);
+  const n = nodes.pop(), i = n ? n.data.trimEnd().lastIndexOf(' ') : -1;
+  if (i > 0) n.data = n.data.slice(0, i) + '\u00a0' + n.data.slice(i + 1);
+  else if (i === 0 && n.previousSibling && n.previousSibling.nodeType === 1) {   // a key badge then one word: keep them together
+    const keep = document.createElement('span'); keep.style.whiteSpace = 'nowrap';
+    n.before(keep); keep.append(keep.previousSibling, n);
+  }
+});
