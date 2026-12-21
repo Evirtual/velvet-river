@@ -14,13 +14,14 @@ const NAMES = ['Ava', 'Rin', 'Milo', 'Noor', 'Theo', 'Juno', 'Kai', 'Lena', 'Oma
 const STYLES = ['tight', 'loose', 'solid', 'station'];
 
 // ---------- state + storage ----------
-let S = { v: 1, theme: 'velvet', back: 'lattice', mute: false, size: 6, table: null, lastNet: null, mode: 'cash', sng: null, stakes: 'low', sngBuyIn: 10000, sngRebuys: 0 };
+let S = { v: 1, theme: 'velvet', back: 'lattice', mute: false, size: 6, table: null, lastNet: null, mode: 'cash', sng: null, stakes: 'low', sngBuyIn: 10000, sngRebuys: 0, sngPer: 8 };
 // Sit & Go: buy-in and prizes are credit; chips are tournament chips. All in cents.
 // cash game stakes: blinds and what a new opponent sits down with
 const STAKES = { micro: { sb: 50, bb: 100, stack: 50000, name: 'Micro' }, low: { sb: 100, bb: 200, stack: 100000, name: 'Low' },
   mid: { sb: 500, bb: 1000, stack: 250000, name: 'Mid' }, high: { sb: 2500, bb: 5000, stack: 500000, name: 'High' } };
 const stake = () => STAKES[S.stakes] || STAKES.low;
 const BUYINS = [2000, 10000, 50000, 100000];
+const PERS = [5, 8, 12];   // Sit & Go: hands played at each blind level (the player picks; there is no clock)
 const REBUY_LEVELS = 3;                                   // rebuys are open during the first three blind levels
 const SNG = { chips: 150000, per: { 2: 6, 6: 8, 9: 10 }, pay: { 2: [100], 6: [65, 35], 9: [50, 30, 20] },
   levels: [[1000, 2000, 0], [1500, 3000, 0], [2500, 5000, 0], [5000, 10000, 0], [7500, 15000, 0], [10000, 20000, 2500], [15000, 30000, 4000],
@@ -33,8 +34,10 @@ function prizes(n, buy = S.sngBuyIn, entries = n) {
   return out;
 }
 const prizesFor = g => prizes(g.size, g.buyIn, g.entries);
-const rebuyOpen = g => g.rebuys > 0 && g.hands <= REBUY_LEVELS * SNG.per[g.size];
-const levelNo = g => Math.min(SNG.levels.length - 1, Math.floor(g.hands / SNG.per[g.size]));
+// hands per level: chosen when the Sit & Go starts (a game saved before the choice existed keeps the old pace by table size)
+const perOf = g => g.per || SNG.per[g.size];
+const rebuyOpen = g => g.rebuys > 0 && g.hands <= REBUY_LEVELS * perOf(g);
+const levelNo = g => Math.min(SNG.levels.length - 1, Math.floor(g.hands / perOf(g)));
 const blindsAt = k => { const [sb, bb, ante] = SNG.levels[k]; return { sb, bb, ante }; };
 let busy = false, timer = null, fast = false, note = '', saveFailed = false, revealing = false;
 let rig = null, script = [], botMode = null, amt = 0, amtKey = '';
@@ -61,9 +64,9 @@ function newSng(size) {
   t.seats.forEach(s => { s.stack = SNG.chips; s.rebuys = 0; });
   t.blinds = blindsAt(0);
   return { size, state: 'ready', table: t, hands: 0, place: null, prize: 0, out: [], lastOut: [], lastRebuy: [],
-    buyIn: S.sngBuyIn, rebuys: S.sngRebuys, entries: size, offer: false };
+    buyIn: S.sngBuyIn, rebuys: S.sngRebuys, per: S.sngPer, entries: size, offer: false };
 }
-const sngMatches = g => g.size === S.size && g.buyIn === S.sngBuyIn && g.rebuys === S.sngRebuys;
+const sngMatches = g => g.size === S.size && g.buyIn === S.sngBuyIn && g.rebuys === S.sngRebuys && perOf(g) === S.sngPer;
 const okSeat = x => x && typeof x.name === 'string' && Number.isInteger(x.stack) && x.stack >= 0;
 // a hand saved before blinds were stored with it was a cash hand
 function fixHand(t) {
@@ -81,10 +84,11 @@ function fixHand(t) {
 function load() {
   let s = null, raw = null;
   try { raw = localStorage.getItem(KEY); s = JSON.parse(raw); } catch {}
-  if (s && typeof s === 'object') for (const k of ['theme', 'back', 'mute', 'size', 'lastNet', 'mode', 'stakes', 'sngBuyIn', 'sngRebuys']) if (k in s) S[k] = s[k];
+  if (s && typeof s === 'object') for (const k of ['theme', 'back', 'mute', 'size', 'lastNet', 'mode', 'stakes', 'sngBuyIn', 'sngRebuys', 'sngPer']) if (k in s) S[k] = s[k];
   if (!STAKES[S.stakes]) S.stakes = 'low';
   if (!BUYINS.includes(S.sngBuyIn)) S.sngBuyIn = 10000;
   if (S.sngRebuys !== 0 && S.sngRebuys !== 2) S.sngRebuys = 0;
+  if (!PERS.includes(S.sngPer)) S.sngPer = 8;
   if (!SIZES.includes(S.size)) S.size = 6;
   if (typeof S.lastNet !== 'number') S.lastNet = null;
   const t = s && s.table;
@@ -104,6 +108,7 @@ function load() {
     S.sng = g; g.out = Array.isArray(g.out) ? g.out : []; g.lastOut = []; g.lastRebuy = [];
     if (!Number.isInteger(g.buyIn)) g.buyIn = 10000;
     if (!Number.isInteger(g.rebuys)) g.rebuys = 0;
+    if (!PERS.includes(g.per)) delete g.per;   // older save, or a value we do not offer: the pace by table size
     if (!Number.isInteger(g.entries)) g.entries = g.size;
     g.offer = !!g.offer;
     if (S.mode === 'sng') { S.size = g.size; fixHand(g.table); }
@@ -623,24 +628,29 @@ function renderControls() {
   const dl = $('deal');
   const sizeName = n => n === 2 ? 'Heads-up' : n + '-max', dot = ' \u00b7 ';
   let info;
+  let levelTag = '';
   if (!g) { const st = stake(); info = [`Cash game${dot}${sizeName(t.seats.length)}`, `Blinds ${fmt(st.sb)} / ${fmt(st.bb)}`]; $('dealAsk').textContent = ''; dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; fitVal(dl); }
   else if (g.state === 'running') {
     // the level that is playing now, or (between hands) the one the next hand uses
-    const k = h && h.phase === 'betting' ? Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / SNG.per[g.size])) : levelNo(g);
+    const k = h && h.phase === 'betting' ? Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / perOf(g))) : levelNo(g);
     const b = blindsAt(k), left = t.seats.filter(E.canPlay).length;
     info = [`Sit & Go${dot}Level ${k + 1}`, `Blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`];
-    const nextIn = levelNo(g) < SNG.levels.length - 1 ? SNG.per[g.size] - g.hands % SNG.per[g.size] : 0;
+    const nextIn = levelNo(g) < SNG.levels.length - 1 ? perOf(g) - g.hands % perOf(g) : 0;
+    // the level tag under the board stays while you play: hands left at this level, counting the one being played
+    const last = k === SNG.levels.length - 1, leftHere = (k + 1) * perOf(g) - g.hands + (h && h.phase === 'betting' ? 1 : 0);
+    levelTag = `Level ${k + 1}${dot}` + (last ? 'final level' : leftHere <= 1 ? 'last hand at these blinds' : `${leftHere} hands left at these blinds`);
     $('dealAsk').textContent = `${nextIn ? `Blinds up in ${nextIn} hand${nextIn > 1 ? 's' : ''}${dot}` : ''}${left} of ${g.size} left${dot}pool ${fmt(g.buyIn * g.entries)}${rebuyOpen(g) ? dot + 'rebuys open' : ''}`;
     dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; fitVal(dl);
   } else {
     const p = prizes(S.size);
-    info = [`Sit & Go${dot}${S.size} players`, `Buy-in ${fmt(S.sngBuyIn)}${dot}${S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys'}`];
+    info = [`Sit & Go${dot}${S.size} players`, `Buy-in ${fmt(S.sngBuyIn)}${dot}${S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys'}${dot}blinds up every ${S.sngPer} hands`];
     $('dealAsk').textContent = (g.state === 'done' ? (g.prize ? `You finished ${ord(g.place)}: won ${fmt(g.prize)} \u00b7 ` : `You finished ${ord(g.place)} of ${g.size} \u00b7 `) : '')
       + `Sit & Go, ${S.size} players \u00b7 ${S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys'} \u00b7 prizes ${p.map(fmt).join(' / ')}${S.sngRebuys ? ' + rebuys' : ''}`;
     dl.textContent = g.state === 'done' ? `PLAY AGAIN \u00b7 ${fmt(S.sngBuyIn)}` : `BUY IN ${fmt(S.sngBuyIn)}`; fitVal(dl);
     dl.title = `Pay ${fmt(S.sngBuyIn)} of your credit and start (Space)`;
   }
   gameInfo = info;
+  $('level').textContent = levelTag;
   $('nowPlaying').textContent = 'Now playing: ' + info.join(' \u00b7 ');
   popGame();
   $('brokeAsk').textContent = g ? `The buy-in is ${fmt(S.sngBuyIn)} and you have ${fmt(credit())}. Credits are free and have no cash value.` : 'You are out of credit. Credits are free and have no cash value.';
@@ -836,7 +846,7 @@ function deal() {
     if (g.table.seats[0].stack === 0) return;
     const k = levelNo(g), b = blindsAt(k);
     g.table.blinds = b;
-    if (g.hands > 0 && k > Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / SNG.per[g.size])))
+    if (g.hands > 0 && k > Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / perOf(g))))
       notes.push(`Blinds up: level ${k + 1}, ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? ', ante ' + fmt(b.ante) : ''}`);
     g.hands++;
   }
@@ -906,8 +916,9 @@ function renderStakeMenu(playing) {
   const lock = playing || (g && running);
   document.querySelectorAll('.buyopt').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.buy === S.sngBuyIn)); b.disabled = lock; });
   document.querySelectorAll('.rebuyopt').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.rebuys === S.sngRebuys)); b.disabled = lock; });
+  document.querySelectorAll('.peropt').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.per === S.sngPer)); b.disabled = lock; });
   const p = prizes(S.size);
-  $('buyNote').textContent = (running ? `Your Sit & Go in progress keeps its ${fmt(S.sng.buyIn)} buy-in; these apply to the next one. ` : '')
+  $('buyNote').textContent = (running ? `Your Sit & Go in progress keeps its ${fmt(S.sng.buyIn)} buy-in and blinds every ${perOf(S.sng)} hands; these apply to the next one. ` : '')
     + `Buy-in ${fmt(S.sngBuyIn)} each, ${S.size} players: prizes ${p.map(fmt).join(' / ')}`
     + (S.sngRebuys ? `, plus every rebuy (${fmt(S.sngBuyIn)} each) added to the pool. Rebuys are open for the first ${REBUY_LEVELS} blind levels, 2 per player.` : '. No rebuys: once you are out, you are out.');
 }
@@ -920,10 +931,11 @@ function setStakes(k) {
   save(); pump(false);
   return true;
 }
-function setSngOpt(buy, rebuys) {
+function setSngOpt(buy, rebuys, per = null) {
   if (inPlay() || (S.sng && S.sng.state === 'running')) return false;
   if (buy != null) S.sngBuyIn = buy;
   if (rebuys != null) S.sngRebuys = rebuys;
+  if (per != null && PERS.includes(per)) S.sngPer = per;
   if (sngMode() && S.sng.state === 'ready') { S.sng = newSng(S.size); $('seats').replaceChildren(); }
   save(); pump(false);
   return true;
@@ -988,6 +1000,7 @@ document.querySelectorAll('.backopt').forEach(b => b.addEventListener('click', (
 document.querySelectorAll('.stakeopt').forEach(b => b.addEventListener('click', () => { setStakes(b.dataset.stake); renderCreditMenu(); }));
 document.querySelectorAll('.buyopt').forEach(b => b.addEventListener('click', () => { setSngOpt(+b.dataset.buy, null); renderCreditMenu(); }));
 document.querySelectorAll('.rebuyopt').forEach(b => b.addEventListener('click', () => { setSngOpt(null, +b.dataset.rebuys); renderCreditMenu(); }));
+document.querySelectorAll('.peropt').forEach(b => b.addEventListener('click', () => { setSngOpt(null, null, +b.dataset.per); renderCreditMenu(); }));
 $('rebuy').onclick = heroRebuy;
 $('leave').onclick = heroLeave;
 // switching games keeps the Menu open, so the new game's stakes or buy-in can be picked straight away

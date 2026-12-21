@@ -53,6 +53,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 #pot{height:calc(var(--bc)*.36 + 6px);display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:999px;background:color-mix(in srgb,var(--deep) 80%,transparent);
   border:1px solid #f5c45166;font:700 calc(var(--bc)*.27 + 3px)/1 Rubik;color:var(--gold2);white-space:nowrap}
 #pot:empty{visibility:hidden}
+/* Sit & Go level tag: hangs under the board, so it never moves the pot or cards */
+#level{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:6px;padding:3px 10px;border-radius:999px;white-space:nowrap;
+  font:600 11px/1.2 Rubik;letter-spacing:.04em;color:var(--tint);background:color-mix(in srgb,var(--deep) 70%,transparent);border:1px solid #f5c45133}
+#level:empty{display:none}
 #sidepots{height:14px;font:600 11px/14px Rubik;color:var(--tint);white-space:nowrap;text-align:center}
 #board{display:flex;gap:calc(var(--bc)*.08)}
 .bslot{position:relative;width:var(--bc);height:calc(var(--bc)*1.4);border-radius:calc(var(--bc)*.09);border:1.5px dashed #ffffff40;background:#00000018;--w:var(--bc)}

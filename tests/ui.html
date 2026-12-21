@@ -188,14 +188,15 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     $('menuBtn').click(); await sleep(30);
     q('.buyopt[data-buy="100000"]').click(); await idle();
     const rows = [...q('#sngOpts').querySelectorAll('.themes')].map(x => x.getBoundingClientRect());
-    ok(rows.length === 2 && rows[1].top - rows[0].bottom >= 8, `buy-in and rebuy rows are ${(rows[1].top - rows[0].bottom).toFixed(1)}px apart`);
+    ok(rows.length === 3, 'buy-in, rebuy and blind-pace rows');
+    ok(rows[1].top - rows[0].bottom >= 8, `buy-in and rebuy rows are ${(rows[1].top - rows[0].bottom).toFixed(1)}px apart`);
     for (const p of q('#tab-play').querySelectorAll('p')) if (!p.textContent.trim()) eq(p.offsetHeight, 0, `empty #${p.id} takes no space`);
     $('menuClose').click(); await sleep(30); await idle();
     ok(/BUY IN 1,000\.00/.test(d.textContent), d.textContent);
     ok(d.scrollWidth <= d.clientWidth + 1, `"${d.textContent}" fits its button`);
     const ask = $('dealAsk').getBoundingClientRect();
     ok(d.getBoundingClientRect().top - ask.bottom >= 12, `the line above BUY IN is ${(d.getBoundingClientRect().top - ask.bottom).toFixed(1)}px from it; needs 12`);
-    await mode('cash');
+    await open(412, 923);
   });
 
   await t('phone 355: no text leaves one word alone on its last line (Menu, messages, the line over DEAL)', async () => {
@@ -217,6 +218,32 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const sp = q('#msg span');
     for (const text of ['You win 1,245.00 with Two Pair, Aces and Kings', 'Ava raises to 40.00 and everyone else folds to you']) { sp.style.fontSize = ''; sp.textContent = text; if (lone(sp)) bad.push('message: ' + text); }
     eq(bad.join(' | '), '', 'lines ending in one word');
+    await open(412, 923);
+  });
+
+  await t('Sit & Go: you pick 5 hands a level; the tag under the board counts the hands left while you play, then the blinds rise', async () => {
+    await open(355, 640, fresh({ size: 2 }));
+    await mode('sng');
+    $('menuBtn').click(); await sleep(30);
+    q('.peropt[data-per="5"]').click(); await idle();
+    eq(q('.peropt[aria-pressed="true"]').dataset.per, '5', 'pressed choice');
+    $('menuClose').click(); await sleep(30); await idle();
+    await click('deal');
+    eq(S().sng.per, 5, 'the Sit & Go keeps the pace it started with');
+    ok(visible('actCtl'), 'a hand is being played');
+    eq(txt('level'), 'Level 1 \u00b7 5 hands left at these blinds', 'tag while playing the first hand');
+    // play hands out by folding until level 2 starts
+    for (let n = 0; n < 12 && S().sng.hands < 6; n++) {
+      if (visible('actCtl')) await key('f');
+      else if (visible('dealCtl')) await click('deal');
+      else break;
+    }
+    eq(S().sng.hands, 6, 'hands played');
+    ok(/^Level 2 /.test(txt('level')), 'level 2 from the 6th hand: ' + txt('level'));
+    $('menuBtn').click(); await sleep(30);
+    ok(q('.peropt[data-per="12"]').disabled, 'the pace is locked while the Sit & Go runs');
+    $('menuClose').click(); await sleep(30);
+    await open(412, 923);   // the tests after this one start from a first visit
   });
 
   await t('navigation bar: the page ends in the colour Android paints the bar with, so there is no seam', async () => {

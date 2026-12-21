@@ -33,6 +33,7 @@
     <div id="center">
       <div id="pot" aria-live="polite"></div>
       <div id="sidepots"></div>
+      <div id="level"></div>
       <div id="board" aria-label="Board">
         <div class="bslot"></div><div class="bslot"></div><div class="bslot"></div><div class="bslot"></div><div class="bslot"></div>
       </div>
@@ -124,6 +125,12 @@
           <button class="theme rebuyopt" data-rebuys="0" aria-pressed="true"><b>0</b>Freezeout<small>out is out</small></button>
           <button class="theme rebuyopt" data-rebuys="2" aria-pressed="false"><b>2</b>Rebuys<small>2 each, first 3 levels</small></button>
         </div>
+        <h3>Blinds go up every</h3>
+        <div class="themes three" role="group" aria-label="Blinds go up every">
+          <button class="theme peropt" data-per="5" aria-pressed="false"><b>5</b>hands<small>fast</small></button>
+          <button class="theme peropt" data-per="8" aria-pressed="true"><b>8</b>hands<small>standard</small></button>
+          <button class="theme peropt" data-per="12" aria-pressed="false"><b>12</b>hands<small>slow</small></button>
+        </div>
         <p id="buyNote"></p>
       </div>
       <h3>Table</h3>
@@ -193,7 +200,7 @@
         <li>Prizes: heads-up, the winner takes the pool. 6 players: 1st 65%, 2nd 35%. 9 players: 1st 50%, 2nd 30%, 3rd 20%. At 100.00 that is 200.00; 390.00 / 210.00; 450.00 / 270.00 / 180.00. Your prize is added to your credit as soon as your place is known, from the pool as it is at that moment.</li>
         <li><b>Rebuys</b> (if you pick them): during the first 3 blind levels, a player who runs out of chips can buy back in for the same buy-in and gets 1,500.00 chips again, up to 2 times. Computer players always rebuy while they can; you are asked. Every rebuy goes into the prize pool. If you leave instead, you finish just ahead of anyone else knocked out in that hand.</li>
         <li>Everyone starts with 1,500.00 in tournament chips. Chips are not credit: they only count for the place you finish.</li>
-        <li>The blinds rise every 8 hands at 6 players (6 heads-up, 10 at 9 players): 10.00 / 20.00, 15.00 / 30.00, 25.00 / 50.00, 50.00 / 100.00, 75.00 / 150.00, then 100.00 / 200.00 and up.</li>
+        <li>The blinds rise after a set number of hands, not on a clock: every 5, 8 or 12 hands, as picked in the Menu (8 unless you change it). The tag under the board shows the level and the hands left at it. The levels: 10.00 / 20.00, 15.00 / 30.00, 25.00 / 50.00, 50.00 / 100.00, 75.00 / 150.00, then 100.00 / 200.00 and up.</li>
         <li><b>Ante:</b> from level 6 every player dealt in also puts a small forced bet, the ante, into the pot before the blinds (25.00 at 100.00 / 200.00). It makes every pot worth fighting for. It is not a bet: it does not count towards a call.</li>
         <li>A player with no chips left is out. Players knocked out in the same hand: the one who started the hand with more chips finishes higher; equal stacks, the one closer to the left of the button.</li>
         <li>When you are knocked out, the tournament ends for you with your place. You can switch to the cash game between hands and come back: the Sit &amp; Go waits where you left it.</li>
