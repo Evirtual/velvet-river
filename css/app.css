@@ -1,6 +1,10 @@
 /* the Android navigation bar is painted in the manifest's theme_color, fixed when the app is installed:
    --nav is that colour, the bottom of the page in the default look, and every look fades into it at the bottom */
 :root{--nav:#0d0612}
+/* no word left alone on a line: text wraps "pretty"; buttons, table cells, headings and labels split their lines evenly.
+   Only the wrap style is set, so text kept on one line (white-space:nowrap) stays that way. */
+*{text-wrap-style:pretty}
+button,button *,td,td *,th,th *,h1,h2,h3,label,label *{text-wrap-style:balance}
 :root{color-scheme:dark;--ink:#f6eedb;--gold:#f5c451;--gold2:#ffe39a;--win:#5fe08a;--lose:#ff7a7a;--gap:8px;--bc:52px;--sc:28px;--hc:56px;--sw:90px}
 /* table themes: [data-theme] sits on <html>, and on each swatch so it can show its own colours */
 :root,[data-theme=velvet]{--bg:#0d0612;--bg2:#1f0c2a;--glow:#3a1650;--f1:#7a3198;--f2:#5a2078;--f3:#3d1454;--f4:#2a0c3b;
@@ -53,10 +57,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 #pot{height:calc(var(--bc)*.36 + 6px);display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:999px;background:color-mix(in srgb,var(--deep) 80%,transparent);
   border:1px solid #f5c45166;font:700 calc(var(--bc)*.27 + 3px)/1 Rubik;color:var(--gold2);white-space:nowrap}
 #pot:empty{visibility:hidden}
-/* Sit & Go level tag: hangs under the board, so it never moves the pot or cards */
-#level{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:6px;padding:3px 10px;border-radius:999px;white-space:nowrap;
-  font:600 11px/1.2 Rubik;letter-spacing:.04em;color:var(--tint);background:color-mix(in srgb,var(--deep) 70%,transparent);border:1px solid #f5c45133}
-#level:empty{display:none}
+/* Sit & Go level: in the line kept under the pot for side pots, so it never covers cards or seats.
+   Side pots, when there are any, take the line for that hand. */
+#level{height:14px;font:600 11px/14px Rubik;color:var(--gold2);white-space:nowrap;text-align:center;opacity:.9}
+#level:empty,#sidepots:not(:empty)+#level{display:none}
+#sidepots:empty:has(+#level:not(:empty)){display:none}
 #sidepots{height:14px;font:600 11px/14px Rubik;color:var(--tint);white-space:nowrap;text-align:center}
 #board{display:flex;gap:calc(var(--bc)*.08)}
 .bslot{position:relative;width:var(--bc);height:calc(var(--bc)*1.4);border-radius:calc(var(--bc)*.09);border:1.5px dashed #ffffff40;background:#00000018;--w:var(--bc)}

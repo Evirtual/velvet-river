@@ -98,7 +98,7 @@ function checkLayout(label) {
   for (const [el, r] of seats) ok(inside(r, table, 1), `${label}: seat ${el.dataset.seat} leaves the table`);
   for (let i = 0; i < seats.length; i++) for (let j = i + 1; j < seats.length; j++)
     ok(!overlap(seats[i][1], seats[j][1]), `${label}: seats ${seats[i][0].dataset.seat} and ${seats[j][0].dataset.seat} overlap`);
-  const center = [rect($('pot')), rect($('sidepots')), rect($('board'))];
+  const center = ['pot', 'sidepots', 'level', 'board'].filter(id => $(id).getClientRects().length).map(id => rect($(id)));   // the side pots or the Sit & Go level share one line
   for (const r of center) {
     ok(inside(r, table, 1), `${label}: pot or board leaves the table`);
     for (const [el, sr] of seats) ok(!overlap(r, sr), `${label}: seat ${el.dataset.seat} covers the pot or board`);
