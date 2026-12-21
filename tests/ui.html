@@ -177,6 +177,11 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(new Set(qa('.seat:not(.hero)').map(s => s.querySelector('.nm').textContent)).size, 5, 'five different opponent names');
   });
 
+  await t('navigation bar: the page ends in the colour Android paints the bar with, so there is no seam', async () => {
+    { const mf = await (await fetch(new URL('../manifest.webmanifest', location.href))).json(), css = await (await fetch(new URL('../css/app.css', location.href))).text(), v = k => W.getComputedStyle(W.document.documentElement).getPropertyValue(k).trim(), bg = (css.match(/:root[^{]*\{[^}]*--bg:\s*(#[0-9a-fA-F]+)/) || [])[1];
+      eq(mf.theme_color, v('--nav'), 'navigation bar colour (fixed at install) = the colour the page fades into at the bottom'); eq(mf.background_color, mf.theme_color, 'splash colour = navigation bar'); eq(bg, v('--nav'), 'the default look already ends in that colour, so no band shows'); }
+  });
+
   await t('deal: blinds posted, your cards face up, opponents\u2019 cards face down and not in the page', async () => {
     await dealWith(ACES(6));               // button you; SB seat 1, BB seat 2; seats 3, 4, 5 call
     eq(tag(1), 'SB 1.00', 'small blind tag'); eq(tag(2), 'BB 2.00', 'big blind tag');
