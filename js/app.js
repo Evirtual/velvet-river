@@ -139,8 +139,34 @@ function audioInit() {
       fetch('sounds/' + f + '.ogg').then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).then(d => { BUF[k] = d; }).catch(() => {});
   } catch { AC = null; }
 }
+// made in code, not files: a knuckle knock (check), a card swish (fold), a rising chime (blinds up), a falling one (out / lost)
+const SYNTH = { knock: 1, swish: 1, rise: 1, fall: 1 };
+let NOISE = null;
+function synth(k, vol) {
+  const t0 = AC.currentTime, out = AC.createGain(); out.gain.value = vol; out.connect(AC.destination);
+  const tone = (f1, f2, at, len, type = 'sine', peak = .5) => {
+    const o = AC.createOscillator(), g = AC.createGain(); o.type = type;
+    o.frequency.setValueAtTime(f1, t0 + at); o.frequency.exponentialRampToValueAtTime(f2, t0 + at + len);
+    g.gain.setValueAtTime(0, t0 + at); g.gain.linearRampToValueAtTime(peak, t0 + at + .006); g.gain.exponentialRampToValueAtTime(.001, t0 + at + len);
+    o.connect(g).connect(out); o.start(t0 + at); o.stop(t0 + at + len + .02);
+  };
+  if (k === 'knock') { tone(180, 70, 0, .07, 'sine', .9); tone(180, 70, .12, .07, 'sine', .9); }
+  else if (k === 'rise') { tone(659, 659, 0, .16, 'triangle', .35); tone(988, 988, .12, .3, 'triangle', .35); }
+  else if (k === 'fall') { tone(440, 415, 0, .2, 'triangle', .3); tone(330, 311, .16, .38, 'triangle', .3); }
+  else if (k === 'swish') {
+    if (!NOISE) { NOISE = AC.createBuffer(1, AC.sampleRate * .3, AC.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+    n.buffer = NOISE; f.type = 'bandpass'; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(3200, t0); f.frequency.exponentialRampToValueAtTime(900, t0 + .2);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(.7, t0 + .03); g.gain.exponentialRampToValueAtTime(.001, t0 + .22);
+    n.connect(f).connect(g).connect(out); n.start(t0); n.stop(t0 + .25);
+  }
+}
 function play(k, vol = 1) {
-  if (S.mute || !AC || !BUF[k]) return;
+  if (TEST && !S.mute) (window.__sounds = window.__sounds || []).push(k);   // tests read what would be heard
+  if (S.mute || !AC) return;
+  if (SYNTH[k]) { try { synth(k, vol); } catch {} return; }
+  if (!BUF[k]) return;
   try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = BUF[k]; g.gain.value = vol; s.connect(g).connect(AC.destination); s.start(); } catch {}
 }
 const cardSound = () => play((flipflop ^= 1) ? 'card1' : 'card2', .6);
@@ -732,24 +758,32 @@ function pump(anim = true) {
     if (ended) payoutMotion(h);
     if (ended && h.results[0]) {
       const r = h.results[0];
+      if (r.won === 0 && h.players[0] && !h.players[0].folded) play('fall', .6);
       if (r.won > 0) play(r.won >= 20000 || (h.pots[0].hand && /flush|Full|Four/i.test(h.pots[0].hand) && h.pots[0].winners.includes(0)) ? 'big' : 'win', .8);
     }
   };
   if (d > 0) timer = setTimeout(next, d); else if (fast) timer = setTimeout(next, 0); else next();
 }
 const passive = L => L.canCheck ? { type: 'check' } : { type: 'call' };
+// every action is heard: fold swishes, check knocks, chips for a call or raise, and a second, louder stack when it is all-in
+function actSound(a, t, seat, vol) {
+  const p = t.hand && t.hand.players[seat];
+  if (a.type === 'fold') play('swish', vol);
+  else if (a.type === 'check') play('knock', vol);
+  else { play('chip', vol); if (p && p.allIn) setTimeout(() => play('chip', Math.min(1, vol + .3)), 140); }
+}
 function botTurn() {
   timer = null;
   const t = T(), h = t.hand;
   if (!h || h.phase !== 'betting' || h.toAct === 0) return pump(false);
-  const L = E.legal(t);
+  const L = E.legal(t), seat = h.toAct;
   let a;
   if (script.length) {
     const s = String(script.shift());
     a = s === 'raise:all' ? { type: 'raise', to: L.maxTo } : s.startsWith('raise:') ? { type: 'raise', to: +s.slice(6) } : { type: s };
   } else a = botMode === 'passive' ? passive(L) : E.botAction(t, rng);
   try { E.act(t, a); } catch { E.act(t, passive(L)); }
-  if (a.type === 'call' || a.type === 'raise') play('chip', .5);
+  actSound(a, t, seat, .5);
   after();
   actionMotion();
 }
@@ -787,6 +821,7 @@ function finishSng(g) {
     if (place === 1) me.place = 1;
     g.place = place; g.prize = prizesFor(g)[place - 1] || 0; g.state = 'done'; g.endedHand = g.hands;
     S.table.seats[0].stack += g.prize;
+    play(place === 1 ? 'big' : 'fall', .8);   // the Sit & Go is over for you: won it, or out
   }
 }
 function heroRebuy() {
@@ -820,7 +855,7 @@ function humanAct(kind) {
   else { if (!L.canRaise) return; a = { type: 'raise', to: clamp(amt, L.minTo, L.maxTo) }; }
   E.act(t, a);
   note = '';
-  if (a.type === 'call' || a.type === 'raise') play('chip', .7);
+  actSound(a, t, 0, .7);
   after();
   actionMotion();
 }
@@ -847,6 +882,7 @@ function deal() {
     const k = levelNo(g), b = blindsAt(k);
     g.table.blinds = b;
     if (g.hands > 0 && k > Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / perOf(g))))
+      play('rise', .6);
       notes.push(`Blinds up: level ${k + 1}, ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? ', ante ' + fmt(b.ante) : ''}`);
     g.hands++;
   }

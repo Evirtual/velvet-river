@@ -246,6 +246,39 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await open(412, 923);   // the tests after this one start from a first visit
   });
 
+  await t('sounds: fold swishes, check knocks, call chips, all-in chips twice; muted, nothing plays', async () => {
+    await open(412, 923, fresh({ size: 2, mute: false }));
+    const heard = () => (W.__sounds || []).slice(), since = n => heard().slice(n);
+    const myTurn = async () => { for (let k = 0; k < 20 && !visible('actCtl'); k++) { if (visible('dealCtl')) return false; await sleep(20); } return visible('actCtl'); };
+    // an opponent folds
+    W.__sounds = []; W.__vr.script(['fold']);
+    await click('deal'); if (await myTurn()) await key('c');
+    for (let k = 0; k < 20 && visible('actCtl'); k++) await key('c');
+    ok(heard().includes('shuffle'), 'deal shuffles: ' + heard());
+    ok(heard().includes('swish'), 'a fold swishes: ' + heard());
+    // check and call
+    W.__vr.script([], 'passive'); let n = heard().length;
+    await click('deal');
+    for (let k = 0; k < 20 && visible('actCtl'); k++) await key('c');
+    ok(since(n).includes('chip'), 'a call puts chips in: ' + since(n));
+    ok(since(n).includes('knock'), 'a check knocks: ' + since(n));
+    // you fold
+    n = heard().length; await click('deal');
+    ok(await myTurn(), 'your turn'); await key('f');
+    ok(since(n).includes('swish'), 'your fold swishes: ' + since(n));
+    // all-in
+    while (visible('actCtl')) await key('c');
+    n = heard().length; await click('deal');
+    ok(await myTurn(), 'your turn'); await key('4'); await key('r'); await sleep(220);
+    ok(since(n).filter(x => x === 'chip').length >= 2, 'all-in: chips twice: ' + since(n));
+    for (let k = 0; k < 20 && visible('actCtl'); k++) await key('c');
+    // muted
+    await key('m'); ok(W.__vr.S.mute, 'M mutes');
+    n = heard().length; if (visible('dealCtl')) { await click('deal'); if (await myTurn()) await key('f'); }
+    eq(since(n).join(','), '', 'nothing plays while muted');
+    await open(412, 923);
+  });
+
   await t('navigation bar: the page ends in the colour Android paints the bar with, so there is no seam', async () => {
     { const mf = await (await fetch(new URL('../manifest.webmanifest', location.href))).json(), css = await (await fetch(new URL('../css/app.css', location.href))).text(), v = k => W.getComputedStyle(W.document.documentElement).getPropertyValue(k).trim(), bg = (css.match(/:root[^{]*\{[^}]*--bg:\s*(#[0-9a-fA-F]+)/) || [])[1];
       eq(mf.theme_color, v('--nav'), 'navigation bar colour (fixed at install) = the colour the page fades into at the bottom'); eq(mf.background_color, mf.theme_color, 'splash colour = navigation bar'); eq(bg, v('--nav'), 'the default look already ends in that colour, so no band shows'); }
