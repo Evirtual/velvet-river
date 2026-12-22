@@ -11,7 +11,7 @@ table{border-collapse:collapse;width:100%;max-width:980px}td{padding:4px 8px;bor
 </style></head><body>
 <h1>Velvet River 6 &mdash; UI tests</h1>
 <p>Plays the real app in a frame through its <code>?test</code> hook, with stacked decks and scripted opponents: blinds, betting, presets,
-side pots, showdown, split pots, reload, keys, credit reset, table size, and layout at 355&times;640, 412&times;923 and 1280&times;800 for
+side pots, showdown, split pots, reload, keys, credit reset, the games screen, table size, the big tournament, and layout at 355&times;640, 412&times;923 and 1280&times;800 for
 2, 6 and 9 seats. Your saved game is put back when the run ends. Serve the folder (<code>npm run serve</code>) and open <code>/tests/ui.html</code>.</p>
 <div id="sum">Running&hellip;</div>
 <table id="out"></table>
@@ -31,7 +31,7 @@ const ok = (c, m) => { if (!c) throw new Error(m); };
 const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`); };
 const fresh = (over = {}) => JSON.stringify({ v: 1, theme: 'velvet', back: 'lattice', mute: true, size: 6, table: null, lastNet: null, ...over });
 
-async function open(w, h, saved = fresh(), animate = false) {
+async function open(w, h, saved = fresh(), animate = false, table = true) {
   frame.style.width = w + 'px'; frame.style.height = h + 'px';
   frame.style.transform = `scale(${Math.min(1, 320 / w, 460 / h)})`;
   if (saved !== null) localStorage.setItem(KEY, saved);
@@ -42,6 +42,7 @@ async function open(w, h, saved = fresh(), animate = false) {
   await W.document.fonts.ready;
   W.__vr.fast = !animate;
   await idle();
+  if (table && W.__vr.view !== 'table') { W.__vr.go('table'); await idle(); }
 }
 async function idle(max = 10000) {
   const t = Date.now();
@@ -58,9 +59,11 @@ const visible = id => !$(id).classList.contains('off');
 const seat = i => q(`.seat[data-seat="${i}"]`);
 const tag = i => seat(i).querySelector('.tag').textContent;
 const codes = sel => qa(sel).map(s => s.dataset.code);
-const S = () => W.__vr.S, hand = () => (S().mode === 'sng' && S().sng ? S().sng.table : S().table).hand;
+const S = () => W.__vr.S, hand = () => (S().mode === 'sng' && S().sng ? S().sng.table : S().mode === 'mtt' && S().mtt ? S().mtt.table : S().table).hand;
 const credit = () => S().table.seats[0].stack;
-const mode = async m => { $('menuBtn').click(); await sleep(30); q(`.modeopt[data-mode="${m}"]`).click(); if ($('menu').open) $('menuClose').click(); await sleep(30); await idle(); };
+const mode = async m => { W.__vr.setMode(m); W.__vr.go('table'); await idle(); };
+// a game's settings page in the lobby (its buttons can be pressed from there)
+const setup = async m => { W.__vr.go('setup', m); await idle(); };
 // stack the next deck, script the opponents (then they check or call), deal
 async function dealWith(rig, script = []) {
   W.__vr.rig(rig);
@@ -111,7 +114,7 @@ function checkLayout(label) {
     const a = rect(seat(k)), b = rect(seat(n - k));
     ok(Math.abs((mid(a) - axis) + (mid(b) - axis)) <= 1.5 && Math.abs(a.top - b.top) <= 1.5, `${label}: seats ${k} and ${n - k} are not mirror images`);
   }
-  for (const s of ['.brand svg', '.brand b']) for (const btn of ['menuBtn', 'muteBtn'])
+  for (const s of ['.brand svg', '.brand b']) for (const btn of ['menuBtn', 'back', 'muteBtn'])
     ok(!overlap(rect(q(s)), rect($(btn))), `${label}: ${s} runs into #${btn}`);
   for (const s of qa('.slot')) ok(inside(rect(s), table, 1), `${label}: a card leaves the table`);
   for (const a of qa('.av')) {
@@ -153,6 +156,46 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     return;
   }
 
+  await t('games screen: the app opens on three games; each opens its settings; Back and Esc go back; one button sits you down', async () => {
+    await open(393, 851, fresh(), false, false);
+    eq(W.__vr.view, 'home', 'opens on the games screen');
+    ok(W.document.getElementById('app').classList.contains('lobby'), 'lobby shown');
+    ok(!$('table').getClientRects().length && !$('controls').getClientRects().length, 'no table behind it');
+    eq(qa('.mode').map(b => b.querySelector('b').textContent).join(), 'Cash game,Sit & Go,Tournament', 'three games');
+    eq(txt('lCred'), '5,000.00', 'your credit');
+    ok(!$('back').getClientRects().length, 'no Back button on the games screen');
+    // symmetric: the cards share one width and one centre line, with even gaps
+    const cards = qa('.mode').map(rect), axis = W.innerWidth / 2;
+    for (const r of cards) { ok(Math.abs(mid(r) - axis) <= 1.5, 'card off centre by ' + (mid(r) - axis).toFixed(1)); ok(Math.abs(r.width - cards[0].width) < 1 && Math.abs(r.height - cards[0].height) < 1, 'cards differ in size'); }
+    ok(Math.abs((cards[1].top - cards[0].bottom) - (cards[2].top - cards[1].bottom)) <= 1, 'uneven gaps between the cards');
+    ok(cards[2].bottom <= W.innerHeight, 'the last card is on screen');
+    for (const b of qa('.mode b, .mode span, .mode small')) ok(b.scrollWidth <= b.clientWidth + 1, 'cut off: ' + b.textContent);
+    q('.mode[data-go="mtt"]').click(); await idle();
+    eq(W.__vr.view, 'setup', 'settings page'); eq(txt('setupTitle'), 'Tournament', 'title');
+    ok(!$('mttOpts').hidden && $('cashOpts').hidden && $('sngOpts').hidden && $('sizeOpts').hidden, 'only the tournament settings');
+    eq(txt('start'), 'REGISTER 100.00', 'one button to play'); ok($('back').getClientRects().length, 'Back shows');
+    ok(/Pool 100,000\.00: the top 153 are paid\. 1st 17,124\.02/.test(txt('mttNote')), 'prizes before you pay: ' + txt('mttNote'));
+    q('.fieldopt[data-field="5000"]').click(); await idle();
+    ok(/Pool 500,000\.00: the top 747 are paid/.test(txt('mttNote')), 'a bigger field: ' + txt('mttNote'));
+    eq(credit(), 500000, 'nothing paid yet');
+    const sb = rect(q('.sbody')), st = rect($('start'));
+    ok(st.bottom <= W.innerHeight && st.top >= sb.bottom - 1, 'the button stays on screen under the settings');
+    $('back').click(); await idle(); eq(W.__vr.view, 'home', 'Back to the games');
+    q('.mode[data-go="sng"]').click(); await idle();
+    W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await idle();
+    eq(W.__vr.view, 'home', 'Esc goes back too');
+    q('.mode[data-go="cash"]').click(); await idle();
+    eq(txt('start'), 'SIT DOWN', 'cash: sit down');
+    $('start').click(); await idle();
+    eq(W.__vr.view, 'table', 'at the table'); ok(hand() && hand().phase === 'betting', 'and the first hand is dealt at once');
+    $('back').click(); await idle();
+    eq(W.__vr.view, 'table', 'no leaving mid-hand'); ok(/Finish this hand first/.test(txt('msg')), 'says why: ' + txt('msg'));
+    while (hand().phase === 'betting') await key('f');
+    await idle(); $('back').click(); await idle();
+    eq(W.__vr.view, 'home', 'between hands, Back goes to the games');
+    await open(412, 923);
+  });
+
   await t('first visit: 6 seats, 5,000.00 credit, opponents with 1,000.00, Deal button', async () => {
     eq(qa('.seat').length, 6, 'seats');
     eq(seat(0).querySelector('.stk').textContent, '5,000.00', 'your stack');
@@ -164,16 +207,13 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(JSON.stringify(toast()), JSON.stringify([true, 'Cash game \u00b7 6-maxBlinds 1.00 / 2.00']), 'game and blinds pop up on arrival');
     eq(txt('dealAsk'), '', 'not repeated above the Deal button');
     $('menuBtn').click(); await sleep(30);
-    eq(txt('nowPlaying'), 'Now playing: Cash game \u00b7 6-max \u00b7 Blinds 1.00 / 2.00', 'and are written in the Menu');
     const shown = () => qa('.mpanel').filter(p => !p.hidden).map(p => p.id).join();
-    eq(shown(), 'tab-play', 'the Menu opens on Play'); ok(!$('cashOpts').hidden && $('sngOpts').hidden, 'Play shows the cash stakes only');
+    eq(shown(), 'tab-look', 'the Menu opens on Look'); eq(qa('.mtab').map(b => b.textContent).join(), 'Look,Players,Rules,More', 'Menu tabs');
+    ok(!q('#menu .stakeopt, #menu .buyopt, #menu .sizeopt'), 'no game settings in the Menu: they are on the games screen');
     q('#mt-rules').click(); eq(shown(), 'tab-rules', 'Rules tab'); eq(q('#mt-rules').getAttribute('aria-selected'), 'true', 'Rules marked selected');
     q('#mt-rules').dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); eq(shown(), 'tab-more', 'arrow key moves to More');
     ok(!$('credReset').hidden && W.getComputedStyle($('credReset')).display !== 'none', 'credit reset is under More');
-    q('#mt-play').click(); q('.modeopt[data-mode="sng"]').click(); await idle();
-    ok($('menu').open && $('cashOpts').hidden && !$('sngOpts').hidden, 'switching to Sit & Go keeps the Menu open and shows the buy-in');
-    q('.modeopt[data-mode="cash"]').click(); await idle(); ok(!$('cashOpts').hidden && W.__vr.S.mode === 'cash', 'and back to cash: ' + JSON.stringify([W.__vr.S.mode, q('.modeopt[data-mode="cash"]').disabled, typeof W.__vr.busy === 'function' ? W.__vr.busy() : W.__vr.busy, W.__vr.S.sng && W.__vr.S.sng.state])); $('menuClose').click(); await sleep(30);
-    $('menuClose').click();
+    $('menuClose').click(); await sleep(30);
     eq(new Set(qa('.seat:not(.hero)').map(s => s.querySelector('.nm').textContent)).size, 5, 'five different opponent names');
   });
 
@@ -199,14 +239,15 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const d = $('deal'), r = d.getBoundingClientRect();
     ok(r.width > r.height * 2, `DEAL is ${r.width | 0}x${r.height | 0}: a rectangle, like the action buttons`);
     ok(parseFloat(W.getComputedStyle(d).borderTopLeftRadius) < r.height / 2 - 4, 'DEAL corners are rounded, not a circle');
-    await mode('sng');
-    $('menuBtn').click(); await sleep(30);
+    await setup('sng');
     q('.buyopt[data-buy="100000"]').click(); await idle();
     const rows = [...q('#sngOpts').querySelectorAll('.themes')].map(x => x.getBoundingClientRect());
     ok(rows.length === 3, 'buy-in, rebuy and blind-pace rows');
-    ok(rows[1].top - rows[0].bottom >= 8, `buy-in and rebuy rows are ${(rows[1].top - rows[0].bottom).toFixed(1)}px apart`);
-    for (const p of q('#tab-play').querySelectorAll('p')) if (!p.textContent.trim()) eq(p.offsetHeight, 0, `empty #${p.id} takes no space`);
-    $('menuClose').click(); await sleep(30); await idle();
+    ok(rows[1].top - rows[0].bottom >= 24, `buy-in and rebuy rows are ${(rows[1].top - rows[0].bottom).toFixed(1)}px apart`);
+    for (const p of q('#setup').querySelectorAll('p')) if (!p.textContent.trim()) eq(p.offsetHeight, 0, `empty #${p.id} takes no space`);
+    const sbtn = $('start');
+    ok(/BUY IN 1,000\.00/.test(sbtn.textContent) && sbtn.scrollWidth <= sbtn.clientWidth + 1, `"${sbtn.textContent}" fits its button`);
+    await mode('sng');
     ok(/BUY IN 1,000\.00/.test(d.textContent), d.textContent);
     ok(d.scrollWidth <= d.clientWidth + 1, `"${d.textContent}" fits its button`);
     const ask = $('dealAsk').getBoundingClientRect();
@@ -225,11 +266,18 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     };
     const bad = [];
     $('menuBtn').click(); await sleep(30);
-    for (const tab of ['play', 'look', 'players', 'rules', 'more']) {
+    for (const tab of ['look', 'players', 'rules', 'more']) {
       q('#mt-' + tab).click(); await sleep(30);
       for (const el of q('#tab-' + tab).querySelectorAll('p, li, h3')) if (el.offsetParent && lone(el)) bad.push(tab + ': ' + el.textContent.trim().slice(0, 50));
     }
     $('menuClose').click(); await sleep(30);
+    for (const m of ['cash', 'sng', 'mtt']) {
+      await setup(m);
+      for (const el of q('#setup').querySelectorAll('p, h3, .theme small')) if (el.offsetParent && lone(el)) bad.push(m + ': ' + el.textContent.trim().slice(0, 50));
+    }
+    W.__vr.go('home'); await idle();
+    for (const el of qa('.mode span, .mode small, .lcred')) if (lone(el)) bad.push('games: ' + el.textContent.trim().slice(0, 50));
+    W.__vr.go('table'); await idle();
     const sp = q('#msg span');
     for (const text of ['You win 1,245.00 with Two Pair, Aces and Kings', 'Ava raises to 40.00 and everyone else folds to you']) { sp.style.fontSize = ''; sp.textContent = text; if (lone(sp)) bad.push('message: ' + text); }
     eq(bad.join(' | '), '', 'lines ending in one word');
@@ -238,11 +286,10 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
 
   await t('Sit & Go: you pick 5 hands a level; the tag under the board counts the hands left while you play, then the blinds rise', async () => {
     await open(355, 640, fresh({ size: 2 }));
-    await mode('sng');
-    $('menuBtn').click(); await sleep(30);
+    await setup('sng');
     q('.peropt[data-per="5"]').click(); await idle();
     eq(q('.peropt[aria-pressed="true"]').dataset.per, '5', 'pressed choice');
-    $('menuClose').click(); await sleep(30); await idle();
+    await mode('sng');
     await click('deal');
     eq(S().sng.per, 5, 'the Sit & Go keeps the pace it started with');
     ok(visible('actCtl'), 'a hand is being played');
@@ -255,9 +302,11 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     }
     eq(S().sng.hands, 6, 'hands played');
     ok(/^Level 2 /.test(txt('level')), 'level 2 from the 6th hand: ' + txt('level'));
-    $('menuBtn').click(); await sleep(30);
+    await setup('sng');
     ok(q('.peropt[data-per="12"]').disabled, 'the pace is locked while the Sit & Go runs');
-    $('menuClose').click(); await sleep(30);
+    eq(txt('start'), 'BACK TO THE TABLE', 'and the games screen offers the way back');
+    $('start').click(); await idle();
+    eq(W.__vr.view, 'table', 'back at the table'); eq(S().sng.hands, 6, 'without a new hand dealt');
     await open(412, 923);   // the tests after this one start from a first visit
   });
 
@@ -407,11 +456,10 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(qa('.seat:not(.hero) .slot.down').length, 10, 'opponents\u2019 cards still hidden');
   });
 
-  await t('Menu mid-hand: credit reset and table size are blocked and say why', async () => {
+  await t('Menu mid-hand: credit reset is blocked and says why', async () => {
     $('menuBtn').click(); await sleep(30);
     ok($('credReset').disabled, 'reset disabled');
     ok(/Finish the hand first: 2\.00 of yours is in the pot\./.test(txt('credNote')), txt('credNote'));
-    ok(qa('.sizeopt').every(b => b.disabled), 'size buttons disabled');
     $('menuClose').click();
     await checkDown();
   });
@@ -441,15 +489,18 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     ok(visible('dealCtl'), 'can deal again');
   });
 
-  await t('table size from the Menu: 9 seats, then heads-up; credit comes along', async () => {
+  await t('table size on the cash game page: 9 seats, then heads-up; credit comes along', async () => {
     W.__vr.stacks([123456]); await idle();
-    $('menuBtn').click(); await sleep(30);
+    await setup('cash');
     q('.sizeopt[data-size="9"]').click(); await idle();
+    eq(q('.sizeopt[aria-pressed="true"]').dataset.size, '9', 'pressed');
+    ok(/new opponents with 1,000\.00 each/.test(txt('sizeNote')), txt('sizeNote'));
+    W.__vr.go('table'); await idle();
     eq(qa('.seat').length, 9, 'nine seats');
-    eq(txt('msg'), 'Table set to 9 seats: 8 opponents with 1,000.00 each. Your credit is still 1,234.56', 'message');
     eq(txt('vCredit'), '1,234.56', 'credit');
-    $('menuBtn').click(); await sleep(30);
+    await setup('cash');
     q('.sizeopt[data-size="2"]').click(); await idle();
+    W.__vr.go('table'); await idle();
     eq(qa('.seat').length, 2, 'two seats');
     await dealWith({ button: 0, holes: { 0: ['AS', 'AH'], 1: ['2C', '7D'] }, board: BOARD });
     ok(seat(0).querySelector('.mk .d') && seat(0).querySelector('.mk .sb'), 'heads-up: the button is the small blind');
@@ -538,15 +589,14 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     $('menuClose').click();
   });
 
-  await t('stakes: Mid 5.00 / 10.00 from the Menu seats opponents with 2,500.00 and posts the right blinds', async () => {
+  await t('stakes: Mid 5.00 / 10.00 on the cash game page seats opponents with 2,500.00 and posts the right blinds', async () => {
     await open(355, 640);
-    $('menuBtn').click(); await sleep(30);
+    await setup('cash');
     q('.stakeopt[data-stake="mid"]').click(); await idle();
-    ok(/blinds 5\.00 \/ 10\.00/.test(txt('stakeNote')), 'note: ' + txt('stakeNote'));
-    $('menuClose').click();
+    ok(/Blinds 5\.00 \/ 10\.00/.test(txt('stakeNote')), 'note: ' + txt('stakeNote'));
+    W.__vr.go('table'); await idle();
     for (let i = 1; i < 6; i++) eq(S().table.seats[i].stack, 250000, 'opponent ' + i);
     eq(credit(), 500000, 'your credit unchanged');
-    await sleep(30);   // the Menu's close event comes a moment after the click
     ok($('toast').classList.contains('on') && /Blinds 5\.00 \/ 10\.00/.test($('toast').textContent), 'new stakes pop up: ' + $('toast').textContent);
     await dealWith(ACES(6));
     eq(hand().players[1].bet, 500, 'small blind 5.00'); eq(hand().players[2].bet, 1000, 'big blind 10.00');
@@ -557,11 +607,10 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
 
   await t('Sit & Go buy-in 500.00 with rebuys: an opponent rebuys by itself; you are asked, rebuy once, then leave', async () => {
     await open(355, 640, fresh({ size: 2 }));
-    await mode('sng');
-    $('menuBtn').click(); await sleep(30);
+    await setup('sng');
     q('.buyopt[data-buy="50000"]').click(); await idle();
     q('.rebuyopt[data-rebuys="2"]').click(); await idle();
-    $('menuClose').click();
+    await mode('sng');
     eq(txt('deal'), 'BUY IN 500.00', 'deal button');
     ok(/up to 2 rebuys .* prizes 1,000\.00 \+ rebuys/.test(txt('dealAsk')), 'deal line: ' + txt('dealAsk'));
     await dealWith({ button: 0, holes: { 0: ['AS', 'AH'], 1: ['7C', '2D'] }, board: BOARD }, ['call']);
@@ -647,6 +696,61 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(credit(), 490000, 'no prize');
     ok(/You finished 6th of 6: no prize \(top 2 paid\)/.test(txt('msg')), 'result: ' + txt('msg'));
     checkLayout('sit & go over');
+  });
+
+  await t('tournament: register from the games screen; 1,000 players, nine at your table; every chip accounted for', async () => {
+    await open(393, 851, fresh(), false, false);
+    q('.mode[data-go="mtt"]').click(); await idle();
+    $('start').click(); await idle();
+    const g = S().mtt;
+    eq(W.__vr.view, 'table', 'at the table'); eq(g.state, 'running', 'running');
+    eq(credit(), 490000, 'buy-in paid'); eq(qa('.seat').length, 9, 'nine seats');
+    eq(g.field.st.length, 991, 'the other 991 players at other tables');
+    ok(/Registered for 100\.00: 1,000 players, prize pool 100,000\.00/.test(txt('msg')), txt('msg'));
+    eq(txt('lCredit'), 'Chips', 'chips, not credit'); ok(/^(19,900|19,800|20,000)\.00$/.test(txt('vCredit')), '20,000.00 chips less any blind: ' + txt('vCredit'));
+    checkLayout('tournament betting');
+    const total = () => g.field.st.reduce((a, b) => a + b, 0) + g.table.seats.reduce((a, x) => a + x.stack, 0) + (hand() && hand().phase === 'betting' ? hand().players.reduce((a, p) => a + (p ? p.total : 0), 0) : 0);
+    for (let n = 0; n < 6; n++) {
+      while (hand().phase === 'betting') await key(W.__vr.E.legal(g.table).canCheck ? 'c' : 'f');
+      await idle();
+      eq(total(), 1000 * W.__vr.MTT.START, 'chips made or lost after hand ' + g.hands);
+      if (g.state !== 'running') break;
+      await click('deal');
+    }
+    ok(g.field.st.length < 991, 'players at other tables are knocked out: ' + g.field.st.length + ' left there');
+    ok(/of 1,000 left/.test(txt('dealAsk')) || hand().phase === 'betting', 'players left shown: ' + txt('dealAsk'));
+    while (hand().phase === 'betting') await key('f');
+    await idle();
+    $('back').click(); await idle();
+    eq(W.__vr.view, 'home', 'leave between hands');
+    ok(/^Playing: level \d+ \u00b7 [\d,]+ of 1,000 left$/.test(txt('stMtt')) && $('stMtt').classList.contains('live'), 'the card says it is running: ' + txt('stMtt'));
+    q('.mode[data-go="mtt"]').click(); await idle();
+    eq(txt('start'), 'BACK TO THE TABLE', 'back, not a new buy-in');
+    ok(qa('.fieldopt').every(b => b.disabled), 'its settings are locked');
+    const hands = g.hands; $('start').click(); await idle();
+    eq(g.hands, hands, 'no hand dealt by going back'); eq(credit(), 490000, 'nothing paid again');
+  });
+
+  await t('tournament: the money, players moving in, the final table and a prize added to your credit', async () => {
+    const g = S().mtt, M = W.__vr.MTT;
+    // down to the last few: three players left at other tables, short stacks at yours, a big stack for you
+    g.field.st = [2000000, 2000000, 2000000]; g.field.sk = [1, 1, 1];
+    g.table.seats.forEach((x, i) => { if (i && !x.out) x.stack = 30000; });
+    g.table.seats[0].stack = 5000000; W.__vr.save();
+    const c0 = credit(), seen = [];
+    for (let n = 0; n < 300 && g.state === 'running'; n++) {
+      await click('deal'); seen.push(txt('msg'));
+      while (hand().phase === 'betting') await key('c');
+      await idle(); seen.push(txt('msg'));
+    }
+    eq(g.state, 'done', 'over'); ok(g.itm && g.final, 'reached the money and the final table');
+    ok(seen.some(m => /In the money: all \d+ left are paid/.test(m)), 'the money is announced');
+    ok(seen.some(m => /moves? in from other tables/.test(m)), 'players move in from broken tables');
+    ok(seen.some(m => /Final table: \d players left/.test(m)), 'the final table is announced');
+    eq(credit() - c0, M.prizeFor(1000, 10000, g.place), 'the prize for ' + g.place + ' is added to your credit');
+    ok(new RegExp(g.place === 1 ? 'You win the tournament: 17,124\\.02 added' : 'You finished ' + g.place + '(st|nd|rd|th) of 1,000: [\\d,.]+ added').test(txt('msg')), 'says so: ' + txt('msg'));
+    eq(txt('deal'), 'PLAY AGAIN \u00b7 100.00', 'play again');
+    checkLayout('tournament over');
   });
 
   for (const [w, h] of [[355, 640], [412, 923], [1280, 800]]) for (const n of [6, 9, 2]) {

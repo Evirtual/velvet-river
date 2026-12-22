@@ -14,7 +14,8 @@ const NAMES = ['Ava', 'Rin', 'Milo', 'Noor', 'Theo', 'Juno', 'Kai', 'Lena', 'Oma
 const STYLES = ['tight', 'loose', 'solid', 'station'];
 
 // ---------- state + storage ----------
-let S = { v: 1, theme: 'velvet', back: 'lattice', mute: false, size: 6, table: null, lastNet: null, mode: 'cash', sng: null, stakes: 'low', sngBuyIn: 10000, sngRebuys: 0, sngPer: 8 };
+let S = { v: 1, theme: 'velvet', back: 'lattice', mute: false, size: 6, table: null, lastNet: null, mode: 'cash', sng: null, stakes: 'low', sngBuyIn: 10000, sngRebuys: 0, sngPer: 8,
+  sngSize: 6, mtt: null, mttBuyIn: 10000, mttField: 1000, mttPer: 10 };
 // Sit & Go: buy-in and prizes are credit; chips are tournament chips. All in cents.
 // cash game stakes: blinds and what a new opponent sits down with
 const STAKES = { micro: { sb: 50, bb: 100, stack: 50000, name: 'Micro' }, low: { sb: 100, bb: 200, stack: 100000, name: 'Low' },
@@ -26,7 +27,9 @@ const REBUY_LEVELS = 3;                                   // rebuys are open dur
 const SNG = { chips: 150000, per: { 2: 6, 6: 8, 9: 10 }, pay: { 2: [100], 6: [65, 35], 9: [50, 30, 20] },
   levels: [[1000, 2000, 0], [1500, 3000, 0], [2500, 5000, 0], [5000, 10000, 0], [7500, 15000, 0], [10000, 20000, 2500], [15000, 30000, 4000],
     [20000, 40000, 5000], [30000, 60000, 7500], [50000, 100000, 10000], [75000, 150000, 15000], [100000, 200000, 25000]] };
-const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const num = n => n.toLocaleString('en-US');
+const ord = n => num(n) + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const list = a => a.length < 2 ? a[0] : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 // the whole pool is paid out: buy-ins and rebuys. Shares are rounded down to the cent; what that leaves goes to 1st.
 function prizes(n, buy = S.sngBuyIn, entries = n) {
   const pool = buy * entries, out = SNG.pay[n].map(p => Math.floor(pool * p / 100));
@@ -66,7 +69,29 @@ function newSng(size) {
   return { size, state: 'ready', table: t, hands: 0, place: null, prize: 0, out: [], lastOut: [], lastRebuy: [],
     buyIn: S.sngBuyIn, rebuys: S.sngRebuys, per: S.sngPer, entries: size, offer: false };
 }
-const sngMatches = g => g.size === S.size && g.buyIn === S.sngBuyIn && g.rebuys === S.sngRebuys && perOf(g) === S.sngPer;
+const sngMatches = g => g.size === S.sngSize && g.buyIn === S.sngBuyIn && g.rebuys === S.sngRebuys && perOf(g) === S.sngPer;
+const mBlinds = k => { const [sb, bb, ante] = MTT.level(k); return { sb, bb, ante }; };
+const mCap = k => Math.min(MTT.LEVELS.length - 1, k);
+const mLevel = g => mCap(Math.floor(g.hands / g.per));                     // the level the next hand is played at
+const mLevelNow = g => mCap(Math.floor(Math.max(0, g.hands - 1) / g.per)); // the level of the hand just dealt
+const mLeft = g => g.field.st.length + g.table.seats.filter(E.canPlay).length;
+const mPaid = g => MTT.paidCount(g.entries);
+function mRank(g) {
+  const me = g.table.seats[0].stack;
+  let r = 1;
+  for (const x of g.field.st) if (x > me) r++;
+  g.table.seats.forEach((st, i) => { if (i && E.canPlay(st) && st.stack > me) r++; });
+  return r;
+}
+function newMtt() {
+  const n = S.mttField, used = new Set(['You']), seats = [{ name: 'You', stack: MTT.START, bot: false }];
+  const order = [...STYLES].sort(() => rng() - 0.5);
+  for (let k = 1; k < 9; k++) { const b = newBot(used, MTT.START); b.style = order[(k - 1) % order.length]; seats.push(b); }
+  const t = E.createTable(seats, mBlinds(0));
+  return { state: 'ready', table: t, field: MTT.newField(n - 9, rng), hands: 0, entries: n, buyIn: S.mttBuyIn, per: S.mttPer,
+    place: null, prize: 0, lastOut: [], moved: [], itm: false, itmHand: -1, final: false, endedHand: null };
+}
+const mttMatches = g => g.entries === S.mttField && g.buyIn === S.mttBuyIn && g.per === S.mttPer;
 const okSeat = x => x && typeof x.name === 'string' && Number.isInteger(x.stack) && x.stack >= 0;
 // a hand saved before blinds were stored with it was a cash hand
 function fixHand(t) {
@@ -84,7 +109,12 @@ function fixHand(t) {
 function load() {
   let s = null, raw = null;
   try { raw = localStorage.getItem(KEY); s = JSON.parse(raw); } catch {}
-  if (s && typeof s === 'object') for (const k of ['theme', 'back', 'mute', 'size', 'lastNet', 'mode', 'stakes', 'sngBuyIn', 'sngRebuys', 'sngPer']) if (k in s) S[k] = s[k];
+  if (s && typeof s === 'object') for (const k of ['theme', 'back', 'mute', 'size', 'lastNet', 'mode', 'stakes', 'sngBuyIn', 'sngRebuys', 'sngPer', 'sngSize', 'mttBuyIn', 'mttField', 'mttPer']) if (k in s) S[k] = s[k];
+  if (s && !('sngSize' in s) && SIZES.includes(s.size)) S.sngSize = s.size;   // before the lobby, one table size served both games
+  if (!SIZES.includes(S.sngSize)) S.sngSize = 6;
+  if (!MTT.BUYINS.includes(S.mttBuyIn)) S.mttBuyIn = 10000;
+  if (!MTT.FIELDS.includes(S.mttField)) S.mttField = 1000;
+  if (!MTT.PERS.includes(S.mttPer)) S.mttPer = 10;
   if (!STAKES[S.stakes]) S.stakes = 'low';
   if (!BUYINS.includes(S.sngBuyIn)) S.sngBuyIn = 10000;
   if (S.sngRebuys !== 0 && S.sngRebuys !== 2) S.sngRebuys = 0;
@@ -94,7 +124,7 @@ function load() {
   const t = s && s.table;
   const okTable = t => t && Array.isArray(t.seats) && SIZES.includes(t.seats.length) && t.seats.every(okSeat) && !t.seats[0].bot;
   if (okTable(t)) {
-    S.table = t; if (S.mode !== 'sng') S.size = t.seats.length;
+    S.table = t; S.size = t.seats.length;
     // a table saved before stakes existed played 1.00 / 2.00
     if (!t.blinds) { t.blinds = { sb: R.sb, bb: R.bb, ante: 0 }; S.stakes = 'low'; }
     S.stakes = Object.keys(STAKES).find(k => STAKES[k].bb === t.blinds.bb) || 'low';
@@ -111,18 +141,26 @@ function load() {
     if (!PERS.includes(g.per)) delete g.per;   // older save, or a value we do not offer: the pace by table size
     if (!Number.isInteger(g.entries)) g.entries = g.size;
     g.offer = !!g.offer;
-    if (S.mode === 'sng') { S.size = g.size; fixHand(g.table); }
+    if (S.mode === 'sng') fixHand(g.table);
   } else S.sng = null;
+  const m = s && s.mtt, okField = f => f && Array.isArray(f.st) && Array.isArray(f.sk) && f.st.length === f.sk.length && f.st.every(x => Number.isInteger(x) && x > 0);
+  if (m && okTable(m.table) && m.table.seats.length === 9 && ['ready', 'running', 'done'].includes(m.state) && okField(m.field) && Number.isInteger(m.hands)
+    && MTT.FIELDS.includes(m.entries) && MTT.BUYINS.includes(m.buyIn) && MTT.PERS.includes(m.per)) {
+    S.mtt = m; m.lastOut = []; m.moved = [];
+    if (S.mode === 'mtt') fixHand(m.table);
+  } else S.mtt = null;
   giveSkills(S.table); if (S.sng) giveSkills(S.sng.table);   // saves from before skill levels
-  if (S.mode !== 'sng' && S.mode !== 'cash') S.mode = 'cash';
-  if (S.mode === 'sng' && !S.sng) S.sng = newSng(S.size);
+  if (!['cash', 'sng', 'mtt'].includes(S.mode)) S.mode = 'cash';
+  if (S.mode === 'sng' && !S.sng) S.sng = newSng(S.sngSize);
+  if (S.mode === 'mtt' && !S.mtt) S.mtt = newMtt();
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); saveFailed = false; } catch { saveFailed = true; }
 }
 load();
 const sngMode = () => S.mode === 'sng' && !!S.sng;
-const T = () => sngMode() ? S.sng.table : S.table, H = () => T().hand;
+const mttMode = () => S.mode === 'mtt' && !!S.mtt;
+const T = () => sngMode() ? S.sng.table : mttMode() ? S.mtt.table : S.table, H = () => T().hand;
 const inPlay = () => E.inPlay(T());
 const credit = () => S.table.seats[0].stack;
 const BB = () => (H() && H().blinds ? H().blinds : E.blindsOf(T())).bb;
@@ -584,6 +622,7 @@ function message() {
   // a note (hand restored, new opponent, credit reset) stays up until your next move or the end of the hand
   if (note && !(h && h.phase === 'betting' && h.toAct === 0 && !busy)) return setMsg(note, 'gold');
   if (saveFailed) return setMsg('Can\u2019t save on this device: a reload will lose this hand', 'lose');
+  if (!h && mttMode()) return setMsg(credit() >= S.mttBuyIn ? 'Press Register to start' : `You need ${fmt(S.mttBuyIn)} credit for the buy-in`, credit() >= S.mttBuyIn ? '' : 'lose');
   if (!h && sngMode()) return setMsg(credit() >= S.sngBuyIn ? 'Press Buy in to start' : `You need ${fmt(S.sngBuyIn)} credit for the buy-in`, credit() >= S.sngBuyIn ? '' : 'lose');
   if (!h) return setMsg(t.seats[0].stack ? 'Press Deal to start' : 'Out of credit', t.seats[0].stack ? '' : 'lose');
   if (h.phase === 'betting') {
@@ -594,8 +633,18 @@ function message() {
   }
   if (revealing) return setMsg(h.street === 'showdown' ? 'Showdown' : describe(h.log[h.log.length - 1]));
   const me = h.results[0];
+  if (mttMode()) {
+    const g = S.mtt, outs = g.lastOut.filter(o => o.seat !== 0).map(o => `${o.name} is out in ${ord(o.place)}`);
+    if (g.itm && g.itmHand === g.hands && g.state === 'running') outs.push(`In the money: all ${num(mLeft(g))} left are paid`);
+    let tail = outs.join(' \u00b7 '), tone = me && me.net > 0 ? 'win' : me && me.net < 0 ? 'lose' : 'gold';
+    if (g.state === 'done' && g.endedHand === g.hands) {
+      // the hand's own result stays on the seats' tags; the line says how the tournament ended for you
+      return setMsg(mttResult(g), g.prize ? 'win' : 'lose');
+    }
+    return setMsg(resultText(h) + (tail ? ' \u00b7 ' + tail : ''), tone);
+  }
   if (sngMode()) {
-    const g = S.sng, rb = g.lastRebuy, list = a => a.length < 2 ? a[0] : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+    const g = S.sng, rb = g.lastRebuy;
     const outs = (rb.length === 1 ? [`${rb[0].name} rebuys (${rb[0].n} of ${g.rebuys})`] : rb.length ? [`${list(rb.map(o => o.name))} rebuy`] : [])
       .concat(g.lastOut.filter(o => o.seat !== 0).map(o => `${o.name} is out in ${ord(o.place)}`));
     let tail = outs.join(' \u00b7 '), tone = me && me.net > 0 ? 'win' : me && me.net < 0 ? 'lose' : 'gold';
@@ -610,6 +659,9 @@ function message() {
   setMsg(resultText(h), me && me.net > 0 ? 'win' : me && me.net < 0 ? 'lose' : 'gold');
 }
 
+const mttResult = g => g.place === 1 ? `You win the tournament: ${fmt(g.prize)} added to your credit`
+  : g.prize ? `You finished ${ord(g.place)} of ${num(g.entries)}: ${fmt(g.prize)} added to your credit`
+  : `You finished ${ord(g.place)} of ${num(g.entries)}: no prize (top ${num(mPaid(g))} paid)`;
 // ---------- controls + panel ----------
 function show(id, on) { const e = $(id); e.classList.toggle('off', !on); e.inert = !on; }
 function presetTo(kind, L) {
@@ -620,8 +672,8 @@ function presetTo(kind, L) {
 }
 function renderControls() {
   const t = T(), h = t.hand, betting = !!(h && h.phase === 'betting');
-  const g = sngMode() ? S.sng : null;
-  const broke = !betting && (g ? g.state !== 'running' && credit() < S.sngBuyIn : t.seats[0].stack === 0);
+  const g = sngMode() ? S.sng : null, m = mttMode() ? S.mtt : null, buy = m ? S.mttBuyIn : S.sngBuyIn;
+  const broke = !betting && (g || m ? (g || m).state !== 'running' && credit() < buy : t.seats[0].stack === 0);
   const offer = !betting && !!(g && g.offer);
   show('actCtl', betting); show('dealCtl', !betting && !broke && !offer); show('brokeCtl', broke && !offer); show('rebuyCtl', offer);
   if (offer) {
@@ -655,7 +707,22 @@ function renderControls() {
   const sizeName = n => n === 2 ? 'Heads-up' : n + '-max', dot = ' \u00b7 ';
   let info;
   let levelTag = '';
-  if (!g) { const st = stake(); info = [`Cash game${dot}${sizeName(t.seats.length)}`, `Blinds ${fmt(st.sb)} / ${fmt(st.bb)}`]; $('dealAsk').textContent = ''; dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; fitVal(dl); }
+  if (m && m.state === 'running') {
+    const k = betting ? mLevelNow(m) : mLevel(m), b = mBlinds(k), left = mLeft(m), last = k === MTT.LEVELS.length - 1;
+    info = [`Tournament${dot}Level ${k + 1}`, `Blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`];
+    const leftHere = (k + 1) * m.per - m.hands + (betting ? 1 : 0), nextIn = last ? 0 : (mLevel(m) + 1) * m.per - m.hands;
+    levelTag = `Level ${k + 1}${dot}` + (last ? 'final level' : leftHere <= 1 ? 'last hand at these blinds' : `${leftHere} hands left at these blinds`);
+    $('dealAsk').textContent = `${nextIn ? `Blinds up in ${nextIn} hand${nextIn > 1 ? 's' : ''}${dot}` : ''}${num(left)} of ${num(m.entries)} left${dot}`
+      + (m.final ? 'final table' : `you are ${ord(mRank(m))} in chips${dot}${num(mPaid(m))} paid`);
+    dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; fitVal(dl);
+  } else if (m) {
+    const P = MTT.payouts(S.mttField, S.mttBuyIn);
+    info = [`Tournament${dot}${num(S.mttField)} players`, `Buy-in ${fmt(S.mttBuyIn)}${dot}blinds up every ${S.mttPer} hands`];
+    $('dealAsk').textContent = (m.state === 'done' ? `You finished ${ord(m.place)} of ${num(m.entries)}${m.prize ? ': won ' + fmt(m.prize) : ''}${dot}next: ` : '')
+      + `${num(S.mttField)} players, ${num(P.paid)} paid, 1st wins ${fmt(P.per[0])}`;
+    dl.textContent = m.state === 'done' ? `PLAY AGAIN \u00b7 ${fmt(S.mttBuyIn)}` : `REGISTER ${fmt(S.mttBuyIn)}`; fitVal(dl);
+    dl.title = `Pay ${fmt(S.mttBuyIn)} of your credit and start (Space)`;
+  } else if (!g) { const st = stake(); info = [`Cash game${dot}${sizeName(t.seats.length)}`, `Blinds ${fmt(st.sb)} / ${fmt(st.bb)}`]; $('dealAsk').textContent = ''; dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; fitVal(dl); }
   else if (g.state === 'running') {
     // the level that is playing now, or (between hands) the one the next hand uses
     const k = h && h.phase === 'betting' ? Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / perOf(g))) : levelNo(g);
@@ -668,29 +735,31 @@ function renderControls() {
     $('dealAsk').textContent = `${nextIn ? `Blinds up in ${nextIn} hand${nextIn > 1 ? 's' : ''}${dot}` : ''}${left} of ${g.size} left${dot}pool ${fmt(g.buyIn * g.entries)}${rebuyOpen(g) ? dot + 'rebuys open' : ''}`;
     dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; fitVal(dl);
   } else {
-    const p = prizes(S.size);
-    info = [`Sit & Go${dot}${S.size} players`, `Buy-in ${fmt(S.sngBuyIn)}${dot}${S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys'}${dot}blinds up every ${S.sngPer} hands`];
+    const p = prizes(S.sngSize);
+    info = [`Sit & Go${dot}${S.sngSize} players`, `Buy-in ${fmt(S.sngBuyIn)}${dot}${S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys'}${dot}blinds up every ${S.sngPer} hands`];
     $('dealAsk').textContent = (g.state === 'done' ? (g.prize ? `You finished ${ord(g.place)}: won ${fmt(g.prize)} \u00b7 ` : `You finished ${ord(g.place)} of ${g.size} \u00b7 `) : '')
-      + `Sit & Go, ${S.size} players \u00b7 ${S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys'} \u00b7 prizes ${p.map(fmt).join(' / ')}${S.sngRebuys ? ' + rebuys' : ''}`;
+      + `Sit & Go, ${S.sngSize} players \u00b7 ${S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys'} \u00b7 prizes ${p.map(fmt).join(' / ')}${S.sngRebuys ? ' + rebuys' : ''}`;
     dl.textContent = g.state === 'done' ? `PLAY AGAIN \u00b7 ${fmt(S.sngBuyIn)}` : `BUY IN ${fmt(S.sngBuyIn)}`; fitVal(dl);
     dl.title = `Pay ${fmt(S.sngBuyIn)} of your credit and start (Space)`;
   }
   gameInfo = info;
   $('level').textContent = levelTag;
-  $('nowPlaying').textContent = 'Now playing: ' + info.join(' \u00b7 ');
   popGame();
-  $('brokeAsk').textContent = g ? `The buy-in is ${fmt(S.sngBuyIn)} and you have ${fmt(credit())}. Credits are free and have no cash value.` : 'You are out of credit. Credits are free and have no cash value.';
+  $('brokeAsk').textContent = g || m ? `The buy-in is ${fmt(buy)} and you have ${fmt(credit())}. Credits are free and have no cash value.` : g ? `The buy-in is ${fmt(S.sngBuyIn)} and you have ${fmt(credit())}. Credits are free and have no cash value.` : 'You are out of credit. Credits are free and have no cash value.';
   // panel
   const p0 = h && h.players[0], won = h && h.phase === 'done' && h.results[0] ? h.results[0].won : 0;
   delete $('vCredit').dataset.cu;
   $('vCredit').textContent = fmt(t.seats[0].stack - (revealing ? won : 0));
-  $('lCredit').textContent = g ? 'Chips' : 'Credit';
-  $('lRes').textContent = g ? 'Players left' : 'Last hand';
+  $('lCredit').textContent = g || m ? 'Chips' : 'Credit';
+  $('lRes').textContent = g || m ? 'Players left' : 'Last hand';
   $('vPot').textContent = fmt(betting && p0 ? p0.total : 0);
   const hideRes = betting || revealing || S.lastNet == null;
   const res = $('vRes');
-  if (g) {
-    const n = g.state === 'ready' ? S.size : g.size, left = g.state === 'ready' ? n : t.seats.filter(st => !st.out && (st.stack > 0 || (g.offer && st === t.seats[0]))).length;
+  if (m) {
+    const n = m.state === 'ready' ? S.mttField : m.entries;
+    res.textContent = `${num(m.state === 'ready' ? n : mLeft(m))} / ${num(n)}`; res.className = '';
+  } else if (g) {
+    const n = g.state === 'ready' ? S.sngSize : g.size, left = g.state === 'ready' ? n : t.seats.filter(st => !st.out && (st.stack > 0 || (g.offer && st === t.seats[0]))).length;
     res.textContent = `${left} / ${n}`; res.className = '';
   } else {
     res.textContent = hideRes ? '\u2014' : sfmt(S.lastNet);
@@ -716,7 +785,7 @@ function popWhenSeen() {
   addEventListener('load', go); document.addEventListener('visibilitychange', go);
 }
 function popGame() {
-  if (!gameInfo || $('menu').open) return;          // shown once the Menu closes
+  if (!gameInfo || $('menu').open || view !== 'table') return;          // shown once the Menu closes, at the table
   if (!onScreen()) return popWhenSeen();
   const key = gameInfo.join('|');
   if (key === shownInfo) return;
@@ -789,7 +858,7 @@ function botTurn() {
 }
 function after() {
   const h = H();
-  if (h && h.phase === 'done') { if (sngMode()) settleSng(h); else if (h.players[0]) S.lastNet = h.results[0].net; revealing = true; note = ''; }
+  if (h && h.phase === 'done') { if (mttMode()) settleMtt(h); else if (sngMode()) settleSng(h); else if (h.players[0]) S.lastNet = h.results[0].net; revealing = true; note = ''; }
   save(); pump();
 }
 // after each Sit & Go hand: who is out, in which place, and whether it is over for you
@@ -823,6 +892,35 @@ function finishSng(g) {
     S.table.seats[0].stack += g.prize;
     play(place === 1 ? 'big' : 'fall', .8);   // the Sit & Go is over for you: won it, or out
   }
+}
+// after each hand of the tournament: the other tables play theirs, then who is out and in which place
+function settleMtt(h) {
+  const g = S.mtt, t = g.table, n = t.seats.length;
+  const before = g.field.st.length + h.players.filter(Boolean).length;
+  const fieldOut = MTT.step(g.field, mLevelNow(g), rng);
+  const fromButton = i => (i - h.button - 1 + n) % n;
+  const tableOut = t.seats.map((_, i) => i).filter(i => h.players[i] && t.seats[i].stack === 0 && !t.seats[i].out);
+  // everyone out in this hand, at any table: more chips at the start of the hand finishes higher
+  const all = tableOut.map(i => ({ i, st: h.startStacks[i], o: fromButton(i) })).concat(fieldOut.map(st => ({ i: -1, st, o: n + rng() })));
+  all.sort((a, b) => b.st - a.st || a.o - b.o);
+  const after = before - all.length;
+  g.lastOut = [];
+  all.forEach((x, k) => {
+    if (x.i < 0) return;
+    const st = t.seats[x.i]; st.out = true; st.place = after + 1 + k;
+    g.lastOut.push({ seat: x.i, name: st.name, place: st.place });
+  });
+  if (!g.itm && after <= mPaid(g)) { g.itm = true; g.itmHand = g.hands; }
+  finishMtt(g, after);
+}
+// over for you once you are out, or once everyone else is
+function finishMtt(g, left) {
+  const me = g.table.seats[0], place = me.out ? me.place : left === 1 ? 1 : null;
+  if (place == null || g.state !== 'running') return;
+  me.place = place;
+  g.place = place; g.prize = MTT.prizeFor(g.entries, g.buyIn, place); g.state = 'done'; g.endedHand = g.hands;
+  S.table.seats[0].stack += g.prize;
+  play(place === 1 ? 'big' : g.prize ? 'win' : 'fall', .8);
 }
 function heroRebuy() {
   const g = S.sng;
@@ -881,16 +979,47 @@ function deal() {
     if (g.table.seats[0].stack === 0) return;
     const k = levelNo(g), b = blindsAt(k);
     g.table.blinds = b;
-    if (g.hands > 0 && k > Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / perOf(g))))
+    if (g.hands > 0 && k > Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / perOf(g)))) {
       play('rise', .6);
       notes.push(`Blinds up: level ${k + 1}, ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? ', ante ' + fmt(b.ante) : ''}`);
+    }
+    g.hands++;
+  }
+  if (mttMode()) {
+    let g = S.mtt;
+    if (g.state !== 'running') {
+      if (credit() < S.mttBuyIn) return;
+      if (g.state === 'done' || !mttMatches(g)) { S.mtt = g = newMtt(); $('seats').replaceChildren(); }
+      S.table.seats[0].stack -= g.buyIn; g.state = 'running';
+      notes.push(`Registered for ${fmt(g.buyIn)}: ${num(g.entries)} players, prize pool ${fmt(g.buyIn * g.entries)}, your credit is now ${fmt(credit())}`);
+    }
+    const t = g.table;
+    if (t.seats[0].stack === 0) return;
+    // empty seats fill up with players from tables that break
+    const used = new Set(t.seats.filter(st => E.canPlay(st)).map(st => st.name)), moved = [];
+    t.seats.forEach((st, i) => {
+      if (!i || E.canPlay(st) || !g.field.st.length) return;
+      const p = MTT.take(g.field, rng), b = newBot(used, p.stack);
+      for (const key of Object.keys(st)) delete st[key];
+      Object.assign(st, b, { skill: p.skill });
+      moved.push(st.name);
+    });
+    g.moved = moved;
+    if (moved.length) notes.push(`${list(moved)} ${moved.length > 1 ? 'move' : 'moves'} in from other tables`);
+    if (!g.final && !g.field.st.length) { g.final = true; notes.push(`Final table: ${mLeft(g)} players left`); play('rise', .6); }
+    const k = mLevel(g), b = mBlinds(k);
+    t.blinds = b;
+    if (g.hands > 0 && k > mLevelNow(g)) {
+      play('rise', .6);
+      notes.push(`Blinds up: level ${k + 1}, ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? ', ante ' + fmt(b.ante) : ''}`);
+    }
     g.hands++;
   }
   const t = T();
   if (t.seats[0].stack === 0) return;
   // cash game: opponents who are out of chips leave; someone new sits down
   const used = new Set(t.seats.map(s => s.name));
-  if (!sngMode()) t.seats.forEach((s, i) => {
+  if (!sngMode() && !mttMode()) t.seats.forEach((s, i) => {
     if (i && s.stack === 0) { const old = s.name, b = newBot(used, stake().stack); Object.assign(s, b); notes.push(`${old} is out of chips: ${s.name} sits down with ${fmt(s.stack)}`); }
   });
   const opts = { seed: seed() };
@@ -910,7 +1039,7 @@ function deal() {
 
 // back to 5,000.00 free credits; never while a hand is in play, because your bets are already out of your stack
 function doReset() {
-  if (busy || (!sngMode() && inPlay())) return false;
+  if (busy || (!sngMode() && !mttMode() && inPlay())) return false;
   const t = S.table, before = t.seats[0].stack;
   t.seats[0].stack = START; S.lastNet = null; t.hand = null;
   save();
@@ -919,93 +1048,154 @@ function doReset() {
   return true;
 }
 function renderCreditMenu(confirming = false) {
-  const playing = inPlay(), g = sngMode() ? S.sng : null, cashPlaying = playing && !g;
+  const cashPlaying = S.mode === 'cash' && inPlay();
   $('credReset').hidden = confirming; $('credConfirm').hidden = !confirming;
   $('credReset').disabled = cashPlaying || busy;
-  const me = credit();
+  const me = credit(), tour = sngMode() || mttMode();
   $('credNote').textContent = cashPlaying
     ? `Finish the hand first: ${fmt(H().players[0] ? H().players[0].total : 0)} of yours is in the pot.`
-    : `You have ${fmt(me)}. Credits are free; resetting sets yours to ${fmt(START)}.` + (g ? ' Your Sit & Go chips stay as they are.' : " Your opponents' stacks stay as they are.");
+    : `You have ${fmt(me)}. Credits are free; resetting sets yours to ${fmt(START)}.` + (tour ? ' Your tournament chips stay as they are.' : " Your opponents' stacks stay as they are.");
   $('credAsk').textContent = `Set your credit from ${fmt(me)} to ${fmt(START)}?`;
-  const sizeNote = $('sizeNote');
-  const running = g && g.state === 'running';
-  document.querySelectorAll('.sizeopt').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.size === (g ? S.size : T().seats.length))); b.disabled = playing || busy || running; });
-  sizeNote.textContent = playing ? 'Finish the hand first to change the table.'
-    : running ? `The table size is fixed until this Sit & Go ends (${t0left()} of ${g.size} left).`
-    : g ? `The next Sit & Go has ${S.size} players: buy-in ${fmt(S.sngBuyIn)} each, prizes ${prizes(S.size).map(fmt).join(' / ')}.`
-    : `Changing the table seats new opponents with ${fmt(stake().stack)} each. Your credit comes with you unchanged.`;
-  renderStakeMenu(playing);
-  $('cashOpts').hidden = !!g; $('sngOpts').hidden = !g;   // only the settings for the game you are in
-  document.querySelectorAll('.modeopt').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.mode === (g ? 'sng' : 'cash'))); b.disabled = playing; });
-  $('modeNote').textContent = playing ? 'Finish the hand first to switch games.'
-    : S.sng && S.sng.state === 'running' ? `Sit & Go in progress: level ${levelNo(S.sng) + 1}, ${t0left()} of ${S.sng.size} left, your chips ${fmt(S.sng.table.seats[0].stack)}. It waits while you play cash.`
-    : `Sit & Go: buy-in ${fmt(S.sngBuyIn)} from your credit, everyone starts with ${fmt(SNG.chips)} chips, blinds rise, the top places win prizes.`;
 }
 const t0left = () => S.sng.table.seats.filter(E.canPlay).length;
-function renderStakeMenu(playing) {
-  const g = sngMode() ? S.sng : null, running = !!(S.sng && S.sng.state === 'running');
-  document.querySelectorAll('.stakeopt').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.stake === S.stakes)); b.disabled = !!g || playing; });
-  const st = stake();
-  $('stakeNote').textContent = g ? 'Stakes are for the cash game; the Sit & Go has its own rising blinds.'
-    : playing ? 'Finish the hand first to change the stakes.'
-    : `${st.name}: blinds ${fmt(st.sb)} / ${fmt(st.bb)}. New opponents sit down with ${fmt(st.stack)}. Your credit stays as it is.`;
-  const lock = playing || (g && running);
-  document.querySelectorAll('.buyopt').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.buy === S.sngBuyIn)); b.disabled = lock; });
-  document.querySelectorAll('.rebuyopt').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.rebuys === S.sngRebuys)); b.disabled = lock; });
-  document.querySelectorAll('.peropt').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.per === S.sngPer)); b.disabled = lock; });
-  const p = prizes(S.size);
-  $('buyNote').textContent = (running ? `Your Sit & Go in progress keeps its ${fmt(S.sng.buyIn)} buy-in and blinds every ${perOf(S.sng)} hands; these apply to the next one. ` : '')
-    + `Buy-in ${fmt(S.sngBuyIn)} each, ${S.size} players: prizes ${p.map(fmt).join(' / ')}`
+
+// ---------- lobby: pick a game, set it up, sit down ----------
+let view = 'home', setupMode = 'cash', starting = false;
+const TITLES = { cash: 'Cash game', sng: 'Sit & Go', mtt: 'Tournament' };
+const press = (sel, on, off) => document.querySelectorAll(sel).forEach(b => { b.setAttribute('aria-pressed', String(on(b))); b.disabled = !!off; });
+function go(v, m) {
+  if (m) setupMode = m;
+  view = v;
+  if (v === 'table') { pump(false); popGame(); }
+  else { clearTimeout(toastTimer); $('toast').classList.remove('on'); }
+  renderLobby();
+  if (v === 'table') layout();
+  else (v === 'setup' ? $('setup').querySelector('.sbody') : $('home')).scrollTop = 0;
+}
+function back() {
+  if (view === 'setup') return go('home');
+  if (view !== 'table') return;
+  if (busy || inPlay()) { note = 'Finish this hand first, then you can leave the table'; message(); return; }
+  go('home');
+}
+const sizeName = n => n === 2 ? 'heads-up' : n + '-max';
+function renderLobby() {
+  const app = $('app');
+  app.classList.toggle('lobby', view !== 'table'); app.classList.toggle('home', view === 'home');
+  $('home').hidden = view !== 'home'; $('setup').hidden = view !== 'setup';
+  if (view === 'table') return;
+  const c = credit(), dot = ' \u00b7 ', st = stake(), g = S.sng, m = S.mtt;
+  $('lCred').textContent = fmt(c);
+  const stat = (id, text, live) => { const e = $(id); e.textContent = text; e.classList.toggle('live', !!live); };
+  stat('stCash', `${st.name} ${fmt(st.sb)} / ${fmt(st.bb)}${dot}${sizeName(S.table.seats.length)}`);
+  stat('stSng', g && g.state === 'running' ? `Playing: level ${levelNo(g) + 1}${dot}${t0left()} of ${g.size} left`
+    : g && g.state === 'done' ? `Last one: ${ord(g.place)} of ${g.size}${g.prize ? dot + 'won ' + fmt(g.prize) : ''}`
+    : `Buy-in ${fmt(S.sngBuyIn)}${dot}${S.sngSize} players`, g && g.state === 'running');
+  stat('stMtt', m && m.state === 'running' ? `Playing: level ${mLevel(m) + 1}${dot}${num(mLeft(m))} of ${num(m.entries)} left`
+    : m && m.state === 'done' ? `Last one: ${ord(m.place)} of ${num(m.entries)}${m.prize ? dot + 'won ' + fmt(m.prize) : ''}`
+    : `Buy-in ${fmt(S.mttBuyIn)}${dot}${num(S.mttField)} players`, m && m.state === 'running');
+  if (view !== 'setup') return;
+  const k = setupMode;
+  $('setupTitle').textContent = TITLES[k];
+  $('cashOpts').hidden = k !== 'cash'; $('sngOpts').hidden = k !== 'sng'; $('mttOpts').hidden = k !== 'mtt'; $('sizeOpts').hidden = k === 'mtt';
+  const cashBusy = E.inPlay(S.table), sngRun = !!(g && g.state === 'running'), mttRun = !!(m && m.state === 'running');
+  // cash
+  press('.stakeopt', b => b.dataset.stake === S.stakes, cashBusy);
+  $('stakeNote').textContent = `Blinds ${fmt(st.sb)} / ${fmt(st.bb)}. Opponents sit down with ${fmt(st.stack)} each; you play your whole credit.`;
+  // Sit & Go
+  press('.buyopt', b => +b.dataset.buy === S.sngBuyIn, sngRun);
+  press('.rebuyopt', b => +b.dataset.rebuys === S.sngRebuys, sngRun);
+  press('.peropt', b => +b.dataset.per === S.sngPer, sngRun);
+  const p = prizes(S.sngSize);
+  $('buyNote').textContent = (sngRun ? `Your Sit & Go in progress keeps its ${fmt(g.buyIn)} buy-in and blinds every ${perOf(g)} hands; these apply to the next one. ` : '')
+    + `Prizes ${p.map(fmt).join(' / ')}`
     + (S.sngRebuys ? `, plus every rebuy (${fmt(S.sngBuyIn)} each) added to the pool. Rebuys are open for the first ${REBUY_LEVELS} blind levels, 2 per player.` : '. No rebuys: once you are out, you are out.');
+  // table size: the cash table, or the next Sit & Go
+  const size = k === 'sng' ? S.sngSize : S.table.seats.length;
+  press('.sizeopt', b => +b.dataset.size === size, k === 'sng' ? sngRun : cashBusy);
+  $('sizeNote').textContent = k === 'sng' ? (sngRun ? `Your Sit & Go in progress keeps its ${g.size} players.` : '')
+    : `A new table size seats new opponents with ${fmt(st.stack)} each. Your credit comes with you.`;
+  // tournament
+  press('.mbuyopt', b => +b.dataset.buy === S.mttBuyIn, mttRun);
+  press('.fieldopt', b => +b.dataset.field === S.mttField, mttRun);
+  press('.mperopt', b => +b.dataset.per === S.mttPer, mttRun);
+  const P = MTT.payouts(S.mttField, S.mttBuyIn);
+  $('mttNote').textContent = (mttRun ? 'These apply to the next tournament. ' : '')
+    + `Pool ${fmt(P.pool)}: the top ${num(P.paid)} are paid. 1st ${fmt(P.per[0])}, 2nd ${fmt(P.per[1])}, 3rd ${fmt(P.per[2])}; at least ${fmt(P.per[P.paid - 1])}.`;
+  $('paySum').textContent = `All ${P.bands.length} prizes`;
+  $('mttPays').innerHTML = P.bands.map(x => `<li><span>${x.from === x.to ? ord(x.from) : num(x.from) + '\u2013' + num(x.to)}</span><b>${fmt(x.each)}</b></li>`).join('');
+  // the button: sit down, buy in, register, or back to the game you left
+  const run = k === 'sng' ? sngRun : k === 'mtt' ? mttRun : false, buy = k === 'sng' ? S.sngBuyIn : S.mttBuyIn;
+  const btn = $('start'), short = k !== 'cash' && !run && c < buy;
+  btn.textContent = run ? 'BACK TO THE TABLE' : k === 'cash' ? 'SIT DOWN' : `${k === 'mtt' ? 'REGISTER' : 'BUY IN'} ${fmt(buy)}`;
+  btn.disabled = short || busy;
+  $('startAsk').textContent = run ? (k === 'mtt' ? `Level ${mLevel(m) + 1}${dot}${num(mLeft(m))} of ${num(m.entries)} left${dot}your chips ${fmt(m.table.seats[0].stack)}`
+      : `Level ${levelNo(g) + 1}${dot}${t0left()} of ${g.size} left${dot}your chips ${fmt(g.table.seats[0].stack)}`)
+    : short ? `The buy-in is ${fmt(buy)} and you have ${fmt(c)}. You can reset your credit in the Menu.`
+    : k === 'cash' ? `You play your whole credit: ${fmt(c)}` : `Paid from your credit: ${fmt(c)}`;
+  fitVal(btn);
+}
+function startGame() {
+  const k = setupMode;
+  if (busy) return;
+  if (S.mode !== k && !setMode(k)) return;
+  const g = k === 'sng' ? S.sng : k === 'mtt' ? S.mtt : null;
+  go('table');
+  // deal as soon as the table has been drawn
+  if (!inPlay() && (!g || g.state !== 'running')) { starting = true; const go1 = () => { if (busy) return setTimeout(go1, 30); starting = false; deal(); }; go1(); }
 }
 function setStakes(k) {
-  if (!STAKES[k] || sngMode() || inPlay() || k === S.stakes) return false;
-  S.stakes = k; S.table = newTable(T().seats.length, credit());
-  $('seats').replaceChildren();
-  const st = stake();
-  note = `Stakes ${fmt(st.sb)} / ${fmt(st.bb)}: new opponents with ${fmt(st.stack)} each. Your credit is still ${fmt(credit())}`;
+  if (!STAKES[k] || E.inPlay(S.table) || k === S.stakes) return false;
+  S.stakes = k; S.table = newTable(S.table.seats.length, credit());
+  if (S.mode === 'cash') $('seats').replaceChildren();
   save(); pump(false);
   return true;
 }
 function setSngOpt(buy, rebuys, per = null) {
-  if (inPlay() || (S.sng && S.sng.state === 'running')) return false;
+  if (S.sng && S.sng.state === 'running') return false;
   if (buy != null) S.sngBuyIn = buy;
   if (rebuys != null) S.sngRebuys = rebuys;
   if (per != null && PERS.includes(per)) S.sngPer = per;
-  if (sngMode() && S.sng.state === 'ready') { S.sng = newSng(S.size); $('seats').replaceChildren(); }
+  if (S.sng && S.sng.state === 'ready') { S.sng = newSng(S.sngSize); if (sngMode()) $('seats').replaceChildren(); }
   save(); pump(false);
   return true;
 }
+function setMttOpt(buy, field, per) {
+  if (S.mtt && S.mtt.state === 'running') return false;
+  if (buy != null && MTT.BUYINS.includes(buy)) S.mttBuyIn = buy;
+  if (field != null && MTT.FIELDS.includes(field)) S.mttField = field;
+  if (per != null && MTT.PERS.includes(per)) S.mttPer = per;
+  if (S.mtt && S.mtt.state === 'ready') S.mtt = newMtt();
+  save(); pump(false);
+  return true;
+}
+// which game the table shows; never while a hand is in play
 function setMode(m) {
-  if (busy || inPlay() || (m === 'sng') === sngMode()) return false;
+  if (busy || inPlay() || m === S.mode) return false;
   S.mode = m;
   $('seats').replaceChildren();
-  if (m === 'sng') {
-    if (!S.sng) S.sng = newSng(S.size);
-    if (S.sng.state === 'running') { S.size = S.sng.size; note = `Back to your Sit & Go: level ${levelNo(S.sng) + 1}, ${t0left()} of ${S.sng.size} left`; }
-    else note = 'Sit & Go chosen: press Buy in to start';
-  } else {
-    if (S.table.seats.length !== S.size) S.table = newTable(S.size, credit());
-    note = `Cash game: your credit is ${fmt(credit())}` + (S.sng && S.sng.state === 'running' ? ' \u00b7 your Sit & Go waits in the Menu' : '');
-  }
+  if (m === 'sng' && !S.sng) S.sng = newSng(S.sngSize);
+  if (m === 'mtt' && !S.mtt) S.mtt = newMtt();
+  if (m === 'sng' && S.sng.state === 'running') note = `Back to your Sit & Go: level ${levelNo(S.sng) + 1}, ${t0left()} of ${S.sng.size} left`;
+  else if (m === 'mtt' && S.mtt.state === 'running') note = `Back to your tournament: level ${mLevel(S.mtt) + 1}, ${num(mLeft(S.mtt))} of ${num(S.mtt.entries)} left`;
+  else note = '';
   save(); pump(false);
   return true;
 }
-function setSize(n) {
-  if (!SIZES.includes(n) || busy || inPlay()) return false;
-  if (sngMode()) {
-    if (S.sng.state === 'running' || n === S.size) return false;   // a finished one stays on screen until you play again
-    S.size = n; S.sng = newSng(n); $('seats').replaceChildren();
-    note = `Next Sit & Go: ${n} players, prizes ${prizes(n).map(fmt).join(' / ')}`;
+// the cash table's size, or the next Sit & Go's
+function setSize(n, m = setupMode) {
+  if (!SIZES.includes(n) || busy) return false;
+  if (m === 'sng') {
+    if ((S.sng && S.sng.state === 'running') || n === S.sngSize) return false;
+    S.sngSize = n;
+    if (S.sng && S.sng.state === 'ready') { S.sng = newSng(n); if (sngMode()) $('seats').replaceChildren(); }
     save(); pump(false);
     return true;
   }
-  const credit = T().seats[0].stack;
-  if (n === T().seats.length) return false;
-  S.size = n; S.table = newTable(n, credit);
-  save(); $('seats').replaceChildren();
-  note = `Table set to ${n === 2 ? 'heads-up' : n + ' seats'}: ${n - 1} opponent${n > 2 ? 's' : ''} with ${fmt(stake().stack)}${n > 2 ? ' each' : ''}. Your credit is still ${fmt(credit)}` + (saveFailed ? ' (not saved on this device)' : '');
-  pump(false);
+  if (E.inPlay(S.table) || n === S.table.seats.length) return false;
+  S.size = n; S.table = newTable(n, credit());
+  if (S.mode === 'cash') $('seats').replaceChildren();
+  save(); pump(false);
   return true;
 }
 
@@ -1019,7 +1209,7 @@ $('up').onclick = () => setAmt(amt + BB());
 const preset = k => { const t = T(); if (!inPlay() || H().toAct !== 0 || busy) return; const L = E.legal(t); if (L.canRaise) setAmt(presetTo(k, L)); };
 document.querySelectorAll('.pre').forEach(b => b.addEventListener('click', () => preset(b.dataset.p)));
 $('deal').onclick = deal;
-$('reset').onclick = () => { if (credit() < (sngMode() ? S.sngBuyIn : 1)) doReset(); };
+$('reset').onclick = () => { if (credit() < (sngMode() ? S.sngBuyIn : mttMode() ? S.mttBuyIn : 1)) doReset(); };
 const THEMES = ['velvet', 'emerald', 'midnight', 'graphite'], BACKS = ['lattice', 'stripes', 'dots', 'river'];
 function applyTheme() {
   if (!THEMES.includes(S.theme)) S.theme = 'velvet';
@@ -1033,18 +1223,20 @@ function applyTheme() {
 }
 document.querySelectorAll('.theme[data-theme]').forEach(b => b.addEventListener('click', () => { S.theme = b.dataset.theme; save(); applyTheme(); }));
 document.querySelectorAll('.backopt').forEach(b => b.addEventListener('click', () => { S.back = b.dataset.back; save(); applyTheme(); }));
-document.querySelectorAll('.stakeopt').forEach(b => b.addEventListener('click', () => { setStakes(b.dataset.stake); renderCreditMenu(); }));
-document.querySelectorAll('.buyopt').forEach(b => b.addEventListener('click', () => { setSngOpt(+b.dataset.buy, null); renderCreditMenu(); }));
-document.querySelectorAll('.rebuyopt').forEach(b => b.addEventListener('click', () => { setSngOpt(null, +b.dataset.rebuys); renderCreditMenu(); }));
-document.querySelectorAll('.peropt').forEach(b => b.addEventListener('click', () => { setSngOpt(null, null, +b.dataset.per); renderCreditMenu(); }));
+const opt = (sel, fn) => document.querySelectorAll(sel).forEach(b => b.addEventListener('click', () => { fn(b.dataset); renderLobby(); }));
+opt('.stakeopt', d => setStakes(d.stake));
+opt('.buyopt', d => setSngOpt(+d.buy, null));
+opt('.rebuyopt', d => setSngOpt(null, +d.rebuys));
+opt('.peropt', d => setSngOpt(null, null, +d.per));
+opt('.sizeopt', d => setSize(+d.size));
+opt('.mbuyopt', d => setMttOpt(+d.buy, null, null));
+opt('.fieldopt', d => setMttOpt(null, +d.field, null));
+opt('.mperopt', d => setMttOpt(null, null, +d.per));
+document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => go('setup', b.dataset.go)));
+$('start').onclick = startGame;
+$('back').onclick = back;
 $('rebuy').onclick = heroRebuy;
 $('leave').onclick = heroLeave;
-// switching games keeps the Menu open, so the new game's stakes or buy-in can be picked straight away
-document.querySelectorAll('.modeopt').forEach(b => b.addEventListener('click', () => {
-  if (busy && !inPlay()) { setTimeout(() => b.click(), 120); return; }   // the table is still redrawing: try again in a moment
-  setMode(b.dataset.mode); renderCreditMenu();
-}));
-document.querySelectorAll('.sizeopt').forEach(b => b.addEventListener('click', () => { if (setSize(+b.dataset.size)) $('menu').close(); else renderCreditMenu(); }));
 const toggleMute = () => { S.mute = !S.mute; save(); renderMute(); };
 $('muteBtn').onclick = toggleMute;
 function renderOpponents() {
@@ -1064,11 +1256,11 @@ mtabs.forEach((b, i) => {
     e.preventDefault(); showTab(mtabs[(k + mtabs.length) % mtabs.length].dataset.tab, true);
   });
 });
-$('menuBtn').onclick = () => { renderCreditMenu(); renderOpponents(); showTab('play'); $('menu').showModal(); };
+$('menuBtn').onclick = () => { renderCreditMenu(); renderOpponents(); showTab('look'); $('menu').showModal(); };
 $('menu').addEventListener('close', popGame);
 $('credReset').onclick = () => { if (!inPlay()) { renderCreditMenu(true); $('credYes').focus(); } };
 $('credNo').onclick = () => renderCreditMenu();
-$('credYes').onclick = () => { if (doReset()) $('menu').close(); else renderCreditMenu(); };
+$('credYes').onclick = () => { if (doReset()) { $('menu').close(); renderLobby(); } else renderCreditMenu(); };
 $('menuClose').onclick = () => $('menu').close();
 $('menu').addEventListener('click', e => { if (e.target === $('menu')) $('menu').close(); });
 // a mouse click shouldn't leave focus on a button, so Space keeps meaning "deal"
@@ -1076,6 +1268,8 @@ document.addEventListener('pointerup', e => { const b = e.target.closest('button
 addEventListener('keydown', e => {
   if ($('menu').open || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase(), onButton = e.target.closest && e.target.closest('button');
+  if (k === 'escape') { e.preventDefault(); return back(); }
+  if (view !== 'table') { if (k === 'm') toggleMute(); return; }   // the game keys only work at the table
   if (k === ' ' || k === 'enter') { if (onButton) return; e.preventDefault(); return deal(); }
   if (e.target === $('amt') && (k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); }
   const map = { f: () => humanAct('fold'), c: () => humanAct('call'), r: () => humanAct('raise'), m: toggleMute,
@@ -1087,10 +1281,13 @@ addEventListener('resize', () => layout());
 
 applyTheme();
 pump(false);
+go(inPlay() ? 'table' : 'home');   // the lobby first, unless a hand was left in play
 document.fonts?.ready.then(() => layout());
 
 if (TEST) window.__vr = {
-  get S() { return S; }, get busy() { return busy; }, get amt() { return amt; }, E, save,
+  get S() { return S; }, get busy() { return busy || starting; }, get amt() { return amt; }, get view() { return view; }, E, MTT, save, go, startGame, setMode,
+  // the next game: go to its setup and press the big button
+  play(m) { go('setup', m); startGame(); },
   // fast: no thinking time, no dealing and no transitions, so a test never waits on the clock
   set fast(v) { fast = v; document.documentElement.classList.toggle('fast', !!v); },
   // the next deal uses these cards: { button, holes: { seat: ['AS','KD'] }, board: [...] }

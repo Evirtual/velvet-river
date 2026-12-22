@@ -9,6 +9,7 @@
  "css/app.css",
  "js/app.js",
  "js/engine.js",
+ "js/mtt.js",
  "js/version.js",
  "sounds/card-fan-1.ogg",
  "sounds/card-place-1.ogg",

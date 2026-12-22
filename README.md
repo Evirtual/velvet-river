@@ -6,19 +6,26 @@ your device under its own storage key (`velvetRiver6`), separate from Nightcap 2
 
 ## The game
 
-- Two games, picked in the Menu between hands: the **cash game** and a **Sit & Go**.
-- Cash game stakes in the Menu: Micro 0.50 / 1.00, Low 1.00 / 2.00 (default), Mid 5.00 / 10.00, High 25.00 / 50.00;
+- The app opens on the games screen: **Cash game**, **Sit & Go** and **Tournament**. Each opens its own settings
+  and one button that sits you down (and pays the buy-in). The back arrow next to the Menu returns to the games
+  between hands; a Sit & Go or tournament in progress waits there.
+- Cash game stakes: Micro 0.50 / 1.00, Low 1.00 / 2.00 (default), Mid 5.00 / 10.00, High 25.00 / 50.00;
   new opponents sit down with 500.00, 1,000.00, 2,500.00 or 5,000.00. No ante, **no rake**: nothing is taken from any pot, so there is no house edge.
-- Table size in the Menu: heads-up (you + 1), 6-max (you + 5, the default) or 9-max (you + 8). Changing it is
+- Table size (cash game and Sit & Go): heads-up (you + 1), 6-max (you + 5, the default) or 9-max (you + 8). Changing it is
   blocked during a hand; new opponents sit down with 1,000.00 each and your credit comes with you.
 - You play your whole credit as your stack. An opponent who runs out of chips leaves, and a new one sits down
   with 1,000.00 before the next hand (the message says who).
-- Sit & Go: a one-table tournament. Buy-in picked in the Menu (20.00, 100.00, 500.00 or 1,000.00 of credit), freezeout or
+- Sit & Go: a one-table tournament. Buy-in (20.00, 100.00, 500.00 or 1,000.00 of credit), freezeout or
   up to 2 rebuys per player during the first 3 levels (computer players always rebuy; you are asked); every player pays the same and all of it is the
   prize pool (heads-up 200.00; 6 players 390.00 / 210.00; 9 players 450.00 / 270.00 / 180.00). Everyone starts
   with 1,500.00 tournament chips; blinds rise every 8 hands (6 heads-up, 10 at 9 players), with an ante from
   level 6. Places are kept as players are knocked out; your prize goes to your credit once your place is known.
-  It waits where you left it if you switch to the cash game.
+  It waits where you left it if you go back to the games.
+- Tournament: 1,000, 5,000 or 10,000 players at nine-handed tables; buy-in 10.00, 50.00, 100.00 or 500.00; blinds
+  up every 6, 10 or 15 hands from 100.00 / 200.00, antes from level 3; 20,000.00 starting chips. About 15% are paid
+  (at least 1.5 buy-ins; places 10 and below in bands), and the whole pool is paid out. Your table is played by the
+  real computer players; the other tables by a light model of them (`js/mtt.js`), tuned against tournaments played
+  by the full bots at every table. Players from broken tables fill empty seats; the last nine play a final table.
 - Opponents have a style (Tight, Solid, Loose, Caller) and a random skill level: Beginner, Regular or Expert,
   shown as one to three dots under each robot's screen and listed in the Menu. All of them decide only from what
   is on the table. In the engine test (2,400 bot-only hands) experts win most and beginners lose most.
@@ -31,7 +38,7 @@ your device under its own storage key (`velvetRiver6`), separate from Nightcap 2
   style (Tight, Solid, Loose, Caller); after it they estimate their chance by dealing random hands for the
   cards they can't see and compare it with the pot odds. They act after a short pause, and their seat shows
   what they did ("Raise to 6.00", "Call 2.00", "Fold").
-- Menu: table size, four table themes (Velvet, Emerald, Midnight, Graphite), four card backs (Lattice, Stripes,
+- Menu: four table themes (Velvet, Emerald, Midnight, Graphite), four card backs (Lattice, Stripes,
   Dots, River), "Reset credit to 5,000.00" (asks first; blocked while a hand is in play), Rules and Keys.
 - A hand in progress is saved after every action, so a reload carries on where it left off.
 

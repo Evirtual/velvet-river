@@ -3,7 +3,7 @@
   "private": true,
   "description": "Velvet River 6: free-play Texas Hold'em PWA against computer players. Free credits only, no real money.",
   "scripts": {
-    "test": "node --test tests/engine.test.mjs",
+    "test": "node --test tests/engine.test.mjs tests/mtt.test.mjs",
     "test:ui": "arcade-kit test-ui",
     "serve": "arcade-kit serve 5191",
     "kit": "arcade-kit sync",

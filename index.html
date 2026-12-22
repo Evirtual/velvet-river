@@ -21,10 +21,96 @@
 <body>
 <div id="app">
   <header class="top">
-    <button class="icon" id="menuBtn" aria-label="Menu: table size, theme, card backs, credit reset, rules and keys" title="Menu: table, theme, card backs, credit, rules and keys"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg></button>
+    <div class="tl">
+      <button class="icon" id="menuBtn" aria-label="Menu: theme, card backs, opponents, rules, credit reset" title="Menu: theme, card backs, opponents, rules, credit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg></button>
+      <button class="icon" id="back" aria-label="All games" title="All games (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+    </div>
     <h1 class="brand" aria-label="Velvet River 6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M2 8c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 4.5-2 5-1M2 16c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 4.5-2 5-1"/></svg><span>VELVET RIVER</span><b>6</b></h1>
     <button class="icon" id="muteBtn" aria-label="Sound on" title="Sound on (M)"></button>
   </header>
+
+  <section id="lobby" aria-label="Games">
+    <div id="home">
+      <h2 class="lhead">Choose a game</h2>
+      <p class="lcred">Your credit <b id="lCred"></b></p>
+      <button class="mode" data-go="cash"><svg viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="24" cy="34" rx="14" ry="5"/><path d="M10 34v-5c0 2.8 6.3 5 14 5s14-2.2 14-5v5"/><ellipse cx="24" cy="23" rx="14" ry="5"/><path d="M10 23v-5c0 2.8 6.3 5 14 5s14-2.2 14-5v5"/><ellipse cx="24" cy="13" rx="14" ry="5"/></svg><b>Cash game</b><span>Blinds you pick, leave between any two hands</span><small id="stCash"></small></button>
+      <button class="mode" data-go="sng"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="13" width="38" height="22" rx="11"/><circle cx="12" cy="9" r="3"/><circle cx="24" cy="7" r="3"/><circle cx="36" cy="9" r="3"/><circle cx="12" cy="39" r="3"/><circle cx="24" cy="41" r="3"/><circle cx="36" cy="39" r="3"/></svg><b>Sit &amp; Go</b><span>One table, rising blinds, the top places win</span><small id="stSng"></small></button>
+      <button class="mode" data-go="mtt"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 7h18v9a9 9 0 0 1-18 0z"/><path d="M15 10H8c0 6 3 9 7 9M33 10h7c0 6-3 9-7 9"/><path d="M24 25v8M17 41h14l-2-8H19z"/></svg><b>Tournament</b><span>Thousands of players, nine to a table, one winner</span><small id="stMtt"></small></button>
+    </div>
+    <div id="setup" hidden>
+      <div class="sbody">
+        <h2 class="lhead" id="setupTitle"></h2>
+        <div class="opts" id="cashOpts">
+          <h3>Stakes</h3>
+          <div class="themes" role="group" aria-label="Cash game stakes">
+            <button class="theme stakeopt" data-stake="micro" aria-pressed="false"><b>0.50/1</b>Micro</button>
+            <button class="theme stakeopt" data-stake="low" aria-pressed="true"><b>1/2</b>Low</button>
+            <button class="theme stakeopt" data-stake="mid" aria-pressed="false"><b>5/10</b>Mid</button>
+            <button class="theme stakeopt" data-stake="high" aria-pressed="false"><b>25/50</b>High</button>
+          </div>
+          <p id="stakeNote"></p>
+        </div>
+        <div class="opts" id="sngOpts">
+          <h3>Buy-in</h3>
+          <div class="themes" role="group" aria-label="Sit and Go buy-in">
+            <button class="theme buyopt" data-buy="2000" aria-pressed="false"><b>20</b>20.00</button>
+            <button class="theme buyopt" data-buy="10000" aria-pressed="true"><b>100</b>100.00</button>
+            <button class="theme buyopt" data-buy="50000" aria-pressed="false"><b>500</b>500.00</button>
+            <button class="theme buyopt" data-buy="100000" aria-pressed="false"><b>1K</b>1,000.00</button>
+          </div>
+          <h3>Rebuys</h3>
+          <div class="themes two" role="group" aria-label="Rebuys">
+            <button class="theme rebuyopt" data-rebuys="0" aria-pressed="true"><b>0</b>Freezeout<small>out is out</small></button>
+            <button class="theme rebuyopt" data-rebuys="2" aria-pressed="false"><b>2</b>Rebuys<small>2 each, first 3 levels</small></button>
+          </div>
+          <h3>Blinds go up every</h3>
+          <div class="themes three" role="group" aria-label="Blinds go up every">
+            <button class="theme peropt" data-per="5" aria-pressed="false"><b>5</b>hands<small>fast</small></button>
+            <button class="theme peropt" data-per="8" aria-pressed="true"><b>8</b>hands<small>standard</small></button>
+            <button class="theme peropt" data-per="12" aria-pressed="false"><b>12</b>hands<small>slow</small></button>
+          </div>
+          <p id="buyNote"></p>
+        </div>
+        <div class="opts" id="mttOpts">
+          <h3>Buy-in</h3>
+          <div class="themes" role="group" aria-label="Tournament buy-in">
+            <button class="theme mbuyopt" data-buy="1000" aria-pressed="false"><b>10</b>10.00</button>
+            <button class="theme mbuyopt" data-buy="5000" aria-pressed="false"><b>50</b>50.00</button>
+            <button class="theme mbuyopt" data-buy="10000" aria-pressed="true"><b>100</b>100.00</button>
+            <button class="theme mbuyopt" data-buy="50000" aria-pressed="false"><b>500</b>500.00</button>
+          </div>
+          <h3>Players</h3>
+          <div class="themes three" role="group" aria-label="Players in the tournament">
+            <button class="theme fieldopt" data-field="1000" aria-pressed="true"><b>1K</b>1,000<small>153 paid</small></button>
+            <button class="theme fieldopt" data-field="5000" aria-pressed="false"><b>5K</b>5,000<small>747 paid</small></button>
+            <button class="theme fieldopt" data-field="10000" aria-pressed="false"><b>10K</b>10,000<small>1,449 paid</small></button>
+          </div>
+          <h3>Blinds go up every</h3>
+          <div class="themes three" role="group" aria-label="Tournament blinds go up every">
+            <button class="theme mperopt" data-per="6" aria-pressed="false"><b>6</b>hands<small>turbo</small></button>
+            <button class="theme mperopt" data-per="10" aria-pressed="true"><b>10</b>hands<small>standard</small></button>
+            <button class="theme mperopt" data-per="15" aria-pressed="false"><b>15</b>hands<small>deep</small></button>
+          </div>
+          <h3>Prizes</h3>
+          <p id="mttNote"></p>
+          <details class="pays"><summary id="paySum">All prizes</summary><ol id="mttPays"></ol></details>
+        </div>
+        <div class="opts" id="sizeOpts">
+          <h3>Table</h3>
+        <div class="themes three" role="group" aria-label="Table size">
+          <button class="theme sizeopt" data-size="2" aria-pressed="false"><b>2</b>Heads-up<small>you + 1</small></button>
+          <button class="theme sizeopt" data-size="6" aria-pressed="true"><b>6</b>6-max<small>you + 5</small></button>
+          <button class="theme sizeopt" data-size="9" aria-pressed="false"><b>9</b>9-max<small>you + 8</small></button>
+        </div>
+        <p id="sizeNote"></p>
+        </div>
+      </div>
+      <div class="sfoot">
+        <p class="ask" id="startAsk"></p>
+        <button class="deal" id="start">START</button>
+      </div>
+    </div>
+  </section>
 
   <main id="table" aria-label="Poker table">
     <div class="felt"></div>
@@ -89,59 +175,12 @@
     <button class="close" id="menuClose" aria-label="Close">&times;</button>
     <h2 id="menuTitle">Menu</h2>
     <div class="mtabs" role="tablist" aria-label="Menu sections">
-      <button class="mtab" id="mt-play" role="tab" data-tab="play" aria-controls="tab-play" aria-selected="true">Play</button>
-      <button class="mtab" id="mt-look" role="tab" data-tab="look" aria-controls="tab-look" aria-selected="false" tabindex="-1">Look</button>
+      <button class="mtab" id="mt-look" role="tab" data-tab="look" aria-controls="tab-look" aria-selected="true">Look</button>
       <button class="mtab" id="mt-players" role="tab" data-tab="players" aria-controls="tab-players" aria-selected="false" tabindex="-1">Players</button>
       <button class="mtab" id="mt-rules" role="tab" data-tab="rules" aria-controls="tab-rules" aria-selected="false" tabindex="-1">Rules</button>
       <button class="mtab" id="mt-more" role="tab" data-tab="more" aria-controls="tab-more" aria-selected="false" tabindex="-1">More</button>
     </div>
-    <section class="mpanel" id="tab-play" role="tabpanel" aria-labelledby="mt-play">
-      <p class="now" id="nowPlaying"></p>
-      <h3>Game</h3>
-      <div class="themes two" role="group" aria-label="Game">
-        <button class="theme modeopt" data-mode="cash" aria-pressed="true"><b>Cash</b>Cash game<small>fixed blinds you pick</small></button>
-        <button class="theme modeopt" data-mode="sng" aria-pressed="false"><b>S&amp;G</b>Sit &amp; Go<small>blinds rise, last one wins</small></button>
-      </div>
-      <p id="modeNote"></p>
-      <div id="cashOpts">
-        <h3>Cash game stakes</h3>
-        <div class="themes" role="group" aria-label="Cash game stakes">
-          <button class="theme stakeopt" data-stake="micro" aria-pressed="false"><b>0.50/1</b>Micro</button>
-          <button class="theme stakeopt" data-stake="low" aria-pressed="true"><b>1/2</b>Low</button>
-          <button class="theme stakeopt" data-stake="mid" aria-pressed="false"><b>5/10</b>Mid</button>
-          <button class="theme stakeopt" data-stake="high" aria-pressed="false"><b>25/50</b>High</button>
-        </div>
-        <p id="stakeNote"></p>
-      </div>
-      <div id="sngOpts">
-        <h3>Sit &amp; Go buy-in</h3>
-        <div class="themes" role="group" aria-label="Sit and Go buy-in">
-          <button class="theme buyopt" data-buy="2000" aria-pressed="false"><b>20</b>20.00</button>
-          <button class="theme buyopt" data-buy="10000" aria-pressed="true"><b>100</b>100.00</button>
-          <button class="theme buyopt" data-buy="50000" aria-pressed="false"><b>500</b>500.00</button>
-          <button class="theme buyopt" data-buy="100000" aria-pressed="false"><b>1K</b>1,000.00</button>
-        </div>
-        <div class="themes two" role="group" aria-label="Rebuys">
-          <button class="theme rebuyopt" data-rebuys="0" aria-pressed="true"><b>0</b>Freezeout<small>out is out</small></button>
-          <button class="theme rebuyopt" data-rebuys="2" aria-pressed="false"><b>2</b>Rebuys<small>2 each, first 3 levels</small></button>
-        </div>
-        <h3>Blinds go up every</h3>
-        <div class="themes three" role="group" aria-label="Blinds go up every">
-          <button class="theme peropt" data-per="5" aria-pressed="false"><b>5</b>hands<small>fast</small></button>
-          <button class="theme peropt" data-per="8" aria-pressed="true"><b>8</b>hands<small>standard</small></button>
-          <button class="theme peropt" data-per="12" aria-pressed="false"><b>12</b>hands<small>slow</small></button>
-        </div>
-        <p id="buyNote"></p>
-      </div>
-      <h3>Table</h3>
-      <div class="themes three" role="group" aria-label="Table size">
-        <button class="theme sizeopt" data-size="2" aria-pressed="false"><b>2</b>Heads-up<small>you + 1</small></button>
-        <button class="theme sizeopt" data-size="6" aria-pressed="true"><b>6</b>6-max<small>you + 5</small></button>
-        <button class="theme sizeopt" data-size="9" aria-pressed="false"><b>9</b>9-max<small>you + 8</small></button>
-      </div>
-      <p id="sizeNote"></p>
-    </section>
-    <section class="mpanel" id="tab-look" role="tabpanel" aria-labelledby="mt-look" hidden>
+    <section class="mpanel" id="tab-look" role="tabpanel" aria-labelledby="mt-look">
       <h3>Table theme</h3>
       <div class="themes" role="group" aria-label="Table theme">
         <button class="theme" data-theme="velvet" aria-pressed="true"><i></i>Velvet</button>
@@ -180,7 +219,7 @@
     <section class="mpanel" id="tab-rules" role="tabpanel" aria-labelledby="mt-rules" hidden>
       <h3>Rules</h3>
       <ul>
-        <li>No-Limit Texas Hold'em. Cash game: blinds set under Stakes (Micro 0.50 / 1.00, Low 1.00 / 2.00, Mid 5.00 / 10.00, High 25.00 / 50.00), no ante. The Sit &amp; Go has its own rules below.</li>
+        <li>No-Limit Texas Hold'em. Cash game: blinds set under Stakes (Micro 0.50 / 1.00, Low 1.00 / 2.00, Mid 5.00 / 10.00, High 25.00 / 50.00), no ante. The Sit &amp; Go and the tournament have their own rules below.</li>
         <li><b>No rake and no house edge:</b> nothing is taken from any pot. You win or lose only against the other players.</li>
         <li>You play your whole credit as your stack. Each opponent sits down with a set amount for the stakes (Micro 500.00, Low 1,000.00, Mid 2,500.00, High 5,000.00); when one runs out of chips, a new opponent takes the seat with the same.</li>
         <li>Each hand gets a freshly shuffled 52-card deck from a random seed (your browser's <code>crypto.getRandomValues</code>). A card is burned before the flop, the turn and the river.</li>
@@ -196,14 +235,24 @@
       </ul>
       <h3>Sit &amp; Go</h3>
       <ul>
-        <li>A one-table tournament. You pick the buy-in in the Menu: 20.00, 100.00, 500.00 or 1,000.00 of your credit. Every computer player pays the same, and all of it goes into the prize pool. Nothing is kept by the house.</li>
+        <li>A one-table tournament. You pick the buy-in when you choose the game: 20.00, 100.00, 500.00 or 1,000.00 of your credit. Every computer player pays the same, and all of it goes into the prize pool. Nothing is kept by the house.</li>
         <li>Prizes: heads-up, the winner takes the pool. 6 players: 1st 65%, 2nd 35%. 9 players: 1st 50%, 2nd 30%, 3rd 20%. At 100.00 that is 200.00; 390.00 / 210.00; 450.00 / 270.00 / 180.00. Your prize is added to your credit as soon as your place is known, from the pool as it is at that moment.</li>
         <li><b>Rebuys</b> (if you pick them): during the first 3 blind levels, a player who runs out of chips can buy back in for the same buy-in and gets 1,500.00 chips again, up to 2 times. Computer players always rebuy while they can; you are asked. Every rebuy goes into the prize pool. If you leave instead, you finish just ahead of anyone else knocked out in that hand.</li>
         <li>Everyone starts with 1,500.00 in tournament chips. Chips are not credit: they only count for the place you finish.</li>
-        <li>The blinds rise after a set number of hands, not on a clock: every 5, 8 or 12 hands, as picked in the Menu (8 unless you change it). The tag under the board shows the level and the hands left at it. The levels: 10.00 / 20.00, 15.00 / 30.00, 25.00 / 50.00, 50.00 / 100.00, 75.00 / 150.00, then 100.00 / 200.00 and up.</li>
+        <li>The blinds rise after a set number of hands, not on a clock: every 5, 8 or 12 hands, as you pick when you choose the game (8 unless you change it). The tag under the board shows the level and the hands left at it. The levels: 10.00 / 20.00, 15.00 / 30.00, 25.00 / 50.00, 50.00 / 100.00, 75.00 / 150.00, then 100.00 / 200.00 and up.</li>
         <li><b>Ante:</b> from level 6 every player dealt in also puts a small forced bet, the ante, into the pot before the blinds (25.00 at 100.00 / 200.00). It makes every pot worth fighting for. It is not a bet: it does not count towards a call.</li>
         <li>A player with no chips left is out. Players knocked out in the same hand: the one who started the hand with more chips finishes higher; equal stacks, the one closer to the left of the button.</li>
-        <li>When you are knocked out, the tournament ends for you with your place. You can switch to the cash game between hands and come back: the Sit &amp; Go waits where you left it.</li>
+        <li>When you are knocked out, the tournament ends for you with your place. You can leave the table between hands and play something else: the Sit &amp; Go waits where you left it.</li>
+      </ul>
+      <h3>Tournament</h3>
+      <ul>
+        <li>A tournament of 1,000, 5,000 or 10,000 players at tables of nine. Everyone pays the same buy-in (10.00, 50.00, 100.00 or 500.00 of your credit) and all of it goes into the prize pool. Nothing is kept by the house.</li>
+        <li>Everyone starts with 20,000.00 in tournament chips. The blinds start at 100.00 / 200.00 and go up every 6, 10 or 15 hands, as you pick. From level 3 every player also puts in an ante of a tenth of the big blind.</li>
+        <li>About 15% of the field is paid (153 of 1,000; 747 of 5,000; 1,449 of 10,000). Everyone paid gets at least one and a half buy-ins. 1st to 9th each have their own prize; from 10th down, places are paid in bands with equal prizes. The full list is shown before you register.</li>
+        <li>Your table is played hand by hand by the same computer players as everywhere else. All the other tables play one hand for each of yours, by a simpler model of the same players, tuned against tournaments played by the full computer players at every table: players there are knocked out at about the same pace. Chips are never made or lost.</li>
+        <li>When players at your table are knocked out, players from other tables move into the empty seats, as tables break. The last nine play at one final table.</li>
+        <li>Players knocked out in the same hand, at any table: the one who started the hand with more chips finishes higher.</li>
+        <li>Your prize is added to your credit as soon as you are out or have won. You can leave the table between hands and play something else: the tournament waits where you left it.</li>
       </ul>
       <p>Hand ranks, best first:</p>
       <ul class="ranks">
@@ -232,6 +281,7 @@
 </dialog>
 
 <script src="js/engine.js"></script>
+<script src="js/mtt.js"></script>
 <script src="js/version.js"></script>
 <script src="js/app.js"></script>
 </body>
