@@ -115,8 +115,10 @@
       </div>
       <div class="sfoot">
         <p class="ask" id="startAsk"></p>
-        <button class="deal" id="start">START</button>
-        <button class="quit" id="quit" hidden>Quit this game</button>
+        <div class="srow">
+          <button class="quit" id="quit" hidden aria-label="Quit this game" title="Quit this game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6"/><path class="qa" d="M10 12h10M16.5 8.5 20 12l-3.5 3.5"/></svg></button>
+          <button class="deal" id="start">START</button>
+        </div>
       </div>
     </div>
   </section>
@@ -179,6 +181,11 @@
 
 <div id="fx" aria-hidden="true"></div>
 
+<div id="finale" hidden role="dialog" aria-modal="true" aria-labelledby="finTitle" aria-describedby="finPlace finPrize finSub">
+  <div class="fcard"><div class="fconf" aria-hidden="true"></div><div class="fglow" aria-hidden="true"></div><div class="fart" aria-hidden="true"></div>
+    <h2 id="finTitle"></h2><p id="finPlace"></p><p id="finPrize"></p><p id="finSub"></p>
+    <button class="deal" id="finOk">OK</button></div>
+</div>
 <dialog id="quitDlg" aria-labelledby="quitTitle">
   <div class="sheet qsheet">
     <h2 id="quitTitle">Quit?</h2>

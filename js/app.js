@@ -42,6 +42,7 @@ const perOf = g => g.per || SNG.per[g.size];
 const rebuyOpen = g => g.rebuys > 0 && g.hands <= REBUY_LEVELS * perOf(g);
 const levelNo = g => Math.min(SNG.levels.length - 1, Math.floor(g.hands / perOf(g)));
 const blindsAt = k => { const [sb, bb, ante] = SNG.levels[k]; return { sb, bb, ante }; };
+let finale = null;   // the finish card waiting to be shown, once the last hand has played out
 let busy = false, timer = null, fast = false, note = '', saveFailed = false, revealing = false;
 let rig = null, script = [], botMode = null, amt = 0, amtKey = '';
 // a move chosen before your turn: { kind: 'checkfold' | 'check' | 'call' | 'callany', amt, hand }
@@ -554,7 +555,9 @@ function refreshSeats() {
   const t = T(), h = t.hand, done = h && h.phase === 'done', final = done && !revealing;
   t.seats.forEach((seat, i) => {
     const el = seatNode(i), p = h && h.players[i], r = final && h.results[i];
-    el.querySelector('.nm').textContent = seat.name;
+    // a robot's level shows as dots after its name, in its own colour, on the plate that is always in front
+    const nm = el.querySelector('.nm'); nm.textContent = ''; const nt = document.createElement('span'); nt.className = 'n'; nt.textContent = seat.name; nm.append(nt);
+    if (seat.bot) { const lv = document.createElement('span'), on = (E.SKILLS[seat.skill] || E.SKILLS.regular).pips; lv.className = 'lv'; lv.setAttribute('aria-hidden', 'true'); lv.style.setProperty('--hue', hueOf(seat.name)); lv.innerHTML = [1, 2, 3].map(k => `<i${k <= on ? ' class="on"' : ''}></i>`).join(''); nm.append(lv); }
     el.title = seat.bot ? `${seat.name}: ${(E.STYLES[seat.style] || E.STYLES.solid).label} player, ${(E.SKILLS[seat.skill] || E.SKILLS.regular).label}` : 'You';
     if (i) paintFace(i);
     const won = done && h.results[i] ? h.results[i].won : 0;
@@ -839,7 +842,7 @@ function renderControls() {
   $('lCredit').textContent = g || m ? 'Chips' : 'Credit';
   // in a Sit & Go or tournament the third cell is your place by chips among the players still in, while it runs
   const live = (g || m) && (g || m).state === 'running', over = (g || m) && (g || m).state === 'done';
-  $('lRes').textContent = live ? 'Position' : over ? 'You finished' : g || m ? 'Players left' : 'Last hand';
+  $('lRes').textContent = live ? 'Position / left' : over ? 'You finished' : g || m ? 'Players left' : 'Last hand';
   $('vPot').textContent = fmt(betting && p0 ? p0.total : 0);
   const hideRes = betting || revealing || S.lastNet == null;
   const res = $('vRes');
@@ -929,8 +932,9 @@ function pump(anim = true) {
     if (ended && h.results[0]) {
       const r = h.results[0];
       if (r.won === 0 && h.players[0] && !h.players[0].folded) play('fall', .6);
-      if (r.won > 0) play(r.won >= 20000 || (h.pots[0].hand && /flush|Full|Four/i.test(h.pots[0].hand) && h.pots[0].winners.includes(0)) ? 'big' : 'win', .8);
+      if (r.won > 0 && !finale) play(r.won >= 20000 || (h.pots[0].hand && /flush|Full|Four/i.test(h.pots[0].hand) && h.pots[0].winners.includes(0)) ? 'big' : 'win', .8);
     }
+    if (finale) setTimeout(showFinale, fast || !ended ? 0 : 1300);   // over for you: the finish card, once the chips have gone to the winner
   };
   if (d > 0) timer = setTimeout(next, d); else if (fast) timer = setTimeout(next, 0); else next();
 }
@@ -991,6 +995,7 @@ function finishSng(g) {
     if (place === 1) me.place = 1;
     g.place = place; g.prize = prizesFor(g)[place - 1] || 0; g.state = 'done'; g.endedHand = g.hands;
     S.table.seats[0].stack += g.prize;
+    setFinale('sng', g);
     play(place === 1 ? 'big' : 'fall', .8);   // the Sit & Go is over for you: won it, or out
   }
 }
@@ -1021,6 +1026,7 @@ function finishMtt(g, left) {
   me.place = place;
   g.place = place; g.prize = MTT.prizeFor(g.entries, g.buyIn, place); g.state = 'done'; g.endedHand = g.hands;
   S.table.seats[0].stack += g.prize;
+  setFinale('mtt', g);
   play(place === 1 ? 'big' : g.prize ? 'win' : 'fall', .8);
 }
 function heroRebuy() {
@@ -1061,6 +1067,7 @@ function doQuit() {
   me.out = true; me.place = q.place;
   if (q.k === 'sng') { q.g.offer = false; q.g.out.push({ seat: 0, name: 'You', place: q.place }); finishSng(q.g); }
   else finishMtt(q.g, q.place);
+  finale = null;               // quitting says the result on the setup page instead
   q.g.endedHand = -1;
   // the result is said right here, above the button for the next one
   const said = `You quit and finished ${ord(q.place)} of ${num(q.of)}: ` + (q.prize ? `${fmt(q.prize)} added to your credit` : 'no prize');
@@ -1223,7 +1230,7 @@ function finishWithoutYou() {
     try { E.act(t, a); } catch { E.act(t, passive(L)); }
   }
   if (h.phase === 'done') { if (mttMode()) settleMtt(h); else if (sngMode()) settleSng(h); else if (h.players[0]) S.lastNet = h.results[0].net; }
-  revealing = false; busy = false; note = '';
+  revealing = false; busy = false; note = ''; finale = null;
   save();
 }
 function back() {
@@ -1285,7 +1292,7 @@ function renderLobby() {
   const btn = $('start'), short = k !== 'cash' && !run && c < buy;
   btn.textContent = run ? 'BACK TO THE TABLE' : k === 'cash' ? 'SIT DOWN' : `${k === 'mtt' ? 'REGISTER' : 'BUY IN'} ${fmt(buy)}`;
   btn.disabled = short;
-  const qb = $('quit'); qb.hidden = !run; qb.textContent = k === 'mtt' ? 'Quit this tournament' : 'Quit this Sit & Go';
+  const qb = $('quit'), ql = k === 'mtt' ? 'Quit this tournament' : 'Quit this Sit & Go'; qb.hidden = !run; qb.setAttribute('aria-label', ql); qb.title = ql;
   $('startAsk').textContent = run ? (k === 'mtt' ? `Level ${mLevel(m) + 1}${dot}${num(mLeft(m))} of ${num(m.entries)} left${dot}your chips ${fmt(m.table.seats[0].stack)}`
       : `Level ${levelNo(g) + 1}${dot}${t0left()} of ${g.size} left${dot}your chips ${fmt(g.table.seats[0].stack)}`)
     : short ? `The buy-in is ${fmt(buy)} and you have ${fmt(c)}. You can reset your credit in the Menu.`
@@ -1388,6 +1395,94 @@ document.querySelectorAll('.theme[data-theme]').forEach(b => b.addEventListener(
 document.querySelectorAll('.backopt').forEach(b => b.addEventListener('click', () => { S.back = b.dataset.back; save(); applyTheme(); }));
 document.querySelectorAll('.cardopt').forEach(b => b.addEventListener('click', () => { S.card = b.dataset.card; save(); applyTheme(); }));
 const opt = (sel, fn) => document.querySelectorAll(sel).forEach(b => b.addEventListener('click', () => { fn(b.dataset); renderLobby(); }));
+// ---------- setup option icons: each option draws what it means, and the one you pick comes alive ----------
+const CHIPC = ['#d8434a', '#3b7be0', '#2fa36e', '#3a3046'];
+const chipStack = n => Array.from({ length: n }, (_, k) => {
+  const y = 25 - k * 4.6, c = CHIPC[k % 4];
+  return `<g class="${k === n - 1 ? 'top' : ''}"><path d="M9 ${y}v3a11 3.6 0 0 0 22 0v-3" fill="${c}"/><path d="M9 ${y}v3a11 3.6 0 0 0 22 0v-3" fill="#0004"/>`
+    + `<ellipse cx="20" cy="${y}" rx="11" ry="3.6" fill="${c}"/><ellipse cx="20" cy="${y}" rx="8.6" ry="2.6" fill="none" stroke="#fff" stroke-width="1.1" stroke-dasharray="2.2 2.4" opacity=".85"/></g>`;
+}).join('');
+const people = n => Array.from({ length: n }, (_, k) => {
+  const x = 20 + (k - (n - 1) / 2) * 10.5;
+  return `<g class="pp" style="--d:${k * .18}s"><circle cx="${x}" cy="11" r="4"/><path d="M${x - 6.5} 27a6.5 7.5 0 0 1 13 0z"/></g>`;
+}).join('');
+const tableSeats = n => {
+  let s = '<ellipse cx="20" cy="16.5" rx="12.5" ry="7.5" fill="#1f7a52" stroke="#f5c451" stroke-width="1.6"/>';
+  for (let k = 0; k < n; k++) {
+    const a = Math.PI / 2 + k * 2 * Math.PI / n;
+    s += `<circle class="st${k ? '' : ' me'}" style="--d:${k * .12}s" cx="${(20 + Math.cos(a) * 17).toFixed(1)}" cy="${(16.5 + Math.sin(a) * 12).toFixed(1)}" r="${n > 6 ? 2.3 : 2.7}"/>`;
+  }
+  return s;
+};
+const watch = spd => `<rect x="17.5" y="1.5" width="5" height="3.5" rx="1" fill="#f5c451"/><circle cx="20" cy="18" r="11" fill="#2a2036" stroke="#f5c451" stroke-width="2.2"/>`
+  + `<g class="hand" style="--spd:${spd}s"><path d="M20 18V9.5" stroke="#ffe7a3" stroke-width="2.2" stroke-linecap="round"/></g><circle cx="20" cy="18" r="1.8" fill="#f5c451"/>`;
+function optIcon(b) {
+  const idx = [...b.parentElement.children].indexOf(b), c = b.classList;
+  let art = '', kind = '';
+  if (c.contains('stakeopt') || c.contains('buyopt') || c.contains('mbuyopt')) { kind = 'chips'; art = chipStack(idx + 1); }
+  else if (c.contains('rebuyopt')) {
+    kind = b.dataset.rebuys === '0' ? 'lock' : 'again';
+    art = kind === 'lock'
+      ? '<path class="shk" d="M14.5 15v-4.5a5.5 5.5 0 0 1 11 0V15" fill="none" stroke="#e9e3f2" stroke-width="2.8"/><rect x="11" y="14" width="18" height="14" rx="3.5" fill="#f5c451"/><circle cx="20" cy="20.5" r="2" fill="#6b4a10"/><path d="M20 21.5v3" stroke="#6b4a10" stroke-width="1.8"/>'
+      : '<g class="spin"><path d="M29.5 12A11 11 0 0 0 10 13" fill="none" stroke="#5fe08a" stroke-width="2.6" stroke-linecap="round"/><path d="M8 8.5l2 4.8 4.8-1.8" fill="none" stroke="#5fe08a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
+        + '<path d="M10.5 22A11 11 0 0 0 30 21" fill="none" stroke="#5fe08a" stroke-width="2.6" stroke-linecap="round"/><path d="M32 25.5l-2-4.8-4.8 1.8" fill="none" stroke="#5fe08a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>';
+  } else if (c.contains('peropt') || c.contains('mperopt')) { kind = 'watch'; art = watch([1.2, 3, 7][idx]); }
+  else if (c.contains('fieldopt')) { kind = 'people'; art = people(idx + 1); }
+  else if (c.contains('sizeopt') || c.contains('mszopt')) { kind = 'seats'; art = tableSeats(+b.dataset.size); }
+  if (!art) return;
+  b.insertAdjacentHTML('afterbegin', `<svg class="oi oi-${kind}" viewBox="0 0 40 32" aria-hidden="true">${art}</svg>`);
+}
+document.querySelectorAll('#setup .theme').forEach(optIcon);
+// a pick pops: the button gives a little bounce and its icon jumps
+document.getElementById('setup').addEventListener('click', e => {
+  const b = e.target.closest('.theme');
+  if (!b || b.disabled) return;
+  b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+});
+// ---------- the finish: once a Sit & Go or tournament is over for you, a card says your place and your prize ----------
+function setFinale(k, g) {
+  const me = g.table.seats[0];
+  const spent = g.buyIn * (1 + (k === 'sng' ? me.rebuys || 0 : 0));
+  finale = { k, place: g.place, of: k === 'sng' ? g.size : g.entries, prize: g.prize, spent, paid: k === 'sng' ? SNG.pay[g.size].length : mPaid(g) };
+}
+const FIN_ART = {
+  trophy: '<svg viewBox="0 0 64 64"><defs><linearGradient id="fnG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1bf"/><stop offset=".45" stop-color="#f5c451"/><stop offset="1" stop-color="#a8741a"/></linearGradient></defs>'
+    + '<path d="M18 10h28v10a14 14 0 0 1-28 0z" fill="url(#fnG)"/><path d="M18 13h-6a7 7 0 0 0 8 10M46 13h6a7 7 0 0 1-8 10" fill="none" stroke="#f5c451" stroke-width="3"/>'
+    + '<path d="M29 33h6v9h-6z" fill="#d9a53a"/><rect x="21" y="42" width="22" height="6" rx="2" fill="url(#fnG)"/><rect x="17" y="48" width="30" height="7" rx="2.5" fill="#6b4a10"/><path d="M26 14l-2 9" stroke="#fff8" stroke-width="2.5" stroke-linecap="round"/></svg>',
+  medal: c => `<svg viewBox="0 0 64 64"><path d="M20 4h9l5 18h-9zM44 4h-9l-5 18h9z" fill="#7a5cc8"/><path d="M24 4h4l5 18h-4zM40 4h-4l-5 18h4z" fill="#b59bff"/>`
+    + `<circle cx="32" cy="40" r="16" fill="${c[0]}"/><circle cx="32" cy="40" r="11.5" fill="none" stroke="${c[1]}" stroke-width="2.5"/><path d="M26 34a9 9 0 0 1 8-4" stroke="#fff9" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>`,
+  rosette: '<svg viewBox="0 0 64 64"><path d="M22 36l-6 22 9-4 5 7 2-20zM42 36l6 22-9-4-5 7-2-20z" fill="#3fb67a"/>'
+    + '<g fill="#f5c451">' + Array.from({ length: 12 }, (_, k) => `<circle cx="${(32 + Math.cos(k * Math.PI / 6) * 15).toFixed(1)}" cy="${(28 + Math.sin(k * Math.PI / 6) * 15).toFixed(1)}" r="5"/>`).join('') + '</g>'
+    + '<circle cx="32" cy="28" r="14" fill="#f5c451"/><circle cx="32" cy="28" r="10" fill="none" stroke="#a8741a" stroke-width="2"/></svg>',
+  out: '<svg viewBox="0 0 64 64"><g transform="rotate(-12 22 34)"><rect x="10" y="14" width="24" height="34" rx="4" fill="#e9e3f2"/><path d="M22 24c-5 5-7 7-7 10a4 4 0 0 0 7 2.5V40h-2.5M22 24c5 5 7 7 7 10a4 4 0 0 1-7 2.5V40h2.5" fill="#3a3046"/></g>'
+    + '<g transform="rotate(12 42 34)"><rect x="30" y="14" width="24" height="34" rx="4" fill="#cfc4e3"/><path d="M42 23l6 8-6 8-6-8z" fill="#d8434a"/></g></svg>'
+};
+function showFinale() {
+  const q = finale; finale = null;
+  if (!q) return;
+  const el = $('finale'), name = q.k === 'sng' ? 'Sit & Go' : 'Tournament', net = q.prize - q.spent;
+  el.dataset.tier = q.place === 1 ? 'win' : q.prize ? 'paid' : 'out';
+  el.querySelector('.fart').innerHTML = q.place === 1 ? FIN_ART.trophy : q.place === 2 && q.prize ? FIN_ART.medal(['#d9dde6', '#8f97a8'])
+    : q.place === 3 && q.prize ? FIN_ART.medal(['#e0a06a', '#9a5b2c']) : q.prize ? FIN_ART.rosette : FIN_ART.out;
+  $('finTitle').textContent = q.place === 1 ? `You win the ${name}!` : q.prize ? 'In the money!' : 'Knocked out';
+  $('finPlace').innerHTML = `<b>${ord(q.place)}</b> of ${num(q.of)}`;
+  $('finPrize').textContent = q.prize ? `+${fmt(q.prize)}` : 'No prize';
+  const sub = q.prize ? ['added to your credit', `buy-in ${fmt(q.spent)} \u00b7 net ${net >= 0 ? '+' : '\u2212'}${fmt(Math.abs(net))}`]
+    : [`top ${num(q.paid)} paid`, `buy-in ${fmt(q.spent)} lost`];
+  $('finSub').replaceChildren(...sub.map(t => Object.assign(document.createElement('span'), { textContent: t })));
+  const fx = el.querySelector('.fconf'); fx.innerHTML = '';
+  if (q.prize) for (let i = 0; i < 28; i++) {
+    const s = document.createElement('i');
+    s.style.cssText = `--x:${(rng() * 2 - 1) * 170}px;--y:${-60 - rng() * 150}px;--r:${(rng() * 2 - 1) * 540}deg;--t:${(0.9 + rng() * 0.7).toFixed(2)}s;--c:${['#f5c451', '#5fe08a', '#ff7ab8', '#5ee6ff', '#fff1bf'][i % 5]}`;
+    fx.append(s);
+  }
+  el.hidden = false; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+  $('finOk').focus({ preventScroll: true });
+}
+function hideFinale() { $('finale').hidden = true; }
+$('finOk').onclick = hideFinale;
+$('finale').addEventListener('click', e => { if (e.target === $('finale')) hideFinale(); });
+document.addEventListener('keydown', e => { if (!$('finale').hidden && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); e.stopImmediatePropagation(); hideFinale(); } }, true);
 opt('.stakeopt', d => setStakes(d.stake));
 opt('.buyopt', d => setSngOpt(+d.buy, null));
 opt('.rebuyopt', d => setSngOpt(null, +d.rebuys));
