@@ -321,3 +321,6 @@ dialog::backdrop{background:#000a}
 /* a long stack shrinks its text to fit; the line keeps its height, so every seat stays the same size and mirrored seats stay level */
 .nm{line-height:13px}.stk{line-height:15px}.hero .nm{line-height:14px}.hero .stk{line-height:17px}
 @media (min-width:900px) and (min-height:600px){.nm{line-height:15px}.stk{line-height:18px}.hero .nm{line-height:16px}.hero .stk{line-height:20px}}
+/* the Menu's credit box: your credit, then each game you are in */
+.wallet{list-style:none;display:grid;gap:8px;padding:10px 12px}.wallet li{display:grid;grid-template-columns:1fr auto;align-items:baseline;column-gap:8px;row-gap:2px}.wallet b{font-weight:700}.wallet strong{font-size:1.15em;color:var(--gold2)}.wallet i{font-style:normal;font-size:.72em;letter-spacing:.08em;text-transform:uppercase;padding:1px 7px;border-radius:99px;background:#f5c45133}.wallet span{grid-column:1/-1;color:#e9dcff;font-weight:500;font-size:.9em}.wallet em{font-style:normal;white-space:nowrap}.wallet li+li{border-top:1px solid #f5c45122;padding-top:8px}
+.wallet span{display:flex;flex-wrap:wrap;gap:2px 14px}.wallet li:not(:first-child) span{grid-column:auto;justify-content:flex-end;text-align:right}

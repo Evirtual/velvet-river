@@ -208,7 +208,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(txt('dealAsk'), '', 'not repeated above the Deal button');
     $('menuBtn').click(); await sleep(30);
     const shown = () => qa('.mpanel').filter(p => !p.hidden).map(p => p.id).join();
-    eq(shown(), 'tab-look', 'the Menu opens on Look'); eq(txt('menuCred'), 'Your credit: 5,000.00', 'your credit at the top of the Menu'); eq(qa('.mtab').map(b => b.textContent).join(), 'Look,Players,Rules,More', 'Menu tabs');
+    eq(shown(), 'tab-look', 'the Menu opens on Look'); eq(qa('#menuCred li').map(l => l.textContent).join('|'), 'Your money5,000.00', 'your money at the top of the Menu, alone while no tournament runs'); eq(qa('.mtab').map(b => b.textContent).join(), 'Look,Players,Rules,More', 'Menu tabs');
     ok(!q('#menu .stakeopt, #menu .buyopt, #menu .sizeopt'), 'no game settings in the Menu: they are on the games screen');
     q('#mt-rules').click(); eq(shown(), 'tab-rules', 'Rules tab'); eq(q('#mt-rules').getAttribute('aria-selected'), 'true', 'Rules marked selected');
     q('#mt-rules').dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); eq(shown(), 'tab-more', 'arrow key moves to More');
@@ -308,7 +308,11 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     $('start').click(); await idle();
     eq(W.__vr.view, 'table', 'back at the table'); eq(S().sng.hands, 6, 'without a new hand dealt');
     $('menuBtn').click(); await sleep(30);
-    eq(txt('menuCred'), 'Your credit: ' + W.__vr.E.fmt(credit()) + ' \u00b7 the Sit & Go plays with its own chips', 'the Menu shows your credit during a Sit & Go');
+    { const F = W.__vr.E.fmt, g = S().sng, rows = qa('#menuCred li'), me = g.table.seats[0];
+      eq(rows.map(l => l.querySelector('b').textContent).join('|'), 'Your money|Sit & Go', 'the Menu lists your money and the tournament you are in');
+      eq(rows[0].querySelector('strong').textContent, F(credit()), 'your money');
+      { const d = [...rows[1].querySelectorAll('em')].map(e => e.textContent); eq(d.join('|'), `Paid ${F(g.buyIn * (1 + (me.rebuys || 0)))} to enter|${g.table.seats.filter(W.__vr.E.canPlay).length} of ${g.size} left`, 'what it cost to enter, players left'); }
+ }
     $('menuClose').click(); await sleep(30);
     await open(412, 923);   // the tests after this one start from a first visit
   });

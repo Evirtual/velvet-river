@@ -1057,7 +1057,12 @@ function renderCreditMenu(confirming = false) {
   $('credNote').textContent = cashPlaying
     ? `Finish the hand first: ${fmt(H().players[0] ? H().players[0].total : 0)} of yours is in the pot.`
     : `You have ${fmt(me)}. Credits are free; resetting sets yours to ${fmt(START)}.` + (tour ? ' Your tournament chips stay as they are.' : " Your opponents' stacks stay as they are.");
-  $('menuCred').textContent = `Your credit: ${fmt(me)}` + (tour ? ` \u00b7 the ${sngMode() ? 'Sit & Go' : 'tournament'} plays with its own chips` : '');
+  // one balance for all three games: below it, each tournament you are in and what it cost you to enter (its chips are not money)
+  const row = (name, detail) => `<li><b>${name}</b><span>${detail.map(x => `<em>${x}</em>`).join('')}</span></li>`;
+  const g = S.sng, m = S.mtt, rows = [`<li><b>Your money</b><strong>${fmt(me)}</strong></li>`];
+  if (g && g.state === 'running') rows.push(row('Sit &amp; Go', [`Paid ${fmt(g.buyIn * (1 + (g.table.seats[0].rebuys || 0)))} to enter`, `${t0left()} of ${g.size} left`]));
+  if (m && m.state === 'running') rows.push(row('Tournament', [`Paid ${fmt(m.buyIn)} to enter`, `${num(mLeft(m))} of ${num(m.entries)} left`]));
+  $('menuCred').innerHTML = rows.join('');
   $('credAsk').textContent = `Set your credit from ${fmt(me)} to ${fmt(START)}?`;
 }
 const t0left = () => S.sng.table.seats.filter(E.canPlay).length;
