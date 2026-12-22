@@ -108,15 +108,16 @@ function checkLayout(label) {
     for (const [el, sr] of seats) ok(!overlap(r, sr), `${label}: seat ${el.dataset.seat} covers the pot or board (seat ${box(sr)}, centre ${box(r)}, table ${box(table)}, seat heights ${seats.map(([, x]) => Math.round(x.height)).join('/')}, msg "${txt('msg')}")`);
   }
   // symmetric and centred: name, board, your seat and the panel on one line; seat k mirrors seat n-k
-  for (const s of ['.brand>span', '#board', '.seat.hero', '#panel', '#controls'])
+  for (const s of ['#board', '.seat.hero', '#panel', '#controls'])
     ok(Math.abs(mid(rect(q(s))) - axis) <= 1.5, `${label}: ${s} is ${(mid(rect(q(s))) - axis).toFixed(1)}px off the centre line`);
   const n = seats.length;
   for (let k = 1; k < n; k++) {
     const a = rect(seat(k)), b = rect(seat(n - k));
     ok(Math.abs((mid(a) - axis) + (mid(b) - axis)) <= 1.5 && Math.abs(a.top - b.top) <= 1.5, `${label}: seats ${k} and ${n - k} are not mirror images`);
   }
-  for (const s of ['.brand svg', '.brand b']) for (const btn of ['menuBtn', 'back', 'muteBtn'])
-    ok(!overlap(rect(q(s)), rect($(btn))), `${label}: ${s} runs into #${btn}`);
+  { const tt = W.document.querySelector('.brand>span').getBoundingClientRect(), tp = W.document.querySelector('.top').getBoundingClientRect(), off = (tt.left + tt.right) / 2 - (tp.left + tp.right) / 2;
+    ok(Math.abs(off) <= 1.5, `${label}: the title is ${off.toFixed(1)}px off the middle of the header`);
+    for (const b of W.document.querySelectorAll('.top button')) if (b.offsetParent) ok(!overlap(tt, b.getBoundingClientRect()), `${label}: the title runs into #${b.id}`); }
   for (const s of qa('.slot')) ok(inside(rect(s), table, 1), `${label}: a card leaves the table`);
   for (const a of qa('.av')) {
     const ar = rect(a), own = a.closest('.seat');
@@ -549,6 +550,18 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await open(412, 923, null);
     D = W.document.documentElement;
     eq(D.dataset.card, 'red', 'saved'); eq(D.dataset.theme, 'emerald', 'theme saved too'); eq(back(), '#6b1429', 'still red after a reload');
+    await open(412, 923);
+  });
+
+  await t('? in the header opens the Menu at the rules; where there is no Back there is no ? either, one button each side', async () => {
+    await open(412, 923);
+    ok($('rulesBtn').offsetParent !== null, '? is shown beside Sound');
+    $('rulesBtn').click(); await idle();
+    ok($('menu').open, 'the Menu opens');
+    eq(W.document.querySelector('.mtab[aria-selected="true"]').dataset.tab, 'rules', 'at the Rules page');
+    $('menu').close(); await idle();
+    await open(412, 923, fresh(), false, false);
+    ok($('back').offsetParent === null && $('rulesBtn').offsetParent === null, 'no Back and no ? here');
     await open(412, 923);
   });
 

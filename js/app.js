@@ -592,7 +592,21 @@ function fitVal(b) {
 }
 function fitAll() {
   for (const id of ['vCredit', 'vPot', 'vRes']) fitVal($(id));
-  for (const b of document.querySelectorAll('.stk, .nm, .tag.on, .act span')) fitVal(b);
+  for (const b of document.querySelectorAll('.stk, .nm, .tag.on, .act span, #panel small')) fitVal(b);
+  // the three labels share one size, the smallest that fits
+  const labs = [...document.querySelectorAll('#panel small')], ls = Math.min(...labs.map(l => parseFloat(getComputedStyle(l).fontSize)));
+  for (const l of labs) l.style.fontSize = ls + 'px';
+  // the blinds line under the pot keeps clear of the seats beside it (with their dealer and blind markers): it gets smaller instead
+  const lv = $('level');
+  if (lv && lv.offsetParent) {
+    lv.style.maxWidth = ''; lv.style.fontSize = '';
+    const r = lv.getBoundingClientRect(), cx = (r.left + r.right) / 2; let half = Infinity;
+    for (const st of document.querySelectorAll('.seat')) for (const e of [st, ...st.querySelectorAll('*')]) {
+      const q = e.getBoundingClientRect(); if (!q.width || q.bottom < r.top || q.top > r.bottom) continue;
+      if (q.right <= cx) half = Math.min(half, cx - q.right); else if (q.left >= cx) half = Math.min(half, q.left - cx);
+    }
+    if (half < Infinity) { lv.style.maxWidth = Math.max(60, 2 * half - 12) + 'px'; fitVal(lv); }
+  }
   fitMsg();
 }
 const who = i => i === 0 ? 'You' : T().seats[i].name;
@@ -1285,6 +1299,8 @@ mtabs.forEach((b, i) => {
   });
 });
 $('menuBtn').onclick = () => { renderCreditMenu(); renderOpponents(); showTab('look'); $('menu').showModal(); };
+// ? opens the Menu straight at the rules
+$('rulesBtn').onclick = () => { renderCreditMenu(); renderOpponents(); showTab('rules'); $('menu').showModal(); };
 $('menu').addEventListener('close', popGame);
 $('credReset').onclick = () => { if (!inPlay()) { renderCreditMenu(true); $('credYes').focus(); } };
 $('credNo').onclick = () => renderCreditMenu();

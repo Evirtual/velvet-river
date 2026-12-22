@@ -59,7 +59,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 #pot:empty{visibility:hidden}
 /* Sit & Go level: in the line kept under the pot for side pots, so it never covers cards or seats.
    Side pots, when there are any, take the line for that hand. */
-#level{height:14px;font:600 11px/14px Rubik;color:var(--gold2);white-space:nowrap;text-align:center;opacity:.9}
+#level{height:14px;overflow-x:clip;font:600 11px/14px Rubik;color:var(--gold2);white-space:nowrap;text-align:center;opacity:.9}
 #level:empty,#sidepots:not(:empty)+#level{display:none}
 #sidepots:empty:has(+#level:not(:empty)){display:none}
 #sidepots{height:14px;font:600 11px/14px Rubik;color:var(--tint);white-space:nowrap;text-align:center}
@@ -369,3 +369,14 @@ dialog::backdrop{background:#000a}
 @supports (text-box:trim-both cap alphabetic){#panel div{padding:13px 8px 13.7px}#panel small{text-box:trim-both cap alphabetic;margin-bottom:14.5px}#panel b{text-box:trim-both cap alphabetic;overflow-x:clip;overflow-y:visible}#homebar div{padding:13px 8px 13.7px}#homebar small{text-box:trim-both cap alphabetic;margin-bottom:14.5px}#homebar b{text-box:trim-both cap alphabetic}}
 /* in each cell the label sits at the top and the amount at the bottom: an amount shrunk to fit keeps the same baseline and the same gap below */
 @supports (text-box:trim-both cap alphabetic){#panel>div{display:flex;flex-direction:column;justify-content:space-between}}
+/* the right side is as wide as Menu + Back on the left, so the title sits in the middle of the screen */
+.top{grid-template-columns:1fr auto 1fr}.top>:last-child{justify-self:end}
+/* a bar label stays on one line: on a narrow phone it gets smaller instead of breaking */
+#panel small{white-space:nowrap;overflow-x:clip;overflow-y:visible}
+.appname{font-weight:600;opacity:.85}.ver.appname+.ver{margin-top:2px}
+/* the title alone, as big as the room between the header buttons allows (at least 14px of space on each side), up to 24px */
+.top{container-type:inline-size}.brand{font-size:clamp(14px,calc((100cqw - 224px) / 8.26),24px)}
+/* the right side mirrors the left: Rules and Sound against Menu and Back; where there is no Back there is no Rules either, one button each side */
+.top .tright{display:flex;gap:4px;justify-self:end}#app.home #rulesBtn{display:none}
+/* the games screen has one button each side, so the title can be bigger there */
+#app.home .brand{font-size:clamp(14px,calc((100cqw - 116px) / 8.26),24px)}
