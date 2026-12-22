@@ -334,7 +334,7 @@ function layout() {
   const feltMid = (T0 + sH * 0.45 + h - hH * 0.45) / 2;
   const centreFor = bh => clamp(feltMid, topB + 4 + bh / 2, heroT - 4 - bh / 2);
   let cy = (topB + heroT) / 2;
-  const blockH = bc => bc * 1.4 + (bc * 0.36 + 6) + 14 + 10;   // pot, side pots, board and the gaps
+  const blockH = bc => bc * 1.4 + (bc * 0.36 + 6) + 14 + 10 + (bc * 0.12 + 6);   // pot, side pots, board and the gaps, and room for a winning card to lift
   const xOf = px => clamp(px / 100 * w, sW / 2 + 2, w - sW / 2 - 2);
   let bc = Math.round(Math.min(w * 0.15, h * 0.15, 80)), ys;
   for (; bc > 26; bc--) {
@@ -368,6 +368,27 @@ function layout() {
   const fx = n === 2 ? w * 0.1 : side * 0.85;
   st.setProperty('--fi', `${Math.round(T0 + sH * 0.45)}px ${Math.round(fx)}px ${Math.round(hH * 0.45)}px`);
   fitAll();
+  centreBoard(cy);
+}
+// The board's cards sit halfway between the seats above them and the seats below them (only seats the cards
+// reach across count), so they never hug the heads below while there is room above. The pot stays 8px clear of
+// any seat it reaches across.
+function centreBoard(cy) {
+  const tb = $('table'), seats = [...$('seats').children].slice(1).filter(s => s.offsetParent);
+  if (!seats.length) return;
+  const t0 = tb.getBoundingClientRect().top, R = e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top - t0, b: r.bottom - t0 }; };
+  const bd = R($('board')), pt = R($('pot')), mid = (bd.t + bd.b) / 2, across = (a, s) => s.l < a.r && s.r > a.l;
+  const rs = seats.map(R), up = rs.filter(s => across(bd, s) && s.b <= mid), dn = rs.filter(s => across(bd, s) && s.t >= mid);
+  if (!up.length || !dn.length) return;
+  const above = Math.max(...up.map(s => s.b)), below = Math.min(...dn.map(s => s.t));
+  let shift = ((above + below) / 2) - mid;
+  // the pot (above the board) may not come closer than 8px to a seat it reaches across
+  const potRoof = Math.max(0, ...rs.filter(s => across(pt, s) && s.b <= pt.t + 1).map(s => s.b));
+  shift = Math.max(shift, potRoof + 8 - pt.t);
+  // nor may the board come closer than 8px to the seats below
+  shift = Math.min(shift, below - 8 - bd.b);
+  if (Math.abs(shift) < 0.5) return;
+  tb.style.setProperty('--cy', (cy + shift) + 'px');
 }
 
 // ---------- motion ----------

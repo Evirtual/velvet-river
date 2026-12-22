@@ -392,3 +392,5 @@ dialog::backdrop{background:#000a}
 #actCtl.ahead .act[aria-pressed="true"] small{color:#3a2400aa}
 /* keyboard hints only where there is a keyboard: on a touch screen the letters under the buttons and the menu's Keys list mean nothing */
 @media (hover:none) and (pointer:coarse){.act small,.keys{display:none}}
+/* a winning card lifts by 12% of its width: the board keeps that much room, plus 6px, under the pot and the level line */
+#board{margin-top:calc(var(--bc)*.12 + 6px)}

@@ -89,10 +89,18 @@ function checkLayout(label) {
   ok(d.scrollHeight <= vh && d.scrollWidth <= vw, `${label}: page scrolls (${d.scrollWidth}x${d.scrollHeight} in ${vw}x${vh})`);
   const view = { left: 0, top: 0, right: vw, bottom: vh };
   const parts = ['.top', '#table', '#msg', '#controls', '#panel'].map(s => [s, rect(q(s))]);
-  // pot and board in the middle of the felt, unless a seat leaves no room (then they sit just clear of it)
-  { const f = rect(q('.felt')), top = rect(q('#pot')).top, bot = rect(q('#board')).bottom, off = (top + bot) / 2 - (f.top + f.bottom) / 2;
-    const seatGap = Math.min(...qa('.seat').map(s => { const r = rect(s); return r.top >= bot ? r.top - bot : r.bottom <= top ? top - r.bottom : Infinity; }));
-    ok(Math.abs(off) <= 2 || seatGap <= 8, `${label}: board is ${off.toFixed(0)}px off the felt's middle with room to spare`); }
+  // the board halfway between the seats above and below that its cards reach across, unless the pot would then come
+  // within 8px of a seat; with no such seats on a side (heads-up), pot and board sit in the middle of the felt
+  { const bd = rect(q('#board')), pt = rect(q('#pot')), seats = qa('#seats>*').slice(1).filter(e => e.offsetParent).map(rect);
+    const across = (a, s) => s.left < a.right && s.right > a.left, m = (bd.top + bd.bottom) / 2;
+    const up = seats.filter(s => across(bd, s) && s.bottom <= m), dn = seats.filter(s => across(bd, s) && s.top >= m);
+    if (up.length && dn.length) {
+      const ga = bd.top - Math.max(...up.map(s => s.bottom)), gb = Math.min(...dn.map(s => s.top)) - bd.bottom;
+      const potRoof = Math.max(0, ...seats.filter(s => across(pt, s) && s.bottom <= pt.top + 1).map(s => s.bottom));
+      ok(Math.abs(ga - gb) <= 1.5 || Math.abs(pt.top - potRoof - 8) <= 1.5 || gb <= 8.5, `${label}: board is ${ga.toFixed(0)}px below the seats above it and ${gb.toFixed(0)}px above the seats below`);
+    } else { const f = rect(q('.felt')), off = (pt.top + bd.bottom) / 2 - (f.top + f.bottom) / 2;
+      const seatGap = Math.min(...qa('.seat').map(s => { const r = rect(s); return r.top >= bd.bottom ? r.top - bd.bottom : r.bottom <= pt.top ? pt.top - r.bottom : Infinity; }));
+      ok(Math.abs(off) <= 2 || seatGap <= 8, `${label}: board is ${off.toFixed(0)}px off the felt's middle with room to spare`); } }
   for (const [s, r] of parts) ok(inside(r, view), `${label}: ${s} leaves the screen`);
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++)
     ok(!overlap(parts[i][1], parts[j][1]), `${label}: ${parts[i][0]} overlaps ${parts[j][0]}`);
@@ -939,6 +947,31 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     mo.disconnect();
     ok(seen.length >= 3, 'the flop was dealt: ' + seen.length);
     for (const c of seen) ok(c.down && (!c.facing || c.op === 0), `${c.code} could be seen face up as it was dealt: ${JSON.stringify(c)}`);
+  });
+
+  await t('the board sits halfway between the seats above and below it, and a winning card lifts clear of the pot and level line', async () => {
+    const R = e => e.getBoundingClientRect();
+    for (const [w, h, size] of [[412, 923, 6], [375, 812, 6], [375, 812, 9], [355, 640, 9]]) {
+      await open(w, h, fresh({ size }));
+      const bd = R($('board')), pt = R($('pot')), seats = qa('#seats>*').slice(1).map(R);
+      const across = (a, s) => s.left < a.right && s.right > a.left, mid = (bd.top + bd.bottom) / 2;
+      const up = seats.filter(s => across(bd, s) && s.bottom <= mid), dn = seats.filter(s => across(bd, s) && s.top >= mid);
+      const ga = bd.top - Math.max(...up.map(s => s.bottom)), gb = Math.min(...dn.map(s => s.top)) - bd.bottom;
+      const potRoof = Math.max(0, ...seats.filter(s => across(pt, s) && s.bottom <= pt.top + 1).map(s => s.bottom));
+      ok(gb >= 8, `${w}x${h} ${size} seats: the board is ${gb.toFixed(1)}px from the seats below`);
+      // halfway, unless the pot would then come within 8px of a seat above it
+      ok(Math.abs(ga - gb) <= 1.5 || Math.abs(pt.top - potRoof - 8) <= 1.5, `${w}x${h} ${size} seats: ${ga.toFixed(1)}px above the board, ${gb.toFixed(1)}px below`);
+      ok(pt.top - potRoof >= 7.5, `${w}x${h} ${size} seats: the pot is ${(pt.top - potRoof).toFixed(1)}px from a seat`);
+    }
+    await open(375, 812);
+    await mode('sng');
+    await dealWith({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(Object.entries(WEAK).filter(([k]) => +k < 6)) }, board: ['AD', '7D', '9H', 'JS', 'KC'] });
+    await checkDown(); await idle();
+    const hi = qa('#board .slot.hi'); ok(hi.length >= 1, 'the winning hand uses board cards');
+    ok(!$('level').hidden && $('level').textContent, 'the level line shows');
+    const roof = Math.max(...[$('level'), $('sidepots'), $('pot')].filter(e => e.offsetParent && R(e).height).map(e => R(e).bottom));
+    const gap = Math.min(...hi.map(e => R(e).top)) - roof;
+    ok(gap >= 8, `a lifted winning card is ${gap.toFixed(1)}px from the text above the board`);
   });
 
   restore();
