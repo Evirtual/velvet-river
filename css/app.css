@@ -318,3 +318,6 @@ dialog::backdrop{background:#000a}
 /* the name fits between Menu + Back and the sound button at any width: its ink is about 11.2 times its size */
 .brand{font-size:clamp(12px,calc((100vw - 216px) / 11.4),22px)}
 @media (min-width:900px) and (min-height:600px){.brand{font-size:26px}}
+/* a long stack shrinks its text to fit; the line keeps its height, so every seat stays the same size and mirrored seats stay level */
+.nm{line-height:13px}.stk{line-height:15px}.hero .nm{line-height:14px}.hero .stk{line-height:17px}
+@media (min-width:900px) and (min-height:600px){.nm{line-height:15px}.stk{line-height:18px}.hero .nm{line-height:16px}.hero .stk{line-height:20px}}

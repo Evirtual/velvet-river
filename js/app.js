@@ -1128,7 +1128,7 @@ function renderLobby() {
   const run = k === 'sng' ? sngRun : k === 'mtt' ? mttRun : false, buy = k === 'sng' ? S.sngBuyIn : S.mttBuyIn;
   const btn = $('start'), short = k !== 'cash' && !run && c < buy;
   btn.textContent = run ? 'BACK TO THE TABLE' : k === 'cash' ? 'SIT DOWN' : `${k === 'mtt' ? 'REGISTER' : 'BUY IN'} ${fmt(buy)}`;
-  btn.disabled = short || busy;
+  btn.disabled = short;
   $('startAsk').textContent = run ? (k === 'mtt' ? `Level ${mLevel(m) + 1}${dot}${num(mLeft(m))} of ${num(m.entries)} left${dot}your chips ${fmt(m.table.seats[0].stack)}`
       : `Level ${levelNo(g) + 1}${dot}${t0left()} of ${g.size} left${dot}your chips ${fmt(g.table.seats[0].stack)}`)
     : short ? `The buy-in is ${fmt(buy)} and you have ${fmt(c)}. You can reset your credit in the Menu.`
@@ -1137,7 +1137,8 @@ function renderLobby() {
 }
 function startGame() {
   const k = setupMode;
-  if (busy) return;
+  if (busy) { starting = true; setTimeout(startGame, 30); return; }   // the table is still drawing: go once it is done
+  starting = false;
   if (S.mode !== k && !setMode(k)) return;
   const g = k === 'sng' ? S.sng : k === 'mtt' ? S.mtt : null;
   go('table');
