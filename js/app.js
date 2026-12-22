@@ -1455,6 +1455,22 @@ const FIN_ART = {
   out: '<svg viewBox="0 0 64 64"><g transform="rotate(-12 22 34)"><rect x="10" y="14" width="24" height="34" rx="4" fill="#e9e3f2"/><path d="M22 24c-5 5-7 7-7 10a4 4 0 0 0 7 2.5V40h-2.5M22 24c5 5 7 7 7 10a4 4 0 0 1-7 2.5V40h2.5" fill="#3a3046"/></g>'
     + '<g transform="rotate(12 42 34)"><rect x="30" y="14" width="24" height="34" rx="4" fill="#cfc4e3"/><path d="M42 23l6 8-6 8-6-8z" fill="#d8434a"/></g></svg>'
 };
+// the words of an element, counted per line they sit on
+function celRows(x) {
+  const out = new Map(), tw = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), rg = document.createRange();
+  for (let n; (n = tw.nextNode());) for (const m of n.data.matchAll(/\S+/g)) {
+    rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+    const top = Math.round(rg.getClientRects()[0]?.top / 4); out.set(top, (out.get(top) || 0) + 1);
+  }
+  return [...out.values()];
+}
+// a small line may wrap, but no word is left on a line alone: if one would be, the line gets a little smaller
+function celNoLone(x) {
+  x.style.fontSize = '';
+  let fs = parseFloat(getComputedStyle(x).fontSize), k = 0;
+  const bad = () => { const r = celRows(x), w = r.reduce((a, b) => a + b, 0); return w > 1 && r.some(n => n < 2); };
+  while (bad() && fs > 9 && k++ < 40) { fs -= .5; x.style.fontSize = fs + 'px'; }
+}
 function showFinale() {
   const q = finale; finale = null;
   if (!q) return;
@@ -1471,7 +1487,9 @@ function showFinale() {
   $('finSub').replaceChildren(...sub.map(t => Object.assign(document.createElement('span'), { textContent: t })));
   const amt = $('finPrize'), final = q.prize ? `+${fmt(q.prize)}` : 'No prize';
   el.hidden = false; el.classList.remove('in', 'pulse'); void el.offsetWidth; el.classList.add('in');
-  fitVal($('finTitle'));   // the title stays on one line, smaller if it must
+  // the title and the prize keep to one line (smaller if they must); the small lines may wrap, but balanced, so no word is left alone
+  fitVal($('finTitle')); amt.textContent = final; fitVal(amt);
+  celNoLone($('finPlace')); $('finSub').querySelectorAll('span').forEach(celNoLone);
   const calm = fast || matchMedia('(prefers-reduced-motion: reduce)').matches;
   // coins rain for a prize (more for the win), drawn on a canvas behind the words
   const cv = el.querySelector('canvas'), ctx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);

@@ -458,12 +458,12 @@ dialog::backdrop{background:#000a}
   background:linear-gradient(#fffbe0,#ffd24a 45%,#ff8a1a 80%,#c2410c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #5a0d00) drop-shadow(0 0 24px #ff8a1aaa)}
 #finale[data-tier=paid] #finTitle{background-image:linear-gradient(#f4fff6,#8dffb0 45%,#2fbf6a 80%,#127a3e);filter:drop-shadow(0 4px 0 #063d1d) drop-shadow(0 0 24px #5fe08aaa)}
 #finale[data-tier=out] #finTitle{background-image:linear-gradient(#ffffff,#d9ccf5 45%,#9b7bd8 80%,#5b3f99);filter:drop-shadow(0 4px 0 #24163d) drop-shadow(0 0 20px #9b7bd888)}
-#finPlace{margin:10px 0 0;font:800 clamp(14px,3.6vw,20px) Rubik,sans-serif;letter-spacing:3px;text-transform:uppercase;color:#ffe9b0}
+#finPlace{margin:10px 0 0;padding:0 6px;text-wrap:balance;font:800 clamp(14px,3.6vw,20px) Rubik,sans-serif;letter-spacing:3px;text-transform:uppercase;color:#ffe9b0}
 #finale[data-tier=out] #finPlace{color:#e4dbf7}
 #finPrize{margin:14px 0 0;font:900 clamp(40px,11vw,84px)/1.1 Rubik,sans-serif;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 0 18px var(--rc),0 4px 0 #0008}
 #finale[data-tier=out] #finPrize{font-size:clamp(30px,8vw,56px);color:#e4dbf7}
 #finSub{margin:10px 0 0;font:500 14px/1.45 Rubik,sans-serif;color:#ffffffc0}
-#finSub span{display:block;white-space:nowrap}
+#finSub span{display:block;padding:0 6px;text-wrap:balance}
 #finale .hint{margin:22px 0 0;font:600 13px Rubik,sans-serif;color:#ffffffa0}
 #finale.in{animation:finIn .3s ease-out}
 #finale.in .rays{animation:finRays 14s linear infinite}
