@@ -208,7 +208,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(txt('dealAsk'), '', 'not repeated above the Deal button');
     $('menuBtn').click(); await sleep(30);
     const shown = () => qa('.mpanel').filter(p => !p.hidden).map(p => p.id).join();
-    eq(shown(), 'tab-look', 'the Menu opens on Look'); eq(qa('.mtab').map(b => b.textContent).join(), 'Look,Players,Rules,More', 'Menu tabs');
+    eq(shown(), 'tab-look', 'the Menu opens on Look'); eq(txt('menuCred'), 'Your credit: 5,000.00', 'your credit at the top of the Menu'); eq(qa('.mtab').map(b => b.textContent).join(), 'Look,Players,Rules,More', 'Menu tabs');
     ok(!q('#menu .stakeopt, #menu .buyopt, #menu .sizeopt'), 'no game settings in the Menu: they are on the games screen');
     q('#mt-rules').click(); eq(shown(), 'tab-rules', 'Rules tab'); eq(q('#mt-rules').getAttribute('aria-selected'), 'true', 'Rules marked selected');
     q('#mt-rules').dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); eq(shown(), 'tab-more', 'arrow key moves to More');
@@ -307,6 +307,9 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(txt('start'), 'BACK TO THE TABLE', 'and the games screen offers the way back');
     $('start').click(); await idle();
     eq(W.__vr.view, 'table', 'back at the table'); eq(S().sng.hands, 6, 'without a new hand dealt');
+    $('menuBtn').click(); await sleep(30);
+    eq(txt('menuCred'), 'Your credit: ' + W.__vr.E.fmt(credit()) + ' \u00b7 the Sit & Go plays with its own chips', 'the Menu shows your credit during a Sit & Go');
+    $('menuClose').click(); await sleep(30);
     await open(412, 923);   // the tests after this one start from a first visit
   });
 
@@ -751,6 +754,19 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     ok(new RegExp(g.place === 1 ? 'You win the tournament: 17,124\\.02 added' : 'You finished ' + g.place + '(st|nd|rd|th) of 1,000: [\\d,.]+ added').test(txt('msg')), 'says so: ' + txt('msg'));
     eq(txt('deal'), 'PLAY AGAIN \u00b7 100.00', 'play again');
     checkLayout('tournament over');
+  });
+
+  for (const [w, h] of [[393, 851], [355, 640]]) await t(`${w}x${h}, 9 seats: a top seat wins with its own cards; the lifted winning cards stay on the table`, async () => {
+    await open(w, h, fresh({ size: 9 }));
+    const holes = { ...WEAK, 0: ['9H', '5H'], 4: ['AS', 'AH'] };
+    await dealWith({ button: 0, holes, board: BOARD });
+    await checkDown();
+    ok(hand().pots[0].winners.includes(4), 'seat 4 wins');
+    const lit = qa('.seat[data-seat="4"] .hole .slot.hi');
+    eq(lit.length, 2, 'both of its aces are lit');
+    for (const s of lit) ok(inside(rect(s), rect($('table')), 0.5), 'a lifted winning card sticks out of the table by ' + (rect($('table')).top - rect(s).top).toFixed(1) + 'px');
+    checkLayout('top seat wins');
+    await open(412, 923);
   });
 
   for (const [w, h] of [[355, 640], [412, 923], [1280, 800]]) for (const n of [6, 9, 2]) {

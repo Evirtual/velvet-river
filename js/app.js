@@ -321,10 +321,12 @@ function layout() {
   const boxes = [...$('seats').children];
   if (!boxes.length) return;
   const sH = boxes[1].offsetHeight, sW = boxes[1].offsetWidth, hH = boxes[0].offsetHeight;
-  const topB = 2 + sH, heroT = h - 2 - hH;
+  // a winning card lifts by an eighth of its width: the top seats leave room for it inside the table
+  const T0 = 2 + Math.ceil(sc * 0.13);
+  const topB = T0 + sH, heroT = h - 2 - hH;
   // the pot and board sit in the middle of the felt (whose rail runs through the seats), so the table looks the
   // same above and below; they only move off-centre when that is the only way to keep clear of the seats
-  const feltMid = (2 + sH * 0.45 + h - hH * 0.45) / 2;
+  const feltMid = (T0 + sH * 0.45 + h - hH * 0.45) / 2;
   const centreFor = bh => clamp(feltMid, topB + 4 + bh / 2, heroT - 4 - bh / 2);
   let cy = (topB + heroT) / 2;
   const blockH = bc => bc * 1.4 + (bc * 0.36 + 6) + 14 + 10;   // pot, side pots, board and the gaps
@@ -333,8 +335,8 @@ function layout() {
   for (; bc > 26; bc--) {
     const bh = blockH(bc); cy = centreFor(bh); const bt = cy - bh / 2, bb = cy + bh / 2;
     if (bt < topB + 4 || bb > heroT + (n === 2 ? 0 : 0) - 4) continue;
-    ys = spots.map(([, a]) => a === 'hero' ? h - 2 - hH / 2 : a === 'top' ? 2 + sH / 2 : a === 'bottom' ? h - 2 - sH / 2 : a === 'mid' ? cy
-      : a === 'above' ? Math.max(2 + sH / 2, bt - 6 - sH / 2) : Math.min(h - 2 - sH / 2, bb + 6 + sH / 2));
+    ys = spots.map(([, a]) => a === 'hero' ? h - 2 - hH / 2 : a === 'top' ? T0 + sH / 2 : a === 'bottom' ? h - 2 - sH / 2 : a === 'mid' ? cy
+      : a === 'above' ? Math.max(T0 + sH / 2, bt - 6 - sH / 2) : Math.min(h - 2 - sH / 2, bb + 6 + sH / 2));
     // seats that end up level with the board limit how wide it can be
     let room = w;
     spots.forEach(([px, a], i) => {
@@ -347,8 +349,8 @@ function layout() {
   }
   if (!ys || bc <= 26) {
     bc = 26; const bh = blockH(bc); cy = topB + 4 + bh / 2 <= heroT - 4 - bh / 2 ? centreFor(bh) : (topB + heroT) / 2; const bt = cy - bh / 2, bb = cy + bh / 2;
-    ys = spots.map(([, a]) => a === 'hero' ? h - 2 - hH / 2 : a === 'top' ? 2 + sH / 2 : a === 'bottom' ? h - 2 - sH / 2 : a === 'mid' ? cy
-      : a === 'above' ? Math.max(2 + sH / 2, bt - 6 - sH / 2) : Math.min(h - 2 - sH / 2, bb + 6 + sH / 2));
+    ys = spots.map(([, a]) => a === 'hero' ? h - 2 - hH / 2 : a === 'top' ? T0 + sH / 2 : a === 'bottom' ? h - 2 - sH / 2 : a === 'mid' ? cy
+      : a === 'above' ? Math.max(T0 + sH / 2, bt - 6 - sH / 2) : Math.min(h - 2 - sH / 2, bb + 6 + sH / 2));
   }
   boxes.forEach((el, i) => {
     const x = spots[i][1] === 'hero' ? w / 2 : xOf(spots[i][0]);
@@ -359,7 +361,7 @@ function layout() {
   // the felt runs under the seats, so they sit on its rail
   const side = Math.min(...spots.map(([px], i) => i ? xOf(px) : w / 2));
   const fx = n === 2 ? w * 0.1 : side * 0.85;
-  st.setProperty('--fi', `${Math.round(2 + sH * 0.45)}px ${Math.round(fx)}px ${Math.round(hH * 0.45)}px`);
+  st.setProperty('--fi', `${Math.round(T0 + sH * 0.45)}px ${Math.round(fx)}px ${Math.round(hH * 0.45)}px`);
   fitAll();
 }
 
@@ -1055,6 +1057,7 @@ function renderCreditMenu(confirming = false) {
   $('credNote').textContent = cashPlaying
     ? `Finish the hand first: ${fmt(H().players[0] ? H().players[0].total : 0)} of yours is in the pot.`
     : `You have ${fmt(me)}. Credits are free; resetting sets yours to ${fmt(START)}.` + (tour ? ' Your tournament chips stay as they are.' : " Your opponents' stacks stay as they are.");
+  $('menuCred').textContent = `Your credit: ${fmt(me)}` + (tour ? ` \u00b7 the ${sngMode() ? 'Sit & Go' : 'tournament'} plays with its own chips` : '');
   $('credAsk').textContent = `Set your credit from ${fmt(me)} to ${fmt(START)}?`;
 }
 const t0left = () => S.sng.table.seats.filter(E.canPlay).length;
