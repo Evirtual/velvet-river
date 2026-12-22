@@ -441,42 +441,45 @@ dialog::backdrop{background:#000a}
 .srow .quit .qa{animation:qnudge 2.8s ease-in-out infinite}
 @keyframes qnudge{0%,70%,100%{transform:none}82%{transform:translateX(2.5px)}}
 @media (prefers-reduced-motion:reduce){.srow .quit .qa{animation:none}}
-/* the finish card: your place and prize when a Sit & Go or tournament is over for you. Tap OK or outside to close */
-#finale{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:#0b0612b8;backdrop-filter:blur(3px)}
+/* the finish: a full-screen celebration in the slot's style when a Sit & Go or tournament is over for you.
+   Rays turn in the result's colour (gold for a win, green in the money, violet when out), coins rain for a prize,
+   the title pops, the prize counts up. Tap anywhere to continue */
+#finale{position:fixed;inset:0;z-index:60;display:grid;place-items:center;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  background:radial-gradient(60% 50% at 50% 45%,#2a0a1ce6,#000000f2)}
 #finale[hidden]{display:none}
-.fcard{position:relative;width:min(100%,330px);padding:26px 20px 20px;border-radius:22px;text-align:center;color:var(--ink);
-  background:radial-gradient(circle at 50% 0,#4a2a66,#24152f 70%);border:1px solid #f5c45166;box-shadow:0 0 0 1px #0008,0 20px 60px #000c}
-#finale[data-tier=win] .fcard{border-color:var(--gold);box-shadow:0 0 0 2px #f5c45155,0 0 50px #f5c45140,0 20px 60px #000c}
-.fart{position:relative;width:96px;height:96px;margin:0 auto 6px}
-.fart svg{width:100%;height:100%;overflow:visible}
-.fglow{position:absolute;left:50%;top:22px;width:190px;height:190px;margin-left:-95px;margin-top:-47px;border-radius:50%;pointer-events:none;opacity:0;
-  background:repeating-conic-gradient(from 0deg,#f5c45130 0 10deg,transparent 10deg 22deg);-webkit-mask:radial-gradient(circle,#000 20%,transparent 68%);mask:radial-gradient(circle,#000 20%,transparent 68%)}
-#finale:not([data-tier=out]) .fglow{opacity:1}
-#finTitle{margin:0;font:400 clamp(20px,3.2dvh,26px)/1.15 Bungee,sans-serif;color:var(--gold);text-wrap:balance}
-#finale[data-tier=out] #finTitle{color:var(--tint)}
-#finPlace{margin:10px 0 0;font:600 16px/1.2 Rubik;color:var(--dim)}
-#finPlace b{display:block;font:400 clamp(40px,7dvh,54px)/1.05 Bungee,sans-serif;color:var(--ink)}
-#finPrize{display:inline-block;margin:14px 0 0;padding:7px 18px;border-radius:999px;font:400 20px/1.2 Bungee,sans-serif;color:#3a2400;background:linear-gradient(#ffe7a3,#f5c451);box-shadow:0 4px 14px #f5c45155}
-#finale[data-tier=out] #finPrize{color:var(--tint);background:#ffffff10;box-shadow:inset 0 0 0 1px #ffffff26}
-#finSub{margin:10px 0 0;font:500 13px/1.4 Rubik;color:var(--dim);text-wrap:balance}
-#finOk{width:100%;margin-top:18px}
-.fconf{position:absolute;left:50%;top:70px;width:0;height:0;pointer-events:none}
-.fconf i{position:absolute;width:7px;height:11px;border-radius:2px;background:var(--c);opacity:0}
-/* it lands: the card springs in, the art drops and bounces, rays turn, confetti bursts for a prize */
-#finale.in{animation:finbg .3s ease-out both}
-#finale.in .fcard{animation:fincard .5s cubic-bezier(.2,1.4,.4,1) both}
-#finale.in .fart{animation:finart .8s cubic-bezier(.2,1.6,.4,1) .15s both}
-#finale.in .fglow{animation:finrays 9s linear infinite}
-#finale.in #finPlace b{animation:finpop .5s cubic-bezier(.2,1.6,.4,1) .35s both}
-#finale.in #finPrize{animation:finpop .5s cubic-bezier(.2,1.6,.4,1) .55s both}
-#finale.in .fconf i{animation:conf var(--t) cubic-bezier(.15,.7,.4,1) .2s forwards}
-#finale[data-tier=out].in .fart{animation:finsag .7s ease-out .15s both}
-@keyframes finbg{from{opacity:0}}
-@keyframes fincard{from{opacity:0;transform:scale(.7) translateY(30px)}}
-@keyframes finart{from{opacity:0;transform:translateY(-40px) scale(.5) rotate(-12deg)}}
-@keyframes finsag{from{opacity:0;transform:translateY(-12px)}}
-@keyframes finpop{from{opacity:0;transform:scale(.4)}}
-@keyframes finrays{to{transform:rotate(360deg)}}
-@keyframes conf{0%{opacity:1;transform:none}40%{opacity:1;transform:translate(calc(var(--x) * .7),var(--y)) rotate(calc(var(--r) * .4))}80%{opacity:1}100%{opacity:0;transform:translate(var(--x),calc(var(--y) + 240px)) rotate(var(--r))}}
-@media (prefers-reduced-motion:reduce){#finale.in,#finale.in *{animation:none!important}.fconf{display:none}}
+#finale canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#finale .rays{position:absolute;left:50%;top:45%;width:170vmax;height:170vmax;margin:-85vmax 0 0 -85vmax;pointer-events:none;opacity:.35;
+  background:repeating-conic-gradient(from 0deg,var(--rc) 0 7deg,transparent 7deg 20deg);-webkit-mask:radial-gradient(closest-side,#000 10%,transparent 70%);mask:radial-gradient(closest-side,#000 10%,transparent 70%)}
+#finale[data-tier=out] .rays{opacity:.2}
+#finale .box{position:relative;z-index:1;width:min(100%,560px);padding:28px 18px;text-align:center;transform:translateY(-3vh);background:radial-gradient(closest-side,#000000c0,#00000080 60%,transparent)}
+.fart{width:clamp(84px,13dvh,120px);height:clamp(84px,13dvh,120px);margin:0 auto 4px}
+.fart svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 18px color-mix(in srgb,var(--rc) 60%,transparent))}
+#finTitle{margin:0;font:400 clamp(40px,11vw,88px)/1.1 Bungee,sans-serif;white-space:nowrap;padding:0 6px;
+  background:linear-gradient(#fffbe0,#ffd24a 45%,#ff8a1a 80%,#c2410c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #5a0d00) drop-shadow(0 0 24px #ff8a1aaa)}
+#finale[data-tier=paid] #finTitle{background-image:linear-gradient(#f4fff6,#8dffb0 45%,#2fbf6a 80%,#127a3e);filter:drop-shadow(0 4px 0 #063d1d) drop-shadow(0 0 24px #5fe08aaa)}
+#finale[data-tier=out] #finTitle{background-image:linear-gradient(#ffffff,#d9ccf5 45%,#9b7bd8 80%,#5b3f99);filter:drop-shadow(0 4px 0 #24163d) drop-shadow(0 0 20px #9b7bd888)}
+#finPlace{margin:10px 0 0;font:800 clamp(14px,3.6vw,20px) Rubik,sans-serif;letter-spacing:3px;text-transform:uppercase;color:#ffe9b0}
+#finale[data-tier=out] #finPlace{color:#e4dbf7}
+#finPrize{margin:14px 0 0;font:900 clamp(40px,11vw,84px)/1.1 Rubik,sans-serif;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 0 18px var(--rc),0 4px 0 #0008}
+#finale[data-tier=out] #finPrize{font-size:clamp(30px,8vw,56px);color:#e4dbf7}
+#finSub{margin:10px 0 0;font:500 14px/1.45 Rubik,sans-serif;color:#ffffffc0}
 #finSub span{display:block;white-space:nowrap}
+#finale .hint{margin:22px 0 0;font:600 13px Rubik,sans-serif;color:#ffffffa0}
+#finale.in{animation:finIn .3s ease-out}
+#finale.in .rays{animation:finRays 14s linear infinite}
+#finale.in .fart{animation:finArt .8s cubic-bezier(.2,1.6,.4,1) .05s both}
+#finale.in #finTitle{animation:finTier .6s cubic-bezier(.2,1.7,.4,1) .15s both}
+#finale[data-tier=out].in #finTitle{animation:finTier .6s cubic-bezier(.2,1.7,.4,1) .15s both,finShake .5s .8s}
+#finale.in #finPlace{animation:finUp .5s .35s both}
+#finale.in #finPrize{animation:finUp .5s .45s both}
+#finale.in #finSub{animation:finUp .5s .6s both}
+#finale.in .hint{animation:finUp .5s 1.1s both}
+#finale.pulse #finPrize{animation:finPulse .5s ease-out}
+@keyframes finIn{from{opacity:0}}
+@keyframes finRays{to{transform:rotate(360deg)}}
+@keyframes finArt{from{opacity:0;transform:translateY(-40px) scale(.4) rotate(-14deg)}}
+@keyframes finTier{0%{transform:scale(.2) rotate(-8deg);opacity:0}100%{transform:none;opacity:1}}
+@keyframes finShake{20%{transform:translateX(-6px) rotate(-2deg)}40%{transform:translateX(5px) rotate(1.5deg)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+@keyframes finUp{from{transform:translateY(14px);opacity:0}}
+@keyframes finPulse{40%{transform:scale(1.15)}}
+@media (prefers-reduced-motion:reduce){#finale.in,#finale.in *,#finale.pulse #finPrize{animation:none!important}}

@@ -707,9 +707,9 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(credit(), 510000, 'prize added to credit');
     ok(/You win the Sit & Go: 200\.00 added to your credit/.test(txt('msg')), 'result says so: ' + txt('msg'));
     ok(!$('finale').hidden, 'the finish card shows'); eq($('finale').dataset.tier, 'win', 'a win');
-    eq(txt('finTitle'), 'You win the Sit & Go!', 'card title'); eq(txt('finPlace'), '1st of 2', 'card place'); eq(txt('finPrize'), '+200.00', 'card prize');
+    eq(txt('finTitle'), 'Champion!', 'title'); eq(txt('finPlace'), 'Sit & Go \u00b7 1st of 2', 'place'); eq(txt('finPrize'), '+200.00', 'card prize');
     eq(txt('finSub'), 'added to your creditbuy-in 100.00 \u00b7 net +100.00', 'the prize is in your credit, and what you paid for it');
-    $('finOk').click(); ok($('finale').hidden, 'OK closes the card');
+    $('finale').click(); ok($('finale').hidden, 'a tap closes it');
     eq(txt('deal'), 'PLAY AGAIN \u00b7 100.00', 'play again');
     eq(S().sng.table.seats[1].place, 2, 'opponent finished 2nd');
     ok(/You finished 1st: won 200\.00/.test(txt('dealAsk')), 'standing stays on the deal line: ' + txt('dealAsk'));
@@ -750,9 +750,9 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(credit(), 490000, 'no prize');
     ok(/You finished 6th of 6: no prize \(top 2 paid\)/.test(txt('msg')), 'result: ' + txt('msg'));
     ok(!$('finale').hidden, 'the finish card shows when you are out too'); eq($('finale').dataset.tier, 'out', 'out');
-    eq(txt('finTitle'), 'Knocked out', 'card title'); eq(txt('finPlace'), '6th of 6', 'card place'); eq(txt('finPrize'), 'No prize', 'no prize, said plainly');
+    eq(txt('finTitle'), 'Knocked out', 'title'); eq(txt('finPlace'), 'Sit & Go \u00b7 6th of 6', 'place'); eq(txt('finPrize'), 'No prize', 'no prize, said plainly');
     ok(/^top 2 paidbuy-in [\d,.]+ lost$/.test(txt('finSub')), 'what was paid, and the buy-in lost: ' + txt('finSub'));
-    $('finOk').click(); ok($('finale').hidden, 'OK closes the card');
+    $('finale').click(); ok($('finale').hidden, 'a tap closes it');
     checkLayout('sit & go over');
   });
 
@@ -831,10 +831,10 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(credit() - c0, M.prizeFor(1000, 10000, g.place), 'the prize for ' + g.place + ' is added to your credit');
     ok(new RegExp(g.place === 1 ? 'You win the tournament: 17,124\\.02 added' : 'You finished ' + g.place + '(st|nd|rd|th) of 1,000: [\\d,.]+ added').test(txt('msg')), 'says so: ' + txt('msg'));
     eq(txt('deal'), 'PLAY AGAIN \u00b7 100.00', 'play again');
-    ok(!$('finale').hidden, 'the finish card shows'); eq(txt('finPlace'), g.place + (['th','st','nd','rd'][g.place % 10 > 3 || [11,12,13].includes(g.place % 100) ? 0 : g.place % 10]) + ' of 1,000', 'card place: ' + txt('finPlace'));
+    ok(!$('finale').hidden, 'the finish card shows'); eq(txt('finPlace'), 'Tournament \u00b7 ' + g.place + (['th','st','nd','rd'][g.place % 10 > 3 || [11,12,13].includes(g.place % 100) ? 0 : g.place % 10]) + ' of 1,000', 'card place: ' + txt('finPlace'));
     eq(txt('finPrize'), '+' + W.__vr.E.fmt(M.prizeFor(1000, 10000, g.place)), 'card prize');
-    { const c = $('finale').querySelector('.fcard').getBoundingClientRect(); ok(c.top >= 0 && c.bottom <= W.innerHeight && c.left >= 0 && c.right <= W.innerWidth, 'the card fits the screen'); }
-    $('finOk').click(); ok($('finale').hidden, 'OK closes the card');
+    { const c = $('finale').getBoundingClientRect(), b = $('finale').querySelector('.box'), r = b.getBoundingClientRect(); ok(Math.abs(c.width - W.innerWidth) < 1 && Math.abs(c.height - W.innerHeight) < 1 && c.left <= 0.5 && c.top <= 0.5, 'it covers the whole screen'); ok(r.top >= 0 && r.bottom <= W.innerHeight && $('finPrize').scrollWidth <= b.clientWidth, 'the words fit the screen'); }
+    $('finale').click(); ok($('finale').hidden, 'a tap closes it');
     checkLayout('tournament over');
   });
 

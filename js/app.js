@@ -996,7 +996,6 @@ function finishSng(g) {
     g.place = place; g.prize = prizesFor(g)[place - 1] || 0; g.state = 'done'; g.endedHand = g.hands;
     S.table.seats[0].stack += g.prize;
     setFinale('sng', g);
-    play(place === 1 ? 'big' : 'fall', .8);   // the Sit & Go is over for you: won it, or out
   }
 }
 // after each hand of the tournament: the other tables play theirs, then who is out and in which place
@@ -1027,7 +1026,6 @@ function finishMtt(g, left) {
   g.place = place; g.prize = MTT.prizeFor(g.entries, g.buyIn, place); g.state = 'done'; g.endedHand = g.hands;
   S.table.seats[0].stack += g.prize;
   setFinale('mtt', g);
-  play(place === 1 ? 'big' : g.prize ? 'win' : 'fall', .8);
 }
 function heroRebuy() {
   const g = S.sng;
@@ -1461,28 +1459,61 @@ function showFinale() {
   const q = finale; finale = null;
   if (!q) return;
   const el = $('finale'), name = q.k === 'sng' ? 'Sit & Go' : 'Tournament', net = q.prize - q.spent;
-  el.dataset.tier = q.place === 1 ? 'win' : q.prize ? 'paid' : 'out';
+  const tier = q.place === 1 ? 'win' : q.prize ? 'paid' : 'out';
+  el.dataset.tier = tier;
+  el.style.setProperty('--rc', { win: '#ffc83a', paid: '#5fe08a', out: '#9b7bd8' }[tier]);
   el.querySelector('.fart').innerHTML = q.place === 1 ? FIN_ART.trophy : q.place === 2 && q.prize ? FIN_ART.medal(['#d9dde6', '#8f97a8'])
     : q.place === 3 && q.prize ? FIN_ART.medal(['#e0a06a', '#9a5b2c']) : q.prize ? FIN_ART.rosette : FIN_ART.out;
-  $('finTitle').textContent = q.place === 1 ? `You win the ${name}!` : q.prize ? 'In the money!' : 'Knocked out';
-  $('finPlace').innerHTML = `<b>${ord(q.place)}</b> of ${num(q.of)}`;
-  $('finPrize').textContent = q.prize ? `+${fmt(q.prize)}` : 'No prize';
+  $('finTitle').textContent = tier === 'win' ? 'Champion!' : tier === 'paid' ? 'In the money!' : 'Knocked out';
+  $('finPlace').textContent = `${name} \u00b7 ${ord(q.place)} of ${num(q.of)}`;
   const sub = q.prize ? ['added to your credit', `buy-in ${fmt(q.spent)} \u00b7 net ${net >= 0 ? '+' : '\u2212'}${fmt(Math.abs(net))}`]
     : [`top ${num(q.paid)} paid`, `buy-in ${fmt(q.spent)} lost`];
   $('finSub').replaceChildren(...sub.map(t => Object.assign(document.createElement('span'), { textContent: t })));
-  const fx = el.querySelector('.fconf'); fx.innerHTML = '';
-  if (q.prize) for (let i = 0; i < 28; i++) {
-    const s = document.createElement('i');
-    s.style.cssText = `--x:${(rng() * 2 - 1) * 170}px;--y:${-60 - rng() * 150}px;--r:${(rng() * 2 - 1) * 540}deg;--t:${(0.9 + rng() * 0.7).toFixed(2)}s;--c:${['#f5c451', '#5fe08a', '#ff7ab8', '#5ee6ff', '#fff1bf'][i % 5]}`;
-    fx.append(s);
-  }
-  el.hidden = false; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
-  $('finOk').focus({ preventScroll: true });
+  const amt = $('finPrize'), final = q.prize ? `+${fmt(q.prize)}` : 'No prize';
+  el.hidden = false; el.classList.remove('in', 'pulse'); void el.offsetWidth; el.classList.add('in');
+  fitVal($('finTitle'));   // the title stays on one line, smaller if it must
+  const calm = fast || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // coins rain for a prize (more for the win), drawn on a canvas behind the words
+  const cv = el.querySelector('canvas'), ctx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
+  const W = cv.width = innerWidth * dpr, H = cv.height = innerHeight * dpr;
+  const N = !q.prize || fast ? 0 : calm ? 12 : tier === 'win' ? 90 : 55;
+  const coins = Array.from({ length: N }, () => ({ x: Math.random() * W, y: -Math.random() * H * 1.2, vx: (Math.random() - .5) * 2 * dpr, vy: (2 + Math.random() * 4) * dpr, r: (8 + Math.random() * 8) * dpr, a: Math.random() * 6.28, va: .05 + Math.random() * .15 }));
+  let alive = true;
+  const draw = () => {
+    if (!alive) return;
+    ctx.clearRect(0, 0, W, H);
+    for (const c of coins) {
+      if (!calm) { c.vy += .12 * dpr; c.x += c.vx; c.y += c.vy; c.a += c.va; if (c.y - c.r > H) { c.y = -c.r * 2; c.vy = (2 + Math.random() * 3) * dpr; c.x = Math.random() * W; } }
+      else if (c.y < 0) c.y = Math.random() * H;
+      ctx.save(); ctx.translate(c.x, c.y); ctx.scale(Math.abs(Math.cos(c.a)) * .9 + .1, 1);
+      const g = ctx.createRadialGradient(-c.r * .3, -c.r * .3, c.r * .1, 0, 0, c.r); g.addColorStop(0, '#fff6b8'); g.addColorStop(.5, '#ffc21a'); g.addColorStop(1, '#a85a00');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, c.r, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#7a3f00'; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, c.r * .62, 0, 6.283); ctx.strokeStyle = '#ffe58a'; ctx.lineWidth = 1.2 * dpr; ctx.stroke(); ctx.restore();
+    }
+    if (!calm) requestAnimationFrame(draw);
+  };
+  if (N) draw(); else ctx.clearRect(0, 0, W, H);
+  // the prize counts up with the clink of chips, then holds; a tap while counting speeds it up, never skips it
+  let counting = !!q.prize && !calm, pos = 0, rate = 1 / (tier === 'win' ? 2600 : 1800), last = performance.now(), lastChip = 0, shownAt = 0;
+  const done = () => { counting = false; amt.textContent = final; shownAt = performance.now(); el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); };
+  const step = now => {
+    if (!counting || !alive) return;
+    pos = Math.min(1, pos + (now - last) * rate); last = now;
+    amt.textContent = '+' + fmt(Math.round(q.prize * (1 - Math.pow(1 - pos, 3))));
+    if (now - lastChip > 200) { play('chip', .35); lastChip = now; }
+    if (pos < 1) requestAnimationFrame(step); else done();
+  };
+  if (counting) { amt.textContent = '+' + fmt(0); setTimeout(() => { last = performance.now(); requestAnimationFrame(step); }, 450); }
+  else done();
+  if (!fast) setTimeout(() => play(tier === 'win' ? 'big' : tier === 'paid' ? 'win' : 'fall', .9), 120);
+  const tap = () => {
+    if (counting) { rate = Math.max(rate, (1 - pos) / 600); return; }
+    if (!fast && performance.now() - shownAt < 700) return;   // the result stays up a moment before a tap can close it
+    alive = false; el.hidden = true; el.onclick = null; removeEventListener('keydown', key, true);
+  };
+  const key = e => { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); e.stopImmediatePropagation(); tap(); } };
+  el.onclick = tap; addEventListener('keydown', key, true);
 }
-function hideFinale() { $('finale').hidden = true; }
-$('finOk').onclick = hideFinale;
-$('finale').addEventListener('click', e => { if (e.target === $('finale')) hideFinale(); });
-document.addEventListener('keydown', e => { if (!$('finale').hidden && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); e.stopImmediatePropagation(); hideFinale(); } }, true);
 opt('.stakeopt', d => setStakes(d.stake));
 opt('.buyopt', d => setSngOpt(+d.buy, null));
 opt('.rebuyopt', d => setSngOpt(null, +d.rebuys));
@@ -1550,6 +1581,7 @@ go(inPlay() ? 'table' : 'home');   // the lobby first, unless a hand was left in
 document.fonts?.ready.then(() => layout());
 
 if (TEST) window.__vr = {
+  finish(q) { finale = q; showFinale(); },   // shows the finish screen for a made-up result ({ k, place, of, prize, spent, paid })
   get S() { return S; }, get busy() { return busy || starting; }, get amt() { return amt; }, get view() { return view; }, E, MTT, save, go, startGame, setMode,
   // the next game: go to its setup and press the big button
   play(m) { go('setup', m); startGame(); },
