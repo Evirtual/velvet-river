@@ -191,6 +191,14 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(W.__vr.view, 'table', 'at the table'); ok(hand() && hand().phase === 'betting', 'and the first hand is dealt at once');
     $('back').click(); await idle();
     eq(W.__vr.view, 'table', 'no leaving mid-hand'); ok(/Finish this hand first/.test(txt('msg')), 'says why: ' + txt('msg'));
+    // fold, then leave straight away: the others finish the hand, and it counts
+    const chips = () => S().table.seats.reduce((s, x) => s + x.stack, 0) + (hand().phase === 'betting' ? hand().players.reduce((s, p) => s + (p ? p.total : 0), 0) : 0), before = chips();
+    W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+    ok(hand().players[0].folded, 'folded'); $('back').click(); await idle();
+    eq(W.__vr.view, 'home', 'after folding, Back goes to the games at once');
+    eq(hand().phase, 'done', 'the hand was finished without you'); eq(chips(), before, 'every chip accounted for');
+    eq(S().lastNet, hand().results[0].net, 'its result counts');
+    q('.mode[data-go="cash"]').click(); await idle(); $('start').click(); await idle();
     while (hand().phase === 'betting') await key('f');
     await idle(); $('back').click(); await idle();
     eq(W.__vr.view, 'home', 'between hands, Back goes to the games');
@@ -524,6 +532,26 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(W.document.documentElement.dataset.theme, 'graphite', 'theme saved'); eq(W.document.documentElement.dataset.back, 'dots', 'back saved');
   });
 
+  await t('card colour: its own choice; another table theme leaves it alone; saved and set before the page draws', async () => {
+    await open(412, 923);
+    let D = W.document.documentElement;
+    const back = () => W.getComputedStyle(W.document.documentElement).getPropertyValue('--back').trim();
+    eq(D.dataset.card, 'purple', 'to begin with, the colour of the default table');
+    $('menuBtn').click(); await sleep(30);
+    W.document.querySelector('.cardopt[data-card=red]').click(); await sleep(30);
+    eq(back(), '#6b1429', 'red cards');
+    W.document.querySelector('.theme[data-theme=emerald]').click(); await sleep(30);
+    eq(D.dataset.theme, 'emerald', 'a new table theme'); eq(back(), '#6b1429', 'the cards stay red');
+    eq(W.document.querySelectorAll('.cardopt[aria-pressed=true]').length, 1, 'one colour marked');
+    eq(W.document.querySelector('.cardopt[data-card=red]').getAttribute('aria-pressed'), 'true', 'red marked');
+    $('menuClose').click();
+    ok(/dataset\.card/.test(W.document.head.querySelector('script').textContent), 'a head script sets it before the styles');
+    await open(412, 923, null);
+    D = W.document.documentElement;
+    eq(D.dataset.card, 'red', 'saved'); eq(D.dataset.theme, 'emerald', 'theme saved too'); eq(back(), '#6b1429', 'still red after a reload');
+    await open(412, 923);
+  });
+
   await t('M toggles sound; the button says which', async () => {
     eq($('muteBtn').getAttribute('aria-label'), 'Sound off', 'starts muted in tests');
     await key('m'); eq($('muteBtn').getAttribute('aria-label'), 'Sound on', 'on'); eq(S().mute, false, 'saved state');
@@ -697,6 +725,29 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(credit(), 490000, 'no prize');
     ok(/You finished 6th of 6: no prize \(top 2 paid\)/.test(txt('msg')), 'result: ' + txt('msg'));
     checkLayout('sit & go over');
+  });
+
+  await t('tournament 6-max: six at your table, the other 994 elsewhere, every chip accounted for; a later save keeps it', async () => {
+    await open(393, 851, fresh(), false, false);
+    q('.mode[data-go="mtt"]').click(); await idle();
+    eq(q('.mszopt[aria-pressed="true"]').dataset.size, '9', 'nine-handed unless you choose');
+    q('.mszopt[data-size="6"]').click(); await idle();
+    eq(q('.mszopt[aria-pressed="true"]').dataset.size, '6', '6-max chosen');
+    $('start').click(); await idle();
+    const g = S().mtt;
+    eq(g.state, 'running', 'running'); eq(qa('.seat').length, 6, 'six seats'); eq(g.field.st.length, 994, 'the other 994 players');
+    checkLayout('6-max tournament');
+    for (let n = 0; n < 4 && g.state === 'running'; n++) {
+      while (hand().phase === 'betting') await key(W.__vr.E.legal(g.table).canCheck ? 'c' : 'f');
+      await idle();
+      eq(g.field.st.reduce((a, x) => a + x, 0) + g.table.seats.reduce((a, x) => a + x.stack, 0), 1000 * W.__vr.MTT.START, 'chips after hand ' + g.hands);
+      if (g.state === 'running') await click('deal');
+    }
+    W.__vr.save(); await open(393, 851, null);
+    eq(S().mtt.size, 6, 'still 6-max after a reload'); eq(qa('.seat').length, 6, 'six seats after a reload');
+    W.__vr.go('setup', 'mtt'); await idle();
+    ok(qa('.mszopt').every(x => x.disabled), 'the table size is locked while it runs');
+    S().mtt.state = 'done'; S().mtt.place = 994; S().mttSize = 9; W.__vr.save();
   });
 
   await t('tournament: register from the games screen; 1,000 players, nine at your table; every chip accounted for', async () => {

@@ -15,7 +15,7 @@ const STYLES = ['tight', 'loose', 'solid', 'station'];
 
 // ---------- state + storage ----------
 let S = { v: 1, theme: 'velvet', back: 'lattice', mute: false, size: 6, table: null, lastNet: null, mode: 'cash', sng: null, stakes: 'low', sngBuyIn: 10000, sngRebuys: 0, sngPer: 8,
-  sngSize: 6, mtt: null, mttBuyIn: 10000, mttField: 1000, mttPer: 10 };
+  sngSize: 6, mtt: null, mttBuyIn: 10000, mttField: 1000, mttPer: 10, mttSize: 9 };
 // Sit & Go: buy-in and prizes are credit; chips are tournament chips. All in cents.
 // cash game stakes: blinds and what a new opponent sits down with
 const STAKES = { micro: { sb: 50, bb: 100, stack: 50000, name: 'Micro' }, low: { sb: 100, bb: 200, stack: 100000, name: 'Low' },
@@ -86,12 +86,13 @@ function mRank(g) {
 function newMtt() {
   const n = S.mttField, used = new Set(['You']), seats = [{ name: 'You', stack: MTT.START, bot: false }];
   const order = [...STYLES].sort(() => rng() - 0.5);
-  for (let k = 1; k < 9; k++) { const b = newBot(used, MTT.START); b.style = order[(k - 1) % order.length]; seats.push(b); }
+  const size = S.mttSize;
+  for (let k = 1; k < size; k++) { const b = newBot(used, MTT.START); b.style = order[(k - 1) % order.length]; seats.push(b); }
   const t = E.createTable(seats, mBlinds(0));
-  return { state: 'ready', table: t, field: MTT.newField(n - 9, rng), hands: 0, entries: n, buyIn: S.mttBuyIn, per: S.mttPer,
+  return { state: 'ready', table: t, field: MTT.newField(n - size, rng), hands: 0, entries: n, buyIn: S.mttBuyIn, per: S.mttPer, size,
     place: null, prize: 0, lastOut: [], moved: [], itm: false, itmHand: -1, final: false, endedHand: null };
 }
-const mttMatches = g => g.entries === S.mttField && g.buyIn === S.mttBuyIn && g.per === S.mttPer;
+const mttMatches = g => g.entries === S.mttField && g.buyIn === S.mttBuyIn && g.per === S.mttPer && g.size === S.mttSize;
 const okSeat = x => x && typeof x.name === 'string' && Number.isInteger(x.stack) && x.stack >= 0;
 // a hand saved before blinds were stored with it was a cash hand
 function fixHand(t) {
@@ -109,11 +110,12 @@ function fixHand(t) {
 function load() {
   let s = null, raw = null;
   try { raw = localStorage.getItem(KEY); s = JSON.parse(raw); } catch {}
-  if (s && typeof s === 'object') for (const k of ['theme', 'back', 'mute', 'size', 'lastNet', 'mode', 'stakes', 'sngBuyIn', 'sngRebuys', 'sngPer', 'sngSize', 'mttBuyIn', 'mttField', 'mttPer']) if (k in s) S[k] = s[k];
+  if (s && typeof s === 'object') for (const k of ['theme', 'back', 'card', 'mute', 'size', 'lastNet', 'mode', 'stakes', 'sngBuyIn', 'sngRebuys', 'sngPer', 'sngSize', 'mttBuyIn', 'mttField', 'mttPer', 'mttSize']) if (k in s) S[k] = s[k];
   if (s && !('sngSize' in s) && SIZES.includes(s.size)) S.sngSize = s.size;   // before the lobby, one table size served both games
   if (!SIZES.includes(S.sngSize)) S.sngSize = 6;
   if (!MTT.BUYINS.includes(S.mttBuyIn)) S.mttBuyIn = 10000;
   if (!MTT.FIELDS.includes(S.mttField)) S.mttField = 1000;
+  if (![6, 9].includes(S.mttSize)) S.mttSize = 9;
   if (!MTT.PERS.includes(S.mttPer)) S.mttPer = 10;
   if (!STAKES[S.stakes]) S.stakes = 'low';
   if (!BUYINS.includes(S.sngBuyIn)) S.sngBuyIn = 10000;
@@ -144,9 +146,9 @@ function load() {
     if (S.mode === 'sng') fixHand(g.table);
   } else S.sng = null;
   const m = s && s.mtt, okField = f => f && Array.isArray(f.st) && Array.isArray(f.sk) && f.st.length === f.sk.length && f.st.every(x => Number.isInteger(x) && x > 0);
-  if (m && okTable(m.table) && m.table.seats.length === 9 && ['ready', 'running', 'done'].includes(m.state) && okField(m.field) && Number.isInteger(m.hands)
+  if (m && okTable(m.table) && [6, 9].includes(m.table.seats.length) && ['ready', 'running', 'done'].includes(m.state) && okField(m.field) && Number.isInteger(m.hands)
     && MTT.FIELDS.includes(m.entries) && MTT.BUYINS.includes(m.buyIn) && MTT.PERS.includes(m.per)) {
-    S.mtt = m; m.lastOut = []; m.moved = [];
+    S.mtt = m; m.lastOut = []; m.moved = []; m.size = m.table.seats.length;   // saves from before the choice were nine-handed
     if (S.mode === 'mtt') fixHand(m.table);
   } else S.mtt = null;
   giveSkills(S.table); if (S.sng) giveSkills(S.sng.table);   // saves from before skill levels
@@ -720,7 +722,7 @@ function renderControls() {
     dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; fitVal(dl);
   } else if (m) {
     const P = MTT.payouts(S.mttField, S.mttBuyIn);
-    info = [`Tournament${dot}${num(S.mttField)} players`, `Buy-in ${fmt(S.mttBuyIn)}${dot}blinds up every ${S.mttPer} hands`];
+    info = [`Tournament${dot}${num(S.mttField)} players${dot}${S.mttSize}-max`, `Buy-in ${fmt(S.mttBuyIn)}${dot}blinds up every ${S.mttPer} hands`];
     $('dealAsk').textContent = (m.state === 'done' ? `You finished ${ord(m.place)} of ${num(m.entries)}${m.prize ? ': won ' + fmt(m.prize) : ''}${dot}next: ` : '')
       + `${num(S.mttField)} players, ${num(P.paid)} paid, 1st wins ${fmt(P.per[0])}`;
     dl.textContent = m.state === 'done' ? `PLAY AGAIN \u00b7 ${fmt(S.mttBuyIn)}` : `REGISTER ${fmt(S.mttBuyIn)}`; fitVal(dl);
@@ -900,7 +902,7 @@ function finishSng(g) {
 function settleMtt(h) {
   const g = S.mtt, t = g.table, n = t.seats.length;
   const before = g.field.st.length + h.players.filter(Boolean).length;
-  const fieldOut = MTT.step(g.field, mLevelNow(g), rng);
+  const fieldOut = MTT.step(g.field, mLevelNow(g), rng, g.size);
   const fromButton = i => (i - h.button - 1 + n) % n;
   const tableOut = t.seats.map((_, i) => i).filter(i => h.players[i] && t.seats[i].stack === 0 && !t.seats[i].out);
   // everyone out in this hand, at any table: more chips at the start of the hand finishes higher
@@ -1075,9 +1077,23 @@ function go(v, m) {
   if (v === 'table') layout();
   else (v === 'setup' ? $('setup').querySelector('.sbody') : $('home')).scrollTop = 0;
 }
+// once you have folded (or are not in the hand) you can leave: the others finish the hand at once, and it counts as usual
+const sittingOut = () => { const h = H(); return !!h && h.phase === 'betting' && (!h.players[0] || h.players[0].folded); };
+function finishWithoutYou() {
+  const t = T(), h = t.hand;
+  clearTimeout(timer); timer = null;
+  for (let n = 0; n < 500 && h.phase === 'betting'; n++) {
+    const L = E.legal(t), a = botMode === 'passive' ? passive(L) : E.botAction(t, rng);
+    try { E.act(t, a); } catch { E.act(t, passive(L)); }
+  }
+  if (h.phase === 'done') { if (mttMode()) settleMtt(h); else if (sngMode()) settleSng(h); else if (h.players[0]) S.lastNet = h.results[0].net; }
+  revealing = false; busy = false; note = '';
+  save();
+}
 function back() {
   if (view === 'setup') return go('home');
   if (view !== 'table') return;
+  if (sittingOut()) { finishWithoutYou(); return go('home'); }
   if (busy || inPlay()) { note = 'Finish this hand first, then you can leave the table'; message(); return; }
   go('home');
 }
@@ -1122,6 +1138,7 @@ function renderLobby() {
   press('.mbuyopt', b => +b.dataset.buy === S.mttBuyIn, mttRun);
   press('.fieldopt', b => +b.dataset.field === S.mttField, mttRun);
   press('.mperopt', b => +b.dataset.per === S.mttPer, mttRun);
+  press('.mszopt', b => +b.dataset.size === S.mttSize, mttRun);
   const P = MTT.payouts(S.mttField, S.mttBuyIn);
   $('mttNote').textContent = (mttRun ? 'These apply to the next tournament. ' : '')
     + `Pool ${fmt(P.pool)}: the top ${num(P.paid)} are paid. 1st ${fmt(P.per[0])}, 2nd ${fmt(P.per[1])}, 3rd ${fmt(P.per[2])}; at least ${fmt(P.per[P.paid - 1])}.`;
@@ -1164,12 +1181,13 @@ function setSngOpt(buy, rebuys, per = null) {
   save(); pump(false);
   return true;
 }
-function setMttOpt(buy, field, per) {
+function setMttOpt(buy, field, per, size = null) {
   if (S.mtt && S.mtt.state === 'running') return false;
   if (buy != null && MTT.BUYINS.includes(buy)) S.mttBuyIn = buy;
   if (field != null && MTT.FIELDS.includes(field)) S.mttField = field;
   if (per != null && MTT.PERS.includes(per)) S.mttPer = per;
-  if (S.mtt && S.mtt.state === 'ready') S.mtt = newMtt();
+  if (size != null && [6, 9].includes(size)) S.mttSize = size;
+  if (S.mtt && S.mtt.state === 'ready') { S.mtt = newMtt(); if (mttMode()) $('seats').replaceChildren(); }
   save(); pump(false);
   return true;
 }
@@ -1215,11 +1233,15 @@ document.querySelectorAll('.pre').forEach(b => b.addEventListener('click', () =>
 $('deal').onclick = deal;
 $('reset').onclick = () => { if (credit() < (sngMode() ? S.sngBuyIn : mttMode() ? S.mttBuyIn : 1)) doReset(); };
 const THEMES = ['velvet', 'emerald', 'midnight', 'graphite'], BACKS = ['lattice', 'stripes', 'dots', 'river'];
+// the colour of the card backs, chosen apart from the table theme
+const CARDS = ['purple', 'green', 'blue', 'red', 'grey'], CARD_OF = { velvet: 'purple', emerald: 'green', midnight: 'blue', ruby: 'red', graphite: 'grey' };
 function applyTheme() {
   if (!THEMES.includes(S.theme)) S.theme = 'velvet';
   if (!BACKS.includes(S.back)) S.back = 'lattice';
   const d = document.documentElement;
-  d.dataset.theme = S.theme; d.dataset.back = S.back;
+  if (!CARDS.includes(S.card)) S.card = CARD_OF[S.theme] || 'purple';   // before there was a choice the cards took the table's colour
+  d.dataset.theme = S.theme; d.dataset.back = S.back; d.dataset.card = S.card;
+  document.querySelectorAll('.cardopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.card === S.card)));
   document.querySelectorAll('.theme[data-theme]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.theme === S.theme)));
   document.querySelectorAll('.backopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.back === S.back)));
   const meta = document.querySelector('meta[name=theme-color]');
@@ -1227,6 +1249,7 @@ function applyTheme() {
 }
 document.querySelectorAll('.theme[data-theme]').forEach(b => b.addEventListener('click', () => { S.theme = b.dataset.theme; save(); applyTheme(); }));
 document.querySelectorAll('.backopt').forEach(b => b.addEventListener('click', () => { S.back = b.dataset.back; save(); applyTheme(); }));
+document.querySelectorAll('.cardopt').forEach(b => b.addEventListener('click', () => { S.card = b.dataset.card; save(); applyTheme(); }));
 const opt = (sel, fn) => document.querySelectorAll(sel).forEach(b => b.addEventListener('click', () => { fn(b.dataset); renderLobby(); }));
 opt('.stakeopt', d => setStakes(d.stake));
 opt('.buyopt', d => setSngOpt(+d.buy, null));
@@ -1236,6 +1259,7 @@ opt('.sizeopt', d => setSize(+d.size));
 opt('.mbuyopt', d => setMttOpt(+d.buy, null, null));
 opt('.fieldopt', d => setMttOpt(null, +d.field, null));
 opt('.mperopt', d => setMttOpt(null, null, +d.per));
+opt('.mszopt', d => setMttOpt(null, null, null, +d.size));
 document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => go('setup', b.dataset.go)));
 $('start').onclick = startGame;
 $('back').onclick = back;

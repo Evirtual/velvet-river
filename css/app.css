@@ -172,7 +172,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 
 /* bottom panel */
 #panel{flex:none;display:grid;grid-template-columns:1fr 1fr 1fr;width:100%;max-width:560px;margin:0 auto;border-radius:14px;overflow:hidden;background:var(--deep);border:1px solid #f5c45166}
-#panel div{padding:9px 8px 10px;text-align:center;overflow:hidden}
+#panel div{padding:14px 8px 11px;text-align:center;overflow:hidden}
 #panel div+div{border-left:1px solid #f5c45133}
 #panel small{display:block;font:600 11px/1 Rubik;letter-spacing:.16em;text-transform:uppercase;color:color-mix(in srgb,var(--tint) 67%,transparent);margin-bottom:7px}
 #panel b{display:block;font:400 clamp(15px,2.5dvh,20px)/1.1 Bungee,sans-serif;color:var(--gold2);white-space:nowrap;overflow:hidden}
@@ -293,7 +293,6 @@ dialog::backdrop{background:#000a}
 @keyframes modein{from{opacity:0;transform:scale(.94)}}
 .mode:hover{border-color:var(--gold)}
 .mode:active{transform:translateY(3px);box-shadow:0 1px 0 var(--deep),0 4px 12px #0008}
-.mode svg{width:clamp(34px,5dvh,46px);height:clamp(34px,5dvh,46px);fill:none;stroke:var(--gold);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 8px #f5c45155)}
 .mode b{font:400 clamp(18px,2.7dvh,23px)/1.05 Bungee,sans-serif;letter-spacing:.03em;color:var(--gold2)}
 .mode span{font:500 14px/1.3 Rubik;color:var(--dim);text-wrap:balance}
 .mode small{font:600 13px/1.3 Rubik;color:var(--tint);padding:3px 12px;border-radius:999px;background:#0004;border:1px solid #f5c45133}
@@ -306,7 +305,7 @@ dialog::backdrop{background:#000a}
 .sbody p{margin:12px 0 0;text-align:center;font:500 14px/1.4 Rubik;color:var(--dim);text-wrap:pretty}
 .sbody p:empty{display:none}
 .sbody .theme{padding:12px 4px}
-.sfoot{flex:none;display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:10px;border-top:1px solid #f5c45126}
+.sfoot{flex:none;display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:10px;padding-bottom:clamp(12px,2.2dvh,20px);border-top:1px solid #f5c45126}
 .sfoot .ask{margin:0}
 .sfoot .ask:empty{display:none}
 .pays{margin:14px 0 0;border:1px solid #f5c45133;border-radius:12px;background:#0003}
@@ -321,3 +320,52 @@ dialog::backdrop{background:#000a}
 /* a long stack shrinks its text to fit; the line keeps its height, so every seat stays the same size and mirrored seats stay level */
 .nm{line-height:13px}.stk{line-height:15px}.hero .nm{line-height:14px}.hero .stk{line-height:17px}
 @media (min-width:900px) and (min-height:600px){.nm{line-height:15px}.stk{line-height:18px}.hero .nm{line-height:16px}.hero .stk{line-height:20px}}
+/* game cards on the games screen: each with its own art, a glow of its own colour, a light that sweeps across now and then */
+.mode{position:relative;overflow:hidden;isolation:isolate}
+.mode::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(70% 60% at 50% 30%,var(--mg),transparent 70%);opacity:.55}
+.m-cash{--mg:#e7a92c55}.m-sng{--mg:#2fa36e55}.m-mtt{--mg:#f5c45166}
+.mode::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;z-index:1;pointer-events:none;background:linear-gradient(100deg,transparent,#ffffff1c 45%,#ffffff2e 50%,#ffffff1c 55%,transparent);transform:skewX(-18deg);animation:sweep 7s ease-in-out infinite}
+.m-sng::after{animation-delay:2.3s}.m-mtt::after{animation-delay:4.6s}
+@keyframes sweep{0%,72%{left:-60%}100%{left:130%}}
+.mode .art{width:auto;height:clamp(34px,calc(20dvh - 92px),100px);aspect-ratio:3/2;overflow:visible;filter:drop-shadow(0 4px 6px #0007)}
+.art .bob{animation:bob 2.6s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-3px) rotate(-4deg)}}
+.art g,.art path,.art ellipse{transform-box:fill-box;transform-origin:center}
+.art .spark{animation:twinkle 2.4s ease-in-out infinite}.art .spark.s2{animation-delay:1.2s}
+@keyframes twinkle{0%,100%{opacity:.2;transform:scale(.6) rotate(0)}50%{opacity:1;transform:scale(1.1) rotate(45deg)}}
+.art .seatd{animation:seat 3s ease-in-out infinite}
+.art .s0{animation-delay:0.0s}.art .s1{animation-delay:0.5s}.art .s2{animation-delay:1.0s}.art .s3{animation-delay:1.5s}.art .s4{animation-delay:2.0s}.art .s5{animation-delay:2.5s}
+@keyframes seat{0%,30%,100%{filter:none;transform:scale(1)}12%{filter:drop-shadow(0 0 4px #ffe39a);transform:scale(1.18)}}
+.art .dealt{animation:deal 3s ease-in-out infinite}
+@keyframes deal{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+.art .cup{animation:cup 3.2s ease-in-out infinite}
+@keyframes cup{50%{transform:translateY(-2.5px)}}
+.art .shine{animation:shine 3.2s ease-in-out infinite}
+@keyframes shine{0%,60%{opacity:0}75%{opacity:1}100%{opacity:0}}
+.art .tbl{opacity:.75}
+@media (prefers-reduced-motion:reduce){.mode::after,.art *{animation:none!important}}
+/* the games screen ends in the same bar as the table, with your credit in it */
+#homebar{flex:none;display:grid;width:100%;margin-top:clamp(10px,1.8dvh,16px);border-radius:14px;overflow:hidden;background:var(--deep);border:1px solid #f5c45166}
+#homebar div{padding:14px 8px 11px;text-align:center}
+#homebar small{display:block;font:600 11px/1 Rubik;letter-spacing:.16em;text-transform:uppercase;color:color-mix(in srgb,var(--tint) 67%,transparent);margin-bottom:7px}
+#homebar b{display:block;font:400 clamp(15px,2.5dvh,20px)/1.1 Bungee,sans-serif;color:var(--gold2);white-space:nowrap}
+#app:not(.home) #homebar{display:none}
+/* each card's own background: scattered chips, a felt table, rays behind the trophy */
+.mode::before{opacity:1;background-repeat:no-repeat}
+.m-cash::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%23d23b52%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-dasharray%3D%225%206.3%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-dasharray%3D%222.5%203%22%2F%3E%3C%2Fsvg%3E") -14px 62% / 46px no-repeat,url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%232f6fd6%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-dasharray%3D%225%206.3%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-dasharray%3D%222.5%203%22%2F%3E%3C%2Fsvg%3E") calc(100% + 10px) 18% / 40px no-repeat,url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%23e7a92c%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-dasharray%3D%225%206.3%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-dasharray%3D%222.5%203%22%2F%3E%3C%2Fsvg%3E") 88% 108% / 30px no-repeat,url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%237a3fd0%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-dasharray%3D%225%206.3%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-dasharray%3D%222.5%203%22%2F%3E%3C%2Fsvg%3E") 8% -12px / 28px no-repeat,radial-gradient(70% 60% at 50% 30%,#e7a92c40,transparent 70%);opacity:.5}
+.m-sng::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20110%22%3E%3Cellipse%20cx%3D%22100%22%20cy%3D%2255%22%20rx%3D%2296%22%20ry%3D%2251%22%20fill%3D%22none%22%20stroke%3D%22%23f5c451%22%20stroke-width%3D%223%22%2F%3E%3Cellipse%20cx%3D%22100%22%20cy%3D%2255%22%20rx%3D%2286%22%20ry%3D%2243%22%20fill%3D%22%232fa36e%22%2F%3E%3Cellipse%20cx%3D%22100%22%20cy%3D%2255%22%20rx%3D%2270%22%20ry%3D%2230%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%221%22%20stroke-dasharray%3D%224%205%22%2F%3E%3C%2Fsvg%3E") 50% 46% / 150% auto no-repeat,radial-gradient(70% 70% at 50% 45%,#2fa36e40,transparent 70%);opacity:.22}
+.m-mtt::before{background:repeating-conic-gradient(from 0deg at 50% 22%,#f5c45130 0 6deg,transparent 6deg 18deg),radial-gradient(60% 55% at 50% 22%,#f5c45150,transparent 70%);-webkit-mask:radial-gradient(85% 80% at 50% 22%,#000 30%,transparent 75%);mask:radial-gradient(85% 80% at 50% 22%,#000 30%,transparent 75%);opacity:.8}
+@media (prefers-reduced-motion:no-preference){.m-mtt::before{animation:rays 40s linear infinite}}
+@keyframes rays{to{filter:hue-rotate(0deg)}}
+/* each card on its own colour: warm wine for cash, green felt for the Sit & Go, deep blue for the tournament */
+.m-cash{background:radial-gradient(120% 90% at 50% 0,#6b2236,#3a1020 70%)}
+.m-sng{background:radial-gradient(120% 90% at 50% 0,#1f6446,#0e3324 70%)}
+.m-mtt{background:radial-gradient(120% 90% at 50% 0,#22397a,#101c45 70%)}
+.m-sng::before{opacity:.3}
+/* card colour: its own choice, on top of whatever the table theme says */
+[data-card=purple]{--back:#4a1a66}[data-card=green]{--back:#0f4a31}[data-card=blue]{--back:#0d2852}[data-card=red]{--back:#6b1429}[data-card=grey]{--back:#2c313a}
+.themes.five{grid-template-columns:repeat(5,1fr);gap:6px}
+/* label and amount: each line trimmed to its letters (top of the capitals to the baseline), so the three gaps, edge to label, label to amount and amount to edge, are the same size as seen */
+@supports (text-box:trim-both cap alphabetic){#panel div{padding:13px 8px 13.7px}#panel small{text-box:trim-both cap alphabetic;margin-bottom:14.5px}#panel b{text-box:trim-both cap alphabetic;overflow-x:clip;overflow-y:visible}#homebar div{padding:13px 8px 13.7px}#homebar small{text-box:trim-both cap alphabetic;margin-bottom:14.5px}#homebar b{text-box:trim-both cap alphabetic}}
+/* in each cell the label sits at the top and the amount at the bottom: an amount shrunk to fit keeps the same baseline and the same gap below */
+@supports (text-box:trim-both cap alphabetic){#panel>div{display:flex;flex-direction:column;justify-content:space-between}}

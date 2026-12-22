@@ -21,11 +21,11 @@ your device under its own storage key (`velvetRiver6`), separate from Nightcap 2
   with 1,500.00 tournament chips; blinds rise every 8 hands (6 heads-up, 10 at 9 players), with an ante from
   level 6. Places are kept as players are knocked out; your prize goes to your credit once your place is known.
   It waits where you left it if you go back to the games.
-- Tournament: 1,000, 5,000 or 10,000 players at nine-handed tables; buy-in 10.00, 50.00, 100.00 or 500.00; blinds
+- Tournament: 1,000, 5,000 or 10,000 players at six- or nine-handed tables (your choice); buy-in 10.00, 50.00, 100.00 or 500.00; blinds
   up every 6, 10 or 15 hands from 100.00 / 200.00, antes from level 3; 20,000.00 starting chips. About 15% are paid
   (at least 1.5 buy-ins; places 10 and below in bands), and the whole pool is paid out. Your table is played by the
   real computer players; the other tables by a light model of them (`js/mtt.js`), tuned against tournaments played
-  by the full bots at every table. Players from broken tables fill empty seats; the last nine play a final table.
+  by the full bots at every table. Players from broken tables fill empty seats; the last six or nine play a final table.
 - Opponents have a style (Tight, Solid, Loose, Caller) and a random skill level: Beginner, Regular or Expert,
   shown as one to three dots under each robot's screen and listed in the Menu. All of them decide only from what
   is on the table. In the engine test (2,400 bot-only hands) experts win most and beginners lose most.

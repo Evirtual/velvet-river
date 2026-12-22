@@ -63,14 +63,14 @@ const MTT = (() => {
     f.st[i] = f.st[last]; f.sk[i] = f.sk[last]; f.st.pop(); f.sk.pop();
     return { stack, skill };
   }
-  // one hand at every other table; returns the stacks the busted players started the hand with
-  function step(f, k, rnd) {
+  // one hand at every other table (size players to a table); returns the stacks the busted players started the hand with
+  function step(f, k, rnd, size = 9) {
     const n = f.st.length;
     if (n < 2) return [];
     const [sb, bb, ante] = level(k);
     const ord = Array.from({ length: n }, (_, i) => i);
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const x = ord[i]; ord[i] = ord[j]; ord[j] = x; }
-    const before = f.st.slice(), nt = Math.ceil(n / 9), st = f.st, sk = f.sk;
+    const before = f.st.slice(), nt = Math.ceil(n / size), st = f.st, sk = f.sk;
     for (let k = 0; k < nt; k++) {
       const tab = []; for (let i = k; i < n; i += nt) tab.push(ord[i]);
       const m = tab.length; if (m < 2) continue;

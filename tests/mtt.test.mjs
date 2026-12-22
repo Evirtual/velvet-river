@@ -37,6 +37,17 @@ test('the other tables: chips are never made or lost, and players are knocked ou
   assert.ok(out > 400, `about half of a field is out by hand 30 and more after: ${out} out by 120`);
 });
 
+test('six-handed tables: chips are kept, and more tables means more hands played each round', () => {
+  const f6 = M.newField(994, rnd), f9 = M.newField(994, rnd), total = 994 * M.START;
+  let o6 = 0, o9 = 0;
+  for (let h = 0; h < 60; h++) {
+    o6 += M.step(f6, Math.floor(h / 10), rnd, 6).length; o9 += M.step(f9, Math.floor(h / 10), rnd, 9).length;
+    assert.equal(f6.st.reduce((x, y) => x + y, 0), total, 'six-handed chips after hand ' + h);
+  }
+  assert.equal(f6.st.length + o6, 994, 'everyone is either in or counted out');
+  assert.ok(o6 > 0 && o9 > 0, 'players are knocked out at both sizes: ' + o6 + ' and ' + o9);
+});
+
 test('a player who moves to your table takes their chips with them', () => {
   const f = M.newField(20, rnd); f.st[5] = 12345;
   const before = f.st.reduce((a, b) => a + b, 0);
