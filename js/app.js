@@ -370,7 +370,8 @@ function layout() {
   fitAll();
   centreBoard(cy);
 }
-// The board's cards sit halfway between the seats above them and the seats below them (only seats the cards
+// The board's cards sit a little below halfway between the seats above them and the seats below them (the free room
+// splits 58 : 42, so the pot and level line above have room and the table looks balanced) (only seats the cards
 // reach across count), so they never hug the heads below while there is room above. The pot stays 8px clear of
 // any seat it reaches across.
 function centreBoard(cy) {
@@ -381,7 +382,8 @@ function centreBoard(cy) {
   const rs = seats.map(R), up = rs.filter(s => across(bd, s) && s.b <= mid), dn = rs.filter(s => across(bd, s) && s.t >= mid);
   if (!up.length || !dn.length) return;
   const above = Math.max(...up.map(s => s.b)), below = Math.min(...dn.map(s => s.t));
-  let shift = ((above + below) / 2) - mid;
+  const free = (below - above) - (bd.b - bd.t);
+  let shift = (above + free * 0.58) - bd.t;
   // the pot (above the board) may not come closer than 8px to a seat it reaches across
   const potRoof = Math.max(0, ...rs.filter(s => across(pt, s) && s.b <= pt.t + 1).map(s => s.b));
   shift = Math.max(shift, potRoof + 8 - pt.t);

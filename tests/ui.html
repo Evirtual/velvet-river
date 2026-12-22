@@ -89,7 +89,7 @@ function checkLayout(label) {
   ok(d.scrollHeight <= vh && d.scrollWidth <= vw, `${label}: page scrolls (${d.scrollWidth}x${d.scrollHeight} in ${vw}x${vh})`);
   const view = { left: 0, top: 0, right: vw, bottom: vh };
   const parts = ['.top', '#table', '#msg', '#controls', '#panel'].map(s => [s, rect(q(s))]);
-  // the board halfway between the seats above and below that its cards reach across, unless the pot would then come
+  // the board a little below halfway (58 : 42) between the seats above and below that its cards reach across, unless the pot would then come
   // within 8px of a seat; with no such seats on a side (heads-up), pot and board sit in the middle of the felt
   { const bd = rect(q('#board')), pt = rect(q('#pot')), seats = qa('#seats>*').slice(1).filter(e => e.offsetParent).map(rect);
     const across = (a, s) => s.left < a.right && s.right > a.left, m = (bd.top + bd.bottom) / 2;
@@ -97,7 +97,7 @@ function checkLayout(label) {
     if (up.length && dn.length) {
       const ga = bd.top - Math.max(...up.map(s => s.bottom)), gb = Math.min(...dn.map(s => s.top)) - bd.bottom;
       const potRoof = Math.max(0, ...seats.filter(s => across(pt, s) && s.bottom <= pt.top + 1).map(s => s.bottom));
-      ok(Math.abs(ga - gb) <= 1.5 || Math.abs(pt.top - potRoof - 8) <= 1.5 || gb <= 8.5, `${label}: board is ${ga.toFixed(0)}px below the seats above it and ${gb.toFixed(0)}px above the seats below`);
+      ok(Math.abs(ga / (ga + gb) - 0.58) <= 0.03 || Math.abs(pt.top - potRoof - 8) <= 1.5 || gb <= 8.5, `${label}: board is ${ga.toFixed(0)}px below the seats above it and ${gb.toFixed(0)}px above the seats below`);
     } else { const f = rect(q('.felt')), off = (pt.top + bd.bottom) / 2 - (f.top + f.bottom) / 2;
       const seatGap = Math.min(...qa('.seat').map(s => { const r = rect(s); return r.top >= bd.bottom ? r.top - bd.bottom : r.bottom <= pt.top ? pt.top - r.bottom : Infinity; }));
       ok(Math.abs(off) <= 2 || seatGap <= 8, `${label}: board is ${off.toFixed(0)}px off the felt's middle with room to spare`); } }
@@ -949,7 +949,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     for (const c of seen) ok(c.down && (!c.facing || c.op === 0), `${c.code} could be seen face up as it was dealt: ${JSON.stringify(c)}`);
   });
 
-  await t('the board sits halfway between the seats above and below it, and a winning card lifts clear of the pot and level line', async () => {
+  await t('the board sits a little below halfway (58 : 42) between the seats above and below it, and a winning card lifts clear of the pot and level line', async () => {
     const R = e => e.getBoundingClientRect();
     for (const [w, h, size] of [[412, 923, 6], [375, 812, 6], [375, 812, 9], [355, 640, 9]]) {
       await open(w, h, fresh({ size }));
@@ -959,8 +959,8 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       const ga = bd.top - Math.max(...up.map(s => s.bottom)), gb = Math.min(...dn.map(s => s.top)) - bd.bottom;
       const potRoof = Math.max(0, ...seats.filter(s => across(pt, s) && s.bottom <= pt.top + 1).map(s => s.bottom));
       ok(gb >= 8, `${w}x${h} ${size} seats: the board is ${gb.toFixed(1)}px from the seats below`);
-      // halfway, unless the pot would then come within 8px of a seat above it
-      ok(Math.abs(ga - gb) <= 1.5 || Math.abs(pt.top - potRoof - 8) <= 1.5, `${w}x${h} ${size} seats: ${ga.toFixed(1)}px above the board, ${gb.toFixed(1)}px below`);
+      // 58 : 42, unless the pot would then come within 8px of a seat above it
+      ok(Math.abs(ga / (ga + gb) - 0.58) <= 0.03 || Math.abs(pt.top - potRoof - 8) <= 1.5, `${w}x${h} ${size} seats: ${ga.toFixed(1)}px above the board, ${gb.toFixed(1)}px below`);
       ok(pt.top - potRoof >= 7.5, `${w}x${h} ${size} seats: the pot is ${(pt.top - potRoof).toFixed(1)}px from a seat`);
     }
     await open(375, 812);
