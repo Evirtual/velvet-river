@@ -961,6 +961,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       ok(gb >= 8, `${w}x${h} ${size} seats: the board is ${gb.toFixed(1)}px from the seats below`);
       // 58 : 42, unless the pot would then come within 8px of a seat above it
       ok(Math.abs(ga / (ga + gb) - 0.58) <= 0.03 || Math.abs(pt.top - potRoof - 8) <= 1.5, `${w}x${h} ${size} seats: ${ga.toFixed(1)}px above the board, ${gb.toFixed(1)}px below`);
+      { const tr = R($('toast')), off = (tr.top + tr.bottom) / 2 - (bd.top + bd.bottom) / 2; ok(Math.abs(off) <= 1.5, `${w}x${h} ${size} seats: the pop-up pill is ${off.toFixed(1)}px off the cards' row`); }
       ok(pt.top - potRoof >= 7.5, `${w}x${h} ${size} seats: the pot is ${(pt.top - potRoof).toFixed(1)}px from a seat`);
     }
     await open(375, 812);

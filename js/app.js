@@ -325,6 +325,9 @@ function layout() {
   const boxes = [...$('seats').children];
   if (!boxes.length) return;
   // the tallest seat sets the room: an empty seat (one that is out of a tournament) is shorter than the rest
+  // robot faces grow up to 30% bigger, as far as the seat's own width allows (the face may not reach past the seat's left edge,
+  // so the seats and the board keep their places)
+  st.setProperty('--avk', clamp((sw / 2 - sc * 0.13) / (sc * 1.18), 1, 1.3).toFixed(3));
   const others = boxes.slice(1), sH = Math.max(...others.map(b => b.offsetHeight)), sW = Math.max(...others.map(b => b.offsetWidth)), hH = boxes[0].offsetHeight;
   // a winning card lifts by an eighth of its width: the top seats leave room for it inside the table
   const T0 = 2 + Math.ceil(sc * 0.13);
@@ -369,6 +372,8 @@ function layout() {
   st.setProperty('--fi', `${Math.round(T0 + sH * 0.45)}px ${Math.round(fx)}px ${Math.round(hH * 0.45)}px`);
   fitAll();
   centreBoard(cy);
+  // the game's pop-up pills sit level with the board's cards, not with the pot and cards together
+  { const t = tb.getBoundingClientRect().top, b = $('board').getBoundingClientRect(); st.setProperty('--by', ((b.top + b.bottom) / 2 - t) + 'px'); }
 }
 // The board's cards sit a little below halfway between the seats above them and the seats below them (the free room
 // splits 58 : 42, so the pot and level line above have room and the table looks balanced) (only seats the cards

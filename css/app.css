@@ -29,7 +29,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 /* header: one button each side, name in the middle */
 .top{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;height:40px;flex:none}
 /* what you are playing: pops up over the table when it changes, then fades; always written in the Menu */
-#toast{position:absolute;left:50%;top:var(--cy,47%);z-index:4;transform:translate(-50%,-50%) scale(.85);opacity:0;pointer-events:none;
+#toast{position:absolute;left:50%;top:var(--by,var(--cy,47%));z-index:4;transform:translate(-50%,-50%) scale(.85);opacity:0;pointer-events:none;
   display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 20px 11px;border-radius:16px;white-space:nowrap;
   background:color-mix(in srgb,var(--deep) 92%,transparent);border:1px solid #f5c45188;box-shadow:0 8px 28px #000a,0 0 22px #f5c45133;
   transition:opacity .3s,transform .35s cubic-bezier(.2,.9,.3,1.3)}
@@ -394,3 +394,5 @@ dialog::backdrop{background:#000a}
 @media (hover:none) and (pointer:coarse){.act small,.keys{display:none}}
 /* a winning card lifts by 12% of its width: the board keeps that much room, plus 6px, under the pot and the level line */
 #board{margin-top:calc(var(--bc)*.12 + 6px)}
+/* opponents' faces up to 30% bigger (--avk, set by the layout from the seat width); they grow up and to the left, so the cards beside them and the name plate below keep their places */
+.av{left:calc(50% - var(--sc)*(.13 + 1.18*var(--avk,1)));top:calc(var(--sc)*(1.21 - 1.02*var(--avk,1)));width:calc(var(--sc)*1.18*var(--avk,1));height:calc(var(--sc)*1.02*var(--avk,1))}
