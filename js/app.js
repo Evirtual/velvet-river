@@ -44,6 +44,8 @@ const levelNo = g => Math.min(SNG.levels.length - 1, Math.floor(g.hands / perOf(
 const blindsAt = k => { const [sb, bb, ante] = SNG.levels[k]; return { sb, bb, ante }; };
 let busy = false, timer = null, fast = false, note = '', saveFailed = false, revealing = false;
 let rig = null, script = [], botMode = null, amt = 0, amtKey = '';
+// a move chosen before your turn: { kind: 'checkfold' | 'check' | 'call' | 'callany', amt, hand }
+let preAct = null;
 
 function newBot(used, stack = stake().stack) {
   const free = NAMES.filter(n => !used.has(n));
@@ -495,7 +497,9 @@ function renderTable(anim) {
     setTimeout(cardSound, tm + 120);
     setTimeout(() => s.classList.remove('in'), tm + 450);   // even if the page runs animations late
     if (faceUp && s.dataset.code) {
-      s.classList.add('down');
+      // it lands face down: turned at once, never seen turning, so its face can't show before the flip
+      const cd = s.firstElementChild; cd.style.transition = 'none';
+      s.classList.add('down'); void cd.offsetWidth; cd.style.transition = '';
       const at = tm + 340;
       setTimeout(() => s.classList.remove('down'), at);
       flipEnd = Math.max(flipEnd, at + 430);
@@ -647,6 +651,7 @@ function message() {
   if (h.phase === 'betting') {
     const L = E.legal(t), last = h.log[h.log.length - 1];
     if (h.toAct === 0 && !busy) return setMsg((note ? note + ' \u00b7 ' : '') + (L.canCheck ? 'Your turn: check or bet' : `Your turn: ${fmt(L.toCall)} to call` + (L.toCall === t.seats[0].stack ? ' (all-in)' : '')), 'gold');
+    if (preAct && h.toAct !== 0) return setMsg(`${preName(preAct)} chosen: played when your turn comes`, 'gold');
     if (last && last.street !== h.street) return setMsg(`${STREET[h.street]}: ${who(h.toAct)} to act`);
     return setMsg(last ? describe(last) : '');
   }
@@ -689,6 +694,23 @@ function presetTo(kind, L) {
     : L.currentBet + (kind === 'half' ? pot / 2 : pot);
   return clamp(Math.round(x), L.minTo, L.maxTo);
 }
+// while the others act you can choose your move ahead: what you would owe now, seen from your own seat
+function myView() {
+  const t = T(), h = t.hand;
+  if (!h || h.phase !== 'betting' || h.toAct === 0) return null;
+  const p = h.players[0], s = t.seats[0];
+  if (!p || p.folded || p.allIn || !s.stack) return null;
+  const toCall = Math.min(Math.max(0, h.currentBet - p.bet), s.stack);
+  return { toCall, canCheck: toCall === 0, allIn: toCall >= s.stack };
+}
+const preName = p => p.kind === 'checkfold' ? 'Check / Fold' : p.kind === 'check' ? 'Check' : p.kind === 'callany' ? 'Call any' : `Call ${fmt(p.amt)}`;
+function togglePre(btn) {
+  const v = myView(), h = H(); if (!v) return;
+  const kind = btn === 'fold' ? 'checkfold' : btn === 'raise' ? 'callany' : v.canCheck ? 'check' : 'call';
+  preAct = preAct && preAct.kind === kind ? null : { kind, amt: v.toCall, hand: h.no };
+  note = '';
+  renderControls(); message();
+}
 function renderControls() {
   const t = T(), h = t.hand, betting = !!(h && h.phase === 'betting');
   const g = sngMode() ? S.sng : null, m = mttMode() ? S.mtt : null, buy = m ? S.mttBuyIn : S.sngBuyIn;
@@ -704,6 +726,18 @@ function renderControls() {
   }
   const mine = betting && h.toAct === 0 && !busy, L = mine ? E.legal(t) : null;
   for (const b of document.querySelectorAll('#actCtl button')) b.disabled = !mine;
+  const v = mine ? null : myView();
+  // the choice lasts this hand while you are still in it; at your turn it stays for the turn to play it
+  if (preAct && (!betting || preAct.hand !== h.no || (!v && h.toAct !== 0))) preAct = null;
+  // a bet changed what you chose: the choice comes off, and you are told
+  if (preAct && v && ((preAct.kind === 'check' && !v.canCheck) || (preAct.kind === 'call' && v.toCall !== preAct.amt))) {
+    note = `The bet went up: your ${preName(preAct)} is off`; preAct = null;
+  }
+  $('actCtl').classList.toggle('ahead', !!v);
+  for (const id of ['fold', 'call', 'raise']) {
+    const b = $(id), k = id === 'fold' ? 'checkfold' : id === 'raise' ? 'callany' : (v && v.canCheck ? 'check' : 'call');
+    if (v) { b.disabled = false; b.setAttribute('aria-pressed', String(!!preAct && preAct.kind === k)); } else b.removeAttribute('aria-pressed');
+  }
   $('amt').disabled = !mine || !L.canRaise;
   const setLbl = (id, s) => { const sp = $(id).firstElementChild; if (sp.textContent !== s) { sp.textContent = s; fitVal(sp); } };
   if (L) {
@@ -718,9 +752,14 @@ function renderControls() {
     $('raise').title = L.canRaise ? '' : L.maxTo <= L.currentBet ? 'You don\u2019t have chips beyond a call' : 'The betting isn\u2019t open to you: you can call or fold';
     for (const b of document.querySelectorAll('.pre')) b.disabled = !L.canRaise;
     $('dn').disabled = !L.canRaise || amt <= L.minTo; $('up').disabled = !L.canRaise || amt >= L.maxTo;
+  } else if (v) {
+    setLbl('fold', v.canCheck ? 'Check / Fold' : 'Fold');
+    setLbl('call', v.canCheck ? 'Check' : v.allIn ? `All-in ${fmt(v.toCall)}` : `Call ${fmt(v.toCall)}`);
+    setLbl('raise', 'Call any');
   } else if (betting) {
     setLbl('call', 'Check'); setLbl('raise', 'Raise');
   }
+  if (!v) setLbl('fold', 'Fold');
   $('deal').disabled = busy;
   const dl = $('deal');
   const sizeName = n => n === 2 ? 'Heads-up' : n + '-max', dot = ' \u00b7 ';
@@ -843,6 +882,18 @@ function pump(anim = true) {
     busy = false;
     const ended = revealing; revealing = false;
     renderTable(false); refreshSeats(); renderControls(); message();
+    // your turn has come and you chose ahead: that move is played, if it still means what it said
+    if (h && h.phase === 'betting' && h.toAct === 0 && preAct) {
+      const L = E.legal(T()), p = preAct; preAct = null;
+      const a = p.kind === 'checkfold' ? (L.canCheck ? { type: 'check' } : { type: 'fold' }) : p.kind === 'callany' ? passive(L)
+        : p.kind === 'check' && L.canCheck ? { type: 'check' } : p.kind === 'call' && L.toCall === p.amt ? { type: 'call' } : null;
+      if (a) {
+        busy = true; renderControls();
+        timer = setTimeout(() => { timer = null; busy = false; const hh = H(); if (hh === h && hh.phase === 'betting' && hh.toAct === 0) doAct(a); else { renderControls(); message(); } }, fast ? 0 : 260);
+        return;
+      }
+      note = `The bet changed: your ${preName(p)} is off`; renderControls(); message();
+    }
     if (ended) payoutMotion(h);
     if (ended && h.results[0]) {
       const r = h.results[0];
@@ -950,6 +1001,41 @@ function heroRebuy() {
   note = `You rebuy for ${fmt(g.buyIn)}: ${fmt(SNG.chips)} chips (${me.rebuys} of ${g.rebuys} rebuys used) \u00b7 prize pool ${fmt(g.buyIn * g.entries)}`;
   save(); pump(false);
 }
+// quitting a Sit & Go or tournament: you are out now, in the lowest place still open, and paid what that place pays
+function quitOutcome() {
+  const k = setupMode;
+  if (k === 'sng' && S.sng && S.sng.state === 'running') {
+    const g = S.sng, place = g.table.seats.filter(E.canPlay).length + (g.offer ? 1 : 0);
+    return { k, g, place, of: g.size, prize: prizesFor(g)[place - 1] || 0, chips: g.table.seats[0].stack, name: 'Sit & Go' };
+  }
+  if (k === 'mtt' && S.mtt && S.mtt.state === 'running') {
+    const g = S.mtt, place = mLeft(g);
+    return { k, g, place, of: g.entries, prize: MTT.prizeFor(g.entries, g.buyIn, place), chips: g.table.seats[0].stack, name: 'tournament' };
+  }
+  return null;
+}
+function askQuit() {
+  const q = quitOutcome();
+  if (!q || busy || inPlay()) return;
+  $('quitTitle').textContent = `Quit this ${q.name}?`;
+  $('quitText').textContent = `You leave with your ${fmt(q.chips)} chips still in play and finish ${ord(q.place)} of ${num(q.of)}: `
+    + (q.prize ? `${fmt(q.prize)} is added to your credit.` : `no prize, and the ${fmt(q.g.buyIn)} buy-in is not returned.`);
+  $('quitDlg').showModal();
+}
+function doQuit() {
+  const q = quitOutcome();
+  $('quitDlg').close();
+  if (!q || busy || inPlay()) return;
+  const me = q.g.table.seats[0];
+  me.out = true; me.place = q.place;
+  if (q.k === 'sng') { q.g.offer = false; q.g.out.push({ seat: 0, name: 'You', place: q.place }); finishSng(q.g); }
+  else finishMtt(q.g, q.place);
+  q.g.endedHand = -1;
+  // the result is said right here, above the button for the next one
+  const said = `You quit and finished ${ord(q.place)} of ${num(q.of)}: ` + (q.prize ? `${fmt(q.prize)} added to your credit` : 'no prize');
+  save(); renderLobby();
+  $('startAsk').textContent = said + '. ' + $('startAsk').textContent;
+}
 function heroLeave() {
   const g = S.sng;
   if (!sngMode() || !g.offer || busy) return;
@@ -964,12 +1050,17 @@ function heroLeave() {
 }
 function humanAct(kind) {
   const t = T(), h = t.hand;
+  if (myView()) return togglePre(kind);
   if (busy || !h || h.phase !== 'betting' || h.toAct !== 0) return;
   const L = E.legal(t);
   let a;
   if (kind === 'fold') a = { type: 'fold' };
   else if (kind === 'call') a = passive(L);
   else { if (!L.canRaise) return; a = { type: 'raise', to: clamp(amt, L.minTo, L.maxTo) }; }
+  doAct(a);
+}
+function doAct(a) {
+  const t = T();
   E.act(t, a);
   note = '';
   actSound(a, t, 0, .7);
@@ -1163,6 +1254,7 @@ function renderLobby() {
   const btn = $('start'), short = k !== 'cash' && !run && c < buy;
   btn.textContent = run ? 'BACK TO THE TABLE' : k === 'cash' ? 'SIT DOWN' : `${k === 'mtt' ? 'REGISTER' : 'BUY IN'} ${fmt(buy)}`;
   btn.disabled = short;
+  const qb = $('quit'); qb.hidden = !run; qb.textContent = k === 'mtt' ? 'Quit this tournament' : 'Quit this Sit & Go';
   $('startAsk').textContent = run ? (k === 'mtt' ? `Level ${mLevel(m) + 1}${dot}${num(mLeft(m))} of ${num(m.entries)} left${dot}your chips ${fmt(m.table.seats[0].stack)}`
       : `Level ${levelNo(g) + 1}${dot}${t0left()} of ${g.size} left${dot}your chips ${fmt(g.table.seats[0].stack)}`)
     : short ? `The buy-in is ${fmt(buy)} and you have ${fmt(c)}. You can reset your credit in the Menu.`
@@ -1276,6 +1368,9 @@ opt('.mperopt', d => setMttOpt(null, null, +d.per));
 opt('.mszopt', d => setMttOpt(null, null, null, +d.size));
 document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => go('setup', b.dataset.go)));
 $('start').onclick = startGame;
+$('quit').onclick = askQuit;
+$('quitYes').onclick = doQuit;
+$('quitNo').onclick = () => $('quitDlg').close();
 $('back').onclick = back;
 $('rebuy').onclick = heroRebuy;
 $('leave').onclick = heroLeave;

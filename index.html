@@ -116,6 +116,7 @@
       <div class="sfoot">
         <p class="ask" id="startAsk"></p>
         <button class="deal" id="start">START</button>
+        <button class="quit" id="quit" hidden>Quit this game</button>
       </div>
     </div>
   </section>
@@ -178,6 +179,16 @@
 
 <div id="fx" aria-hidden="true"></div>
 
+<dialog id="quitDlg" aria-labelledby="quitTitle">
+  <div class="sheet qsheet">
+    <h2 id="quitTitle">Quit?</h2>
+    <p id="quitText"></p>
+    <div class="qbtns">
+      <button class="deal" id="quitNo">KEEP PLAYING</button>
+      <button class="quit" id="quitYes">Quit</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="menu" aria-labelledby="menuTitle">
   <div class="sheet">
     <button class="close" id="menuClose" aria-label="Close">&times;</button>

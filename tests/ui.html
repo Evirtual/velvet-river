@@ -855,6 +855,92 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     });
   }
 
+  // choosing your move before your turn: the buttons stay live while the others act
+  const until = async (f, what, max = 9000) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > max) throw new Error('timed out waiting for ' + what); await sleep(15); } };
+  await t('before your turn the buttons choose your move ahead: Call any is played when your turn comes', async () => {
+    await open(412, 923, fresh(), true);
+    W.__vr.rig(ACES(6)); W.__vr.script([]); $('deal').click();
+    await until(() => $('actCtl').classList.contains('ahead'), 'the buttons to be live before your turn');
+    ok(hand().toAct !== 0, 'it is not your turn yet');
+    ok(['fold', 'call', 'raise'].every(id => !$(id).disabled), 'Fold, Call and Call any can be pressed while the others act');
+    eq(txt('raise').replace(/R$/, ''), 'Call any', 'the third button is Call any');
+    $('raise').click(); await sleep(30);
+    eq($('raise').getAttribute('aria-pressed'), 'true', 'Call any is shown as chosen');
+    ok(/Call any chosen/.test(txt('msg')), 'the message says what you chose: ' + txt('msg'));
+    $('raise').click(); await sleep(30);
+    eq($('raise').getAttribute('aria-pressed'), 'false', 'a second press takes it off');
+    $('raise').click(); await sleep(30);
+    await idle(20000);
+    ok(hand().log.some(e => e.seat === 0 && e.street === 'preflop' && e.type === 'call'), 'you called when your turn came: ' + JSON.stringify(hand().log.filter(e => e.seat === 0)));
+  });
+  await t('a chosen Call is taken off, and you are told, when someone raises before your turn', async () => {
+    await open(412, 923, fresh(), true);
+    W.__vr.rig(ACES(6)); W.__vr.script(['raise:all']); $('deal').click();
+    await until(() => $('actCtl').classList.contains('ahead'), 'the buttons to be live before your turn');
+    ok(/^Call /.test(txt('call')), 'the middle button offers the call: ' + txt('call'));
+    $('call').click(); await sleep(30);
+    eq($('call').getAttribute('aria-pressed'), 'true', 'Call is chosen');
+    await idle(20000);
+    eq(hand().toAct, 0, 'your turn waits for you');
+    ok(!hand().log.some(e => e.seat === 0 && e.street === 'preflop' && (e.type === 'call' || e.type === 'fold')), 'nothing was played for you');
+    ok(/your Call [\d,.]+ is off/.test(txt('msg')), 'you are told the Call is off: ' + txt('msg'));
+    ok(!$('actCtl').classList.contains('ahead') && $('call').getAttribute('aria-pressed') == null, 'the buttons are your turn\u2019s own again');
+  });
+  await t('Check / Fold checks when it is free and folds when there is a bet', async () => {
+    await open(412, 923, fresh(), true);
+    W.__vr.rig(ACES(6)); W.__vr.script([]); $('deal').click();
+    await until(() => $('actCtl').classList.contains('ahead'), 'the buttons to be live before your turn');
+    eq(txt('fold').replace(/F$/, ''), 'Fold', 'facing the big blind it reads Fold');
+    $('fold').click(); await sleep(30);
+    await idle(20000);
+    ok(hand().players[0].folded || hand().phase !== 'betting', 'you folded when your turn came');
+  });
+  await t('quit a Sit & Go between hands: the confirmation says the place and prize, then a new one can start', async () => {
+    await open(393, 851, fresh(), false, false);
+    q('.mode[data-go="sng"]').click(); await idle();
+    ok($('quit').hidden, 'no Quit before a Sit & Go has started');
+    $('start').click(); await idle();
+    const g = S().sng, paid = credit();
+    eq(g.state, 'running', 'running');
+    while (hand().phase === 'betting') await key('f');
+    await idle();
+    $('back').click(); await idle();
+    q('.mode[data-go="sng"]').click(); await idle();
+    eq(txt('start'), 'BACK TO THE TABLE', 'back to the running one');
+    ok(!$('quit').hidden && txt('quit') === 'Quit this Sit & Go', 'Quit is offered: ' + txt('quit'));
+    $('quit').click(); await sleep(30);
+    ok($('quitDlg').open, 'a confirmation opens');
+    const left = g.table.seats.filter(W.__vr.E.canPlay).length;
+    ok(new RegExp(`finish ${left}(st|nd|rd|th) of ${g.size}`).test(txt('quitText')), 'it names your place: ' + txt('quitText'));
+    $('quitNo').click(); await sleep(30);
+    ok(!$('quitDlg').open && g.state === 'running', 'Keep playing changes nothing');
+    $('quit').click(); await sleep(30); $('quitYes').click(); await idle();
+    eq(g.state, 'done', 'the Sit & Go is over for you'); eq(g.place, left, 'finished in the lowest place still open');
+    eq(credit(), paid + g.prize, 'credit gets the prize for that place, and nothing else');
+    ok(/^You quit and finished/.test(txt('startAsk')), 'the result is said: ' + txt('startAsk'));
+    ok($('quit').hidden && /^BUY IN/.test(txt('start')), 'a new one can be bought: ' + txt('start'));
+    $('start').click(); await idle();
+    ok(S().sng.state === 'running' && S().sng !== g, 'a new Sit & Go is running');
+  });
+
+  await t('a board card never shows its face before it flips: it lands face down, already turned, and every animation name is used once', async () => {
+    const names = [];
+    for (const sh of W.document.styleSheets) { let rules; try { rules = sh.cssRules; } catch { continue; } /* a font sheet from another site can't be read */ for (const r of rules) if (r.type === CSSRule.KEYFRAMES_RULE) names.push(r.name); }
+    const dup = names.filter((x, i) => names.indexOf(x) !== i);
+    eq(dup.join(','), '', 'animation names defined twice (the later one replaces the earlier)');
+    await open(412, 923, fresh(), true);
+    const seen = [];
+    const mo = new W.MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.classList && n.classList.contains('slot') && n.dataset.code) {
+      const cd = n.firstElementChild, tr = W.getComputedStyle(cd).transform, m3 = new W.DOMMatrix(tr === 'none' ? undefined : tr);
+      seen.push({ code: n.dataset.code, down: n.classList.contains('down'), facing: m3.m11 > 0, op: +W.getComputedStyle(n).opacity }); } });
+    mo.observe($('board'), { childList: true, subtree: true });
+    W.__vr.rig(ACES(6)); W.__vr.script([]); $('deal').click(); await idle(20000);
+    await key('c'); await idle(20000);
+    mo.disconnect();
+    ok(seen.length >= 3, 'the flop was dealt: ' + seen.length);
+    for (const c of seen) ok(c.down && (!c.facing || c.op === 0), `${c.code} could be seen face up as it was dealt: ${JSON.stringify(c)}`);
+  });
+
   restore();
   const pass = results.filter(Boolean).length;
   const sum = document.getElementById('sum');

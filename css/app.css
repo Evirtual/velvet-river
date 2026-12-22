@@ -336,8 +336,8 @@ dialog::backdrop{background:#000a}
 .art .seatd{animation:seat 3s ease-in-out infinite}
 .art .s0{animation-delay:0.0s}.art .s1{animation-delay:0.5s}.art .s2{animation-delay:1.0s}.art .s3{animation-delay:1.5s}.art .s4{animation-delay:2.0s}.art .s5{animation-delay:2.5s}
 @keyframes seat{0%,30%,100%{filter:none;transform:scale(1)}12%{filter:drop-shadow(0 0 4px #ffe39a);transform:scale(1.18)}}
-.art .dealt{animation:deal 3s ease-in-out infinite}
-@keyframes deal{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+.art .dealt{animation:artbob 3s ease-in-out infinite}
+@keyframes artbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
 .art .cup{animation:cup 3.2s ease-in-out infinite}
 @keyframes cup{50%{transform:translateY(-2.5px)}}
 .art .shine{animation:shine 3.2s ease-in-out infinite}
@@ -380,3 +380,13 @@ dialog::backdrop{background:#000a}
 .top .tright{display:flex;gap:4px;justify-self:end}#app.home #rulesBtn{display:none}
 /* the games screen has one button each side, so the title can be bigger there */
 #app.home .brand{font-size:clamp(14px,calc((100cqw - 116px) / 8.26),24px)}
+/* quitting a Sit & Go or tournament: a plain secondary button, and a short confirmation that says what you get */
+.quit{min-height:44px;padding:10px 18px;border-radius:12px;background:none;border:1px solid color-mix(in srgb,var(--tint) 35%,transparent);color:var(--tint);font:600 14px/1.2 Rubik,sans-serif}
+.quit:not(:disabled):hover{background:#ffffff0d}
+.qsheet{max-width:420px;text-align:center}.qsheet p{color:var(--ink);margin:4px 0 18px}
+.qbtns{display:flex;flex-direction:column;align-items:center;gap:10px}
+/* before your turn the three buttons choose your move ahead: outlined while waiting, filled gold once chosen */
+#actCtl.ahead .act{background:var(--deep);color:var(--ink);border:2px dashed color-mix(in srgb,var(--gold) 50%,transparent)}
+#actCtl.ahead .act small{color:color-mix(in srgb,var(--tint) 67%,transparent)}
+#actCtl.ahead .act[aria-pressed="true"]{background:linear-gradient(var(--gold2),var(--gold));color:#3a2400;border:2px solid #fff6;box-shadow:0 0 0 3px #f5c45155}
+#actCtl.ahead .act[aria-pressed="true"] small{color:#3a2400aa}
