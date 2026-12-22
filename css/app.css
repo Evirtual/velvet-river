@@ -390,3 +390,5 @@ dialog::backdrop{background:#000a}
 #actCtl.ahead .act small{color:color-mix(in srgb,var(--tint) 67%,transparent)}
 #actCtl.ahead .act[aria-pressed="true"]{background:linear-gradient(var(--gold2),var(--gold));color:#3a2400;border:2px solid #fff6;box-shadow:0 0 0 3px #f5c45155}
 #actCtl.ahead .act[aria-pressed="true"] small{color:#3a2400aa}
+/* keyboard hints only where there is a keyboard: on a touch screen the letters under the buttons and the menu's Keys list mean nothing */
+@media (hover:none) and (pointer:coarse){.act small,.keys{display:none}}
