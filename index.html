@@ -175,25 +175,12 @@
     <button class="close" id="menuClose" aria-label="Close">&times;</button>
     <h2 id="menuTitle">Menu</h2>
     <div class="mtabs" role="tablist" aria-label="Menu sections">
-      <button class="mtab" id="mt-acct" role="tab" data-tab="acct" aria-controls="tab-acct" aria-selected="true">Account</button>
-      <button class="mtab" id="mt-look" role="tab" data-tab="look" aria-controls="tab-look" aria-selected="false" tabindex="-1">Look</button>
+      <button class="mtab" id="mt-look" role="tab" data-tab="look" aria-controls="tab-look" aria-selected="true">Look</button>
       <button class="mtab" id="mt-players" role="tab" data-tab="players" aria-controls="tab-players" aria-selected="false" tabindex="-1">Players</button>
       <button class="mtab" id="mt-rules" role="tab" data-tab="rules" aria-controls="tab-rules" aria-selected="false" tabindex="-1">Rules</button>
       <button class="mtab" id="mt-more" role="tab" data-tab="more" aria-controls="tab-more" aria-selected="false" tabindex="-1">More</button>
     </div>
-    <section class="mpanel" id="tab-acct" role="tabpanel" aria-labelledby="mt-acct">
-      <div class="bal"><small>Your credit</small><b id="acctBal">5,000.00</b><span>Shared by Cash, Sit &amp; Go and Tournament</span></div>
-      <h3>Your games</h3>
-      <div id="acctGames"></div>
-      <h3>Reset</h3>
-      <p id="credNote"></p>
-      <button class="side credbtn" id="credReset">Reset credit to 5,000.00</button>
-      <div id="credConfirm" hidden>
-        <p id="credAsk"></p>
-        <div class="grid2"><button class="side" id="credNo">Cancel</button><button class="side go" id="credYes">Reset</button></div>
-      </div>
-    </section>
-    <section class="mpanel" id="tab-look" role="tabpanel" aria-labelledby="mt-look" hidden>
+    <section class="mpanel" id="tab-look" role="tabpanel" aria-labelledby="mt-look">
       <h3>Table theme</h3>
       <div class="themes" role="group" aria-label="Table theme">
         <button class="theme" data-theme="velvet" aria-pressed="true"><i></i>Velvet</button>
@@ -278,6 +265,13 @@
         <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> one big blind more or less &middot; <kbd>M</kbd> sound</p>
     </section>
     <section class="mpanel" id="tab-more" role="tabpanel" aria-labelledby="mt-more" hidden>
+      <h3>Credit</h3>
+      <p id="credNote"></p>
+      <button class="side credbtn" id="credReset">Reset credit to 5,000.00</button>
+      <div id="credConfirm" hidden>
+        <p id="credAsk"></p>
+        <div class="grid2"><button class="side" id="credNo">Cancel</button><button class="side go" id="credYes">Reset</button></div>
+      </div>
       <h3>Free play</h3>
       <p>Credits are free, have no cash value and can't be bought or paid out. They are kept on this device only. A hand in progress is saved after every action, so a reload carries on where it left off.</p>
       <p>Sounds by Kenney (kenney.nl), CC0.</p>

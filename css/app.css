@@ -264,7 +264,7 @@ dialog::backdrop{background:#000a}
 }
 .ver{margin-top:14px;font-size:12px;opacity:.65}
 /* Menu tabs: one short page each instead of one long scroll */
-.mtabs{position:sticky;top:-18px;z-index:2;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:0 -20px 8px;padding:8px 12px;background:var(--rail);border-bottom:1px solid #f5c45133}
+.mtabs{position:sticky;top:-18px;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0 -20px 8px;padding:8px 12px;background:var(--rail);border-bottom:1px solid #f5c45133}
 .mtab{height:36px;border-radius:10px;font:600 13px/1 Rubik;color:var(--dim);border:1px solid transparent}
 .mtab[aria-selected=true]{color:var(--gold2);background:var(--deep);border-color:#f5c45188}
 .mtab:hover{color:var(--ink)}
@@ -321,20 +321,3 @@ dialog::backdrop{background:#000a}
 /* a long stack shrinks its text to fit; the line keeps its height, so every seat stays the same size and mirrored seats stay level */
 .nm{line-height:13px}.stk{line-height:15px}.hero .nm{line-height:14px}.hero .stk{line-height:17px}
 @media (min-width:900px) and (min-height:600px){.nm{line-height:15px}.stk{line-height:18px}.hero .nm{line-height:16px}.hero .stk{line-height:20px}}
-/* Account tab: your money, then a card for each game */
-.bal{display:grid;justify-items:center;gap:4px;margin:6px 0 4px;padding:18px 14px 16px;border-radius:16px;text-align:center;background:radial-gradient(120% 140% at 50% 0%,#f5c45133,#f5c45108 60%,transparent),#ffffff08;border:1px solid #f5c45166;box-shadow:inset 0 1px 0 #ffffff14}
-.bal small{font:700 11px/1 Rubik;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
-.bal b{font:400 clamp(30px,10vw,40px)/1.1 Bungee,sans-serif;color:var(--gold2);letter-spacing:.02em;text-shadow:0 2px 0 #0006}
-.bal span{font-size:13px;color:var(--dim)}
-#acctGames{display:grid;gap:10px}
-.gcard{padding:12px 14px;border-radius:14px;background:#ffffff08;border:1px solid #ffffff1a}
-.gcard.here{border-color:#f5c451aa;background:#f5c45112}
-.gtop{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.gtop b{font-weight:700;font-size:16px}
-.gtop i{font-style:normal;font:600 11px/1 Rubik;letter-spacing:.08em;text-transform:uppercase;padding:5px 9px;border-radius:99px;background:#ffffff12;color:var(--dim);white-space:nowrap}
-.gcard.here .gtop i{background:#f5c45133;color:var(--gold2)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px;margin-top:10px}
-.tiles div{display:grid;gap:4px;padding:8px 6px;border-radius:10px;background:#0000002e;text-align:center}
-.tiles small{font:600 10px/1.2 Rubik;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
-.tiles b{font-weight:700;font-size:15px;color:#fff;white-space:nowrap}
-.gnote{margin:6px 0 0;font-size:14px;color:var(--dim)}.tiles{grid-template-columns:1fr 1.5fr 1fr}.tiles b{font-size:14px}
