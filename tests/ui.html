@@ -699,7 +699,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(credit(), 490000, 'buy-in paid');
     eq(txt('lCredit'), 'Chips', 'panel shows chips, not credit');
     ok(/Level 1Blinds 10\.00 \/ 20\.00/.test($('toast').textContent), 'level 1 pops up: ' + $('toast').textContent);
-    eq(txt('lRes'), 'Players left', 'panel'); eq(txt('vRes'), '2 / 2', 'both still in');
+    eq(txt('lRes'), 'Position', 'panel: your place while it runs'); eq(txt('vRes'), `${(() => { const ss = S().sng.table.seats, me = ss[0].stack; return 1 + ss.filter((x, i) => i && !x.out && x.stack > me).length; })()} / 2`, 'your place by chips, of the 2 still in');
     eq(hand().blinds.bb, 2000, 'big blind 20.00');
     await checkDown();
     eq(S().sng.state, 'done', 'one player has every chip');
@@ -724,7 +724,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const antes = hand().log.filter(e => e.type === 'ante');
     eq(antes.length, 6, 'every player posts an ante');
     ok(antes.every(e => e.amount === 2500), 'ante 25.00');
-    eq(txt('vRes'), '6 / 6', 'players left');
+    eq(txt('vRes'), `${(() => { const ss = S().sng.table.seats, me = ss[0].stack; return 1 + ss.filter((x, i) => i && !x.out && x.stack > me).length; })()} / 6`, 'your place by chips, of the 6 still in');
     ok(/Blinds up: level 6, 100\.00 \/ 200\.00, ante 25\.00/.test(txt('msg')), 'level change announced: ' + txt('msg'));
     checkLayout('sit & go betting');
     await checkDown();
@@ -973,6 +973,34 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const roof = Math.max(...[$('level'), $('sidepots'), $('pot')].filter(e => e.offsetParent && R(e).height).map(e => R(e).bottom));
     const gap = Math.min(...hi.map(e => R(e).top)) - roof;
     ok(gap >= 8, `a lifted winning card is ${gap.toFixed(1)}px from the text above the board`);
+  });
+
+  await t('Sit & Go and tournament: the panel shows your place by chips while it runs, and where you finished', async () => {
+    await open(412, 923);
+    await mode('sng');
+    eq(txt('lRes'), 'Players left', 'before the buy-in: players left'); eq(txt('vRes'), '6 / 6', 'all six');
+    await dealWith({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(Object.entries(WEAK).filter(([k]) => +k < 6)) }, board: BOARD }, ['call']);
+    { let k = 0; while (hand() && hand().phase === 'betting' && k++ < 12) await key('c'); } await idle();
+    eq(txt('lRes'), 'Position', 'while it runs: your position');
+    const ss = S().sng.table.seats, me = ss[0].stack, left = ss.filter(x => !x.out && x.stack > 0).length;
+    const rank = 1 + ss.filter((x, i) => i && !x.out && x.stack > me).length;
+    eq(txt('vRes'), `${rank} / ${left}`, 'your place by chips, of the players still in');
+    eq(rank, 1, 'aces won the pot: first in chips');
+    const v = $('vRes'); ok(v.scrollWidth <= v.clientWidth + 0.5, 'the position fits its cell');
+    S().sng.state = 'done'; S().sng.place = 2; W.__vr.save(); W.__vr.go('table'); await idle();
+    eq(txt('lRes'), 'You finished', 'when it is over'); eq(txt('vRes'), '2nd', 'your finishing place');
+    await open(355, 640);
+    W.__vr.rig({ button: 0, holes: { 0: ['7C', '2D'] }, board: BOARD }); W.__vr.script([]);
+    W.__vr.play('mtt'); await idle();
+    eq(S().mtt.state, 'running', 'registered: the tournament runs');
+    { let k = 0; while (hand() && hand().phase === 'betting' && k++ < 12) await key('c'); } await idle();
+    eq(txt('lRes'), 'Position', 'tournament: your position');
+    const m = S().mtt, mm = m.table.seats[0].stack;
+    const mr = 1 + m.field.st.filter(x => x > mm).length + m.table.seats.filter((x, i) => i && W.__vr.E.canPlay(x) && x.stack > mm).length;
+    const ml = m.field.st.length + m.table.seats.filter(x => W.__vr.E.canPlay(x)).length;
+    eq(txt('vRes'), `${mr.toLocaleString('en-US')} / ${ml.toLocaleString('en-US')}`, 'your place among everyone still in the tournament');
+    ok(new RegExp(`you are ${mr.toLocaleString('en-US')}\\D`).test(txt('dealAsk')), 'agrees with the line above Deal: ' + txt('dealAsk'));
+    { const x = $('vRes'); ok(x.scrollWidth <= x.clientWidth + 0.5, '355 wide: the tournament position fits its cell'); }
   });
 
   restore();

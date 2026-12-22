@@ -837,16 +837,19 @@ function renderControls() {
   delete $('vCredit').dataset.cu;
   $('vCredit').textContent = fmt(t.seats[0].stack - (revealing ? won : 0));
   $('lCredit').textContent = g || m ? 'Chips' : 'Credit';
-  $('lRes').textContent = g || m ? 'Players left' : 'Last hand';
+  // in a Sit & Go or tournament the third cell is your place by chips among the players still in, while it runs
+  const live = (g || m) && (g || m).state === 'running', over = (g || m) && (g || m).state === 'done';
+  $('lRes').textContent = live ? 'Position' : over ? 'You finished' : g || m ? 'Players left' : 'Last hand';
   $('vPot').textContent = fmt(betting && p0 ? p0.total : 0);
   const hideRes = betting || revealing || S.lastNet == null;
   const res = $('vRes');
   if (m) {
     const n = m.state === 'ready' ? S.mttField : m.entries;
-    res.textContent = `${num(m.state === 'ready' ? n : mLeft(m))} / ${num(n)}`; res.className = '';
+    res.textContent = live ? `${num(mRank(m))} / ${num(mLeft(m))}` : over && m.place ? ord(m.place) : `${num(m.state === 'ready' ? n : mLeft(m))} / ${num(n)}`; res.className = '';
   } else if (g) {
     const n = g.state === 'ready' ? S.sngSize : g.size, left = g.state === 'ready' ? n : t.seats.filter(st => !st.out && (st.stack > 0 || (g.offer && st === t.seats[0]))).length;
-    res.textContent = `${left} / ${n}`; res.className = '';
+    const me = t.seats[0].stack, rank = 1 + t.seats.filter((st, i) => i && !st.out && st.stack > me).length;
+    res.textContent = live ? `${rank} / ${left}` : over && g.place ? ord(g.place) : `${left} / ${n}`; res.className = '';
   } else {
     res.textContent = hideRes ? '\u2014' : sfmt(S.lastNet);
     res.className = hideRes ? '' : S.lastNet > 0 ? 'pos' : S.lastNet < 0 ? 'neg' : '';
