@@ -1079,6 +1079,18 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     }
   });
 
+  await t('finish screen: the phone\u2019s status bar goes black with it, then back to the table\u2019s colour', async () => {
+    const bar = () => q('meta[name=theme-color]').content;
+    for (const theme of ['velvet', 'emerald']) {
+      await open(412, 923, fresh({ theme }));
+      const before = bar(); eq(before, W.getComputedStyle(W.document.documentElement).getPropertyValue('--glow').trim(), theme + ': the table\u2019s colour');
+      W.__vr.finish({ k: 'sng', place: 1, of: 6, prize: 40000, spent: 10000, paid: 2 }); await sleep(30);
+      eq(bar(), '#000000', theme + ': black while it shows');
+      for (let i = 0; i < 40 && !$('finale').hidden; i++) { $('finale').click(); await sleep(50); }
+      ok($('finale').hidden, 'closed'); eq(bar(), before, theme + ': back to normal');
+    }
+  });
+
   restore();
   const pass = results.filter(Boolean).length;
   const sum = document.getElementById('sum');

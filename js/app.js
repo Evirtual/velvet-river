@@ -1377,6 +1377,11 @@ $('reset').onclick = () => { if (credit() < (sngMode() ? S.sngBuyIn : mttMode() 
 const THEMES = ['velvet', 'emerald', 'midnight', 'graphite'], BACKS = ['lattice', 'stripes', 'dots', 'river'];
 // the colour of the card backs, chosen apart from the table theme
 const CARDS = ['purple', 'green', 'blue', 'red', 'grey'], CARD_OF = { velvet: 'purple', emerald: 'green', midnight: 'blue', ruby: 'red', graphite: 'grey' };
+// the phone's status bar takes the colour at the very top of the screen, so there is no seam: the table's, or black under the finish screen
+function statusBar(dark) {
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (meta) meta.content = dark ? '#000000' : getComputedStyle(document.documentElement).getPropertyValue('--glow').trim();
+}
 function applyTheme() {
   if (!THEMES.includes(S.theme)) S.theme = 'velvet';
   if (!BACKS.includes(S.back)) S.back = 'lattice';
@@ -1386,8 +1391,7 @@ function applyTheme() {
   document.querySelectorAll('.cardopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.card === S.card)));
   document.querySelectorAll('.theme[data-theme]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.theme === S.theme)));
   document.querySelectorAll('.backopt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.back === S.back)));
-  const meta = document.querySelector('meta[name=theme-color]');
-  if (meta) meta.content = getComputedStyle(d).getPropertyValue('--glow').trim(); // top of the page, so the status bar meets it without a seam;
+  statusBar(false);
 }
 document.querySelectorAll('.theme[data-theme]').forEach(b => b.addEventListener('click', () => { S.theme = b.dataset.theme; save(); applyTheme(); }));
 document.querySelectorAll('.backopt').forEach(b => b.addEventListener('click', () => { S.back = b.dataset.back; save(); applyTheme(); }));
@@ -1486,7 +1490,7 @@ function showFinale() {
     : [`top ${num(q.paid)} paid`, `buy-in ${fmt(q.spent)} lost`];
   $('finSub').replaceChildren(...sub.map(t => Object.assign(document.createElement('span'), { textContent: t })));
   const amt = $('finPrize'), final = q.prize ? `+${fmt(q.prize)}` : 'No prize';
-  el.hidden = false; el.classList.remove('in', 'pulse'); void el.offsetWidth; el.classList.add('in');
+  el.hidden = false; statusBar(true); el.classList.remove('in', 'pulse'); void el.offsetWidth; el.classList.add('in');
   // the title and the prize keep to one line (smaller if they must); the small lines may wrap, but balanced, so no word is left alone
   fitVal($('finTitle')); amt.textContent = final; fitVal(amt);
   celNoLone($('finPlace')); $('finSub').querySelectorAll('span').forEach(celNoLone);
@@ -1527,7 +1531,7 @@ function showFinale() {
   const tap = () => {
     if (counting) { rate = Math.max(rate, (1 - pos) / 600); return; }
     if (!fast && performance.now() - shownAt < 700) return;   // the result stays up a moment before a tap can close it
-    alive = false; el.hidden = true; el.onclick = null; removeEventListener('keydown', key, true);
+    alive = false; el.hidden = true; statusBar(false); el.onclick = null; removeEventListener('keydown', key, true);
   };
   const key = e => { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); e.stopImmediatePropagation(); tap(); } };
   el.onclick = tap; addEventListener('keydown', key, true);
