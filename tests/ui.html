@@ -575,7 +575,8 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
 
   await t('M toggles sound; the button says which', async () => {
     eq($('muteBtn').getAttribute('aria-label'), 'Sound off', 'starts muted in tests');
-    await key('m'); eq($('muteBtn').getAttribute('aria-label'), 'Sound on', 'on'); eq(S().mute, false, 'saved state');
+    ok($('muteX'), 'sound off shows an X beside the speaker');
+    await key('m'); eq($('muteBtn').getAttribute('aria-label'), 'Sound on', 'on'); ok(!$('muteX'), 'no X while sound is on'); eq(S().mute, false, 'saved state');
     await key('m'); eq(S().mute, true, 'off again');
   });
 
