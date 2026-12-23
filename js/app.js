@@ -214,6 +214,8 @@ function play(k, vol = 1) {
 }
 const cardSound = () => play((flipflop ^= 1) ? 'card1' : 'card2', .6);
 addEventListener('pointerdown', audioInit);
+// iPhone Safari ignores user-scalable=no: stop its pinch gestures here (the CSS already stops double-tap zoom)
+for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
 addEventListener('keydown', audioInit);
 
 // ---------- cards ----------

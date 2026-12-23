@@ -1091,6 +1091,16 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     }
   });
 
+  await t('no zoom, and a double tap or long press selects no words', async () => {
+    await open(412, 923);
+    const hs = W.getComputedStyle(W.document.documentElement), vp = q('meta[name=viewport]').content;
+    ok(/user-scalable=no/.test(vp) && /maximum-scale=1/.test(vp), 'viewport: ' + vp);
+    eq(hs.touchAction, 'pan-x pan-y', 'scrolling only, no pinch or double-tap zoom');
+    for (const s of ['#msg', '#menu p', '#finTitle', '.mode']) eq(W.getComputedStyle(q(s)).userSelect, 'none', s + ' cannot be selected');
+    const g = new W.Event('gesturestart', { bubbles: true, cancelable: true }); W.document.body.dispatchEvent(g);
+    ok(g.defaultPrevented, 'the iPhone pinch gesture is stopped');
+  });
+
   restore();
   const pass = results.filter(Boolean).length;
   const sum = document.getElementById('sum');
