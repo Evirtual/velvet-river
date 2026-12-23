@@ -1096,7 +1096,12 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const hs = W.getComputedStyle(W.document.documentElement), vp = q('meta[name=viewport]').content;
     ok(/user-scalable=no/.test(vp) && /maximum-scale=1/.test(vp), 'viewport: ' + vp);
     eq(hs.touchAction, 'pan-x pan-y', 'scrolling only, no pinch or double-tap zoom');
-    for (const s of ['#msg', '#menu p', '#finTitle', '.mode']) eq(W.getComputedStyle(q(s)).userSelect, 'none', s + ' cannot be selected');
+    for (const d of qa('dialog')) {   // checked while open: that is when Chrome turns selection back on
+      d.showModal(); const sel = W.getSelection(); sel.removeAllRanges(); sel.selectAllChildren(d);
+      const n = String(sel).length; sel.removeAllRanges(); d.close();
+      eq(n, 0, 'characters selectable in the open #' + d.id);
+    }
+    for (const s of ['#msg', '#finTitle', '.mode']) eq(W.getComputedStyle(q(s)).userSelect, 'none', s + ' cannot be selected');
     const g = new W.Event('gesturestart', { bubbles: true, cancelable: true }); W.document.body.dispatchEvent(g);
     ok(g.defaultPrevented, 'the iPhone pinch gesture is stopped');
   });
