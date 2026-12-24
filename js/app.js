@@ -174,6 +174,9 @@ const BB = () => (H() && H().blinds ? H().blinds : E.blindsOf(T())).bb;
 const SND = { card1: 'card-place-1', card2: 'card-place-2', shuffle: 'card-fan-1', chip: 'chips-handle-1', win: 'jingles_PIZZI08', big: 'jingles_STEEL02' };
 let AC = null, flipflop = 0;
 const BUF = {};
+// quiet as soon as the game is out of sight: another tab, another app, the screen off
+document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });
+
 function audioInit() {
   if (AC) { if (AC.state === 'suspended') AC.resume().catch(() => {}); return; }
   try {
@@ -1641,7 +1644,8 @@ if (TEST) window.__vr = {
   script(list, mode = 'passive') { script = [...list]; botMode = mode; },
   stacks(list) { if (inPlay()) throw new Error('mid-hand'); list.forEach((c, i) => { if (c != null) T().seats[i].stack = c; }); save(); pump(false); }
 };
-try { if ('serviceWorker' in navigator && !TEST && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}
+try { if ('serviceWorker' in navigator && !TEST && !window.Capacitor &&   // the Android app has every file inside already
+    (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}
 })();
 
 showVersion(document.getElementById('ver'));
