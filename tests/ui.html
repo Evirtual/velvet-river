@@ -955,6 +955,44 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     ok(S().sng.state === 'running' && S().sng !== g, 'a new Sit & Go is running');
   });
 
+  await t('the next Sit & Go is the size you picked, not the cash table\u2019s size', async () => {
+    await open(393, 851, fresh({ size: 6, sngSize: 9 }), false, false);
+    await setup('sng');
+    $('start').click(); await idle();
+    eq(S().sng.size, 9, 'the first one');
+    while (hand().phase === 'betting') await key('f');
+    await idle();
+    $('back').click(); await idle(); await setup('sng');
+    $('quit').click(); await sleep(30); $('quitYes').click(); await idle();
+    eq(S().table.seats.length, 6, 'the cash table is 6-max');
+    ok(q('.sizeopt[data-size="9"]').getAttribute('aria-pressed') === 'true', 'the page says 9 players');
+    $('start').click(); await idle();
+    eq(S().sng.size, 9, 'the next one has 9 players'); eq(S().sng.table.seats.length, 9, 'and 9 seats');
+  });
+
+  await t('a save that is not an object ("x", 5, true, []) starts a new table and says so, instead of a page that never loads', async () => {
+    for (const bad of ['"x"', '5', 'true', '[]']) {
+      await open(393, 851, bad);
+      ok(W.__vr, `the game started with the save ${bad}`);
+      eq(credit(), 500000, `credit with the save ${bad}`);
+      ok(/could not be read/.test(txt('msg')), `with the save ${bad} the player is told: ${txt('msg')}`);
+    }
+  });
+
+  await t('raise sizing buttons: a touch just outside one still lands on it, and never on its neighbour', async () => {
+    await open(360, 640);
+    await dealWith({ button: 0 });
+    ok(hand().toAct === 0, 'your turn');
+    const hit = (x, y) => W.document.elementFromPoint(x, y)?.closest('button');
+    const pres = qa('.pre'), steps = [$('dn'), $('up')];
+    for (const b of [...pres, ...steps]) {
+      const r = b.getBoundingClientRect(), x = (r.left + r.right) / 2;
+      eq(hit(x, r.top - 2), b, `just above ${b.textContent}`); eq(hit(x, r.bottom + 2), b, `just below ${b.textContent}`);
+    }
+    for (let i = 0; i + 1 < pres.length; i++) { const a = pres[i].getBoundingClientRect(), b = pres[i + 1].getBoundingClientRect(), y = (a.top + a.bottom) / 2;
+      eq(hit(a.right + 1, y), pres[i], 'left half of the gap'); eq(hit(b.left - 1, y), pres[i + 1], 'right half of the gap'); }
+  });
+
   await t('a board card never shows its face before it flips: it lands face down, already turned, and every animation name is used once', async () => {
     const names = [];
     for (const sh of W.document.styleSheets) { let rules; try { rules = sh.cssRules; } catch { continue; } /* a font sheet from another site can't be read */ for (const r of rules) if (r.type === CSSRule.KEYFRAMES_RULE) names.push(r.name); }

@@ -30,7 +30,8 @@ function checkButtons(root, label, box) {
     if (!shown(b) || b.closest('.off')) continue; const r = rect(b);
     ok(r.width >= 30 && r.height >= (b.type === 'range' ? 28 : 30), `${label}: ${nameOf(b)} is only ${r.width.toFixed(0)}x${r.height.toFixed(0)}`);
     ok(r.left >= box.left - .5 && r.right <= box.right + .5, `${label}: ${nameOf(b)} sticks out sideways`);
-    ok(b.scrollWidth <= b.clientWidth + 1, `${label}: ${nameOf(b)} is cut off`);
+    // the raise sizing buttons' touch area (a ::before) reaches 3.5px past their padding box, which counts as overflow
+    ok(b.scrollWidth <= b.clientWidth + 1 + (b.matches('.pre,.step') ? 3.5 : 0), `${label}: ${nameOf(b)} is cut off`);
   }
 }
 const screenBox = () => ({ left: 0, top: 0, right: W.innerWidth, bottom: W.innerHeight });

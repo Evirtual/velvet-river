@@ -113,6 +113,7 @@ function fixHand(t) {
 function load() {
   let s = null, raw = null;
   try { raw = localStorage.getItem(KEY); s = JSON.parse(raw); } catch {}
+  if (!s || typeof s !== 'object' || Array.isArray(s)) s = null;   // a save that is not an object ("x", 5, []) is unreadable, not a crash
   if (s && typeof s === 'object') for (const k of ['theme', 'back', 'card', 'mute', 'size', 'lastNet', 'mode', 'stakes', 'sngBuyIn', 'sngRebuys', 'sngPer', 'sngSize', 'mttBuyIn', 'mttField', 'mttPer', 'mttSize']) if (k in s) S[k] = s[k];
   if (s && !('sngSize' in s) && SIZES.includes(s.size)) S.sngSize = s.size;   // before the lobby, one table size served both games
   if (!SIZES.includes(S.sngSize)) S.sngSize = 6;
@@ -1140,7 +1141,7 @@ function deal() {
     let g = S.sng;
     if (g.state !== 'running') {
       if (credit() < S.sngBuyIn) return;
-      if (g.state === 'done' || !sngMatches(g)) { S.sng = g = newSng(S.size); $('seats').replaceChildren(); }
+      if (g.state === 'done' || !sngMatches(g)) { S.sng = g = newSng(S.sngSize); $('seats').replaceChildren(); }
       S.table.seats[0].stack -= g.buyIn; g.state = 'running';
       notes.push(`Bought in for ${fmt(g.buyIn)}: prize pool ${fmt(g.buyIn * g.entries)}${g.rebuys ? ' plus rebuys' : ''}, your credit is now ${fmt(credit())}`);
     }

@@ -145,6 +145,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 .pre,.step{height:32px;border-radius:16px;background:var(--side);border:1px solid #f5c45155;font:600 13px/1 Rubik;color:var(--ink)}
 .pre:not(:disabled):hover,.step:not(:disabled):hover{background:var(--side2)}
 .pre:disabled,.step:disabled{opacity:.35}
+/* a touch a little outside these small buttons still lands: 2.5px past the 1px border, half of the 5-6px gaps, so no two reach over each other */
+.pre,.step{position:relative}.pre::before,.step::before{content:"";position:absolute;inset:-3.5px}
 .slide{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:10px}
 .step{font-size:20px}
 #amt{width:100%;height:28px;accent-color:var(--gold);background:transparent}
