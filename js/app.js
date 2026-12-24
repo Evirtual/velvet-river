@@ -1392,11 +1392,13 @@ const THEMES = ['velvet', 'emerald', 'midnight', 'graphite'], BACKS = ['lattice'
 // the colour of the card backs, chosen apart from the table theme
 const CARDS = ['purple', 'green', 'blue', 'red', 'grey'], CARD_OF = { velvet: 'purple', emerald: 'green', midnight: 'blue', ruby: 'red', graphite: 'grey' };
 // the phone's status bar takes the colour at the very top of the screen, so there is no seam: the table's, the table's
-// darkened behind an open popup (as dialog::backdrop does), or black under the finish screen
+// darkened behind an open popup (as dialog::backdrop does), the Menu's own where it fills the screen (css/fit.css), or black under the finish screen
+const FULLMENU = matchMedia('(max-width:600px) and (orientation:portrait)');
+addEventListener('resize', statusBar);   // turned or folded with the Menu open
 function statusBar() {
-  const meta = document.querySelector('meta[name=theme-color]'), glow = getComputedStyle(document.documentElement).getPropertyValue('--glow').trim();
+  const meta = document.querySelector('meta[name=theme-color]'), colour = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim(), glow = colour('--glow');
   const dim = () => '#' + [1, 3, 5].map(i => Math.round(parseInt(glow.slice(i, i + 2), 16) / 3).toString(16).padStart(2, '0')).join('');
-  if (meta) meta.content = !$('finale').hidden ? '#000000' : document.querySelector('dialog[open]') ? dim() : glow;
+  if (meta) meta.content = !$('finale').hidden ? '#000000' : $('menu').open && FULLMENU.matches ? colour('--rail') : document.querySelector('dialog[open]') ? dim() : glow;
 }
 document.querySelectorAll('dialog').forEach(d => new MutationObserver(statusBar).observe(d, { attributeFilter: ['open'] }));   // opened or closed, by any way
 function applyTheme() {

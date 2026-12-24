@@ -1105,7 +1105,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const nav = (await (await fetch('../manifest.webmanifest')).json()).theme_color, rgb = h => 'rgb(' + [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(', ') + ')';
     const bar = () => q('meta[name=theme-color]').content, ends = (e, p) => W.getComputedStyle(e, p).backgroundImage.endsWith(rgb(nav) + ')');
     for (const theme of ['velvet', 'graphite']) {
-      await open(412, 883, fresh({ theme })); const top = bar();
+      await open(841, 701, fresh({ theme })); const top = bar();   // a screen where the Menu is a box
       eq(W.getComputedStyle(W.document.documentElement).getPropertyValue('--nav').trim(), nav, theme + ': --nav is the manifest\u2019s colour');
       ok(W.getComputedStyle(W.document.body).backgroundImage.includes(rgb(nav) + ')'), theme + ': the table ends in it');
       const dark = '#' + [1, 3, 5].map(i => Math.round(parseInt(top.slice(i, i + 2), 16) / 3).toString(16).padStart(2, '0')).join('');
@@ -1118,6 +1118,27 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       ok(ends($('finale'), '::after') && g.bottom === '0px' && parseFloat(g.height) > 150, theme + ' finish: ' + g.backgroundImage); ok(z > +g.zIndex && +g.zIndex > 0, 'over the rays and coins, under the words');
       for (let i = 0; i < 40 && !$('finale').hidden; i++) { $('finale').click(); await sleep(50); }
     }
+  });
+
+  await t('the Menu fills an upright phone: no strip of the game, X always in reach, the phone\u2019s bars match; a box on wider and sideways screens', async () => {
+    const bar = () => q('meta[name=theme-color]').content, look = v => W.getComputedStyle(W.document.documentElement).getPropertyValue(v).trim();
+    await open(412, 883);
+    for (const [w, h, full] of [[280, 653, true], [355, 640, true], [412, 883, true], [600, 960, true], [601, 960, false], [851, 393, false], [568, 320, false], [1280, 800, false]]) {
+      size(w, h); await sleep(30); const at = w + '\u00d7' + h, top = bar(); $('menuBtn').click(); await sleep(0);
+      const m = $('menu'), r = rect(m), s = W.getComputedStyle(m), sh = m.querySelector('.sheet'), x = $('menuClose');
+      if (!full) { ok(r.left >= 11 && r.top >= 11 && W.innerWidth - r.right >= 11 && s.borderRadius !== '0px', at + ': still a box'); $('menuClose').click(); await sleep(0); continue; }
+      ok(r.left === 0 && r.top === 0 && Math.abs(r.right - W.innerWidth) < 1 && Math.abs(r.bottom - W.innerHeight) < 1, at + ': covers ' + [r.left, r.top, r.right, r.bottom]);
+      eq(s.borderRadius + ' ' + s.borderLeftWidth + ' ' + s.boxShadow, '0px 0px none', at + ': corners, border, shadow'); eq(bar(), look('--rail'), at + ': status bar in the Menu\u2019s colour');
+      const g = W.getComputedStyle(m, '::after'); ok(g.bottom === '0px' && g.pointerEvents === 'none' && g.backgroundImage.endsWith('rgb(' + [1, 3, 5].map(i => parseInt(look('--nav').slice(i, i + 2), 16)).join(', ') + '))'), at + ': bottom ' + g.backgroundImage);
+      for (const b of qa('.mtab')) {
+        b.click(); sh.scrollTop = 1e6; await sleep(0);
+        const c = rect(x), tab = rect(b), last = [...q('.mpanel:not([hidden])').children].filter(e => rect(e).height).pop();
+        ok(x.contains(W.document.elementFromPoint(mid(c), (c.top + c.bottom) / 2)) && c.width >= 40, at + ' ' + b.textContent + ': X in reach at the end'); ok(c.bottom <= tab.top + 1 && b.contains(W.document.elementFromPoint(mid(tab), (tab.top + tab.bottom) / 2)), at + ' ' + b.textContent + ': tabs in reach at the end');
+        ok(rect(last).bottom <= W.innerHeight - 43, at + ' ' + b.textContent + ': the last line is clear of the fade, ' + (W.innerHeight - rect(last).bottom).toFixed(0));
+      }
+      x.click(); await sleep(0); ok(!m.open, at + ': X closes'); eq(bar(), top, at + ': status bar back');
+    }
+    size(412, 883); await sleep(30); $('menuBtn').click(); await sleep(0); size(883, 412); await sleep(60); ok(bar() !== look('--rail'), 'turned with the Menu open: the status bar follows'); size(412, 883); await sleep(60); eq(bar(), look('--rail'), 'and back'); $('menu').close();
   });
 
   await t('no zoom, and a double tap or long press selects no words', async () => {
