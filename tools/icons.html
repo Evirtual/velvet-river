@@ -15,7 +15,7 @@ function tile(g, s, maskable, c0, c1, c2, frame) {
   if (!maskable) { g.lineWidth = s * .02; g.strokeStyle = frame; g.beginPath(); g.roundRect(s * .03, s * .03, s * .94, s * .94, s * .18); g.stroke(); }
 }
 
-// Velvet River: a royal flush fanned over a golden river, on a 6 chip
+// Velvet River: a royal flush fanned over a golden river
 function draw(size, maskable) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const g = c.getContext('2d'), s = size;
@@ -24,15 +24,14 @@ function draw(size, maskable) {
   g.save(); g.translate(s / 2, s / 2); g.scale(k, k); g.translate(-s / 2, -s / 2);
   // the river: three gold waves across the tile
   g.lineCap = 'round';
-  [[.66, .035, '#e8b84a'], [.74, .028, '#e8b84aaa'], [.81, .022, '#e8b84a66']].forEach(([y, lw, col]) => {
+  [[.655, .035, '#e8b84a'], [.73, .028, '#e8b84aaa'], [.8, .022, '#e8b84a66']].forEach(([y, lw, col]) => {
     g.strokeStyle = col; g.lineWidth = s * lw; g.beginPath(); g.moveTo(s * .1, s * y);
     for (let i = 0; i < 4; i++) g.quadraticCurveTo(s * (.1 + i * .2 + .05), s * (y - .035), s * (.1 + i * .2 + .1), s * y), g.quadraticCurveTo(s * (.1 + i * .2 + .15), s * (y + .035), s * (.1 + i * .2 + .2), s * y);
     g.stroke();
   });
-  // five cards fanned evenly about the middle
+  // five cards fanned evenly about the middle, big enough to fill the tile from the top
   const ranks = ['10', 'J', 'Q', 'K', 'A'];
-  ranks.forEach((rk, i) => { const a = (i - 2) * .2; g.save(); g.translate(s * .5, s * .86); g.rotate(a); g.translate(0, -s * .36); face(g, s * .25, rk, '\u2665', true, i === 4); g.restore(); });
-  chip(g, s * .5, s * .78, s * .085, '#2a6a4a', '#14402a', '', '#fff6e0');
+  ranks.forEach((rk, i) => { const a = (i - 2) * .18; g.save(); g.translate(s * .5, s * .855); g.rotate(a); g.translate(0, -s * .45); face(g, s * .3, rk, '\u2665', true, i === 4); g.restore(); });
   g.restore();
   return c;
 }
