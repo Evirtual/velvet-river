@@ -1,0 +1,96 @@
+/* ---------- screens that are narrow, short, on their side, or very big. Loaded last; app.css draws a normal phone and a normal desktop ---------- */
+
+/* the quit question stays on one line at any width */
+.qsheet h2{white-space:nowrap;font-size:min(22px,calc((100vw - 72px)/15.4))}
+
+/* seats with less room (a low or very narrow table; set by layout()): a thinner plate, and the tag hangs on its lower edge */
+#table.tight .plate{padding:3px 4px 4px}
+#table.tight .nm{margin-bottom:0}
+#table.tight .tag{margin-top:-5px;height:15px;font-size:10px;line-height:15px;padding:0 6px}
+#table.tight .mk i{width:16px;height:16px;font-size:7.5px}
+#table.tight #level,#table.tight #sidepots{height:12px;font-size:10px;line-height:12px}
+#table.tight #center{gap:3px}
+#table.tight #board{margin-top:calc(var(--bc)*.12 + 3px)}
+
+/* narrow: the outside of a folding phone, the smallest phones */
+@media (max-width:330px){
+  .top .icon{width:37px}.top .tl,.top .tright{gap:3px}
+  #app:not(.home) .brand{font-size:clamp(10px,calc((100cqw - 170px)/8.26),14px)}
+  #msg{height:44px}
+  .act{white-space:normal;letter-spacing:0;padding:0 2px;font-size:12px}.act small{margin-top:2px;font-size:10px}
+  .themes{gap:6px}.sbody .theme b{font-size:15px}.sbody .theme,.sheet .theme{font-size:12px}
+  #panel div{padding-left:4px;padding-right:4px}#panel small{letter-spacing:.02em;font-size:10px}
+  .sheet{padding-left:14px;padding-right:14px}.mtabs{margin-left:-14px;margin-right:-14px;padding-left:8px;padding-right:8px}
+}
+
+/* short and upright: a small phone, or one with the browser's own bars around the game */
+@media (orientation:portrait) and (max-height:620px){
+  #app{--gap:5px;padding-top:max(5px,env(safe-area-inset-top));padding-bottom:max(6px,env(safe-area-inset-bottom))}
+  #msg{height:38px}#msg span{padding:4px 14px}
+  .ctl{gap:5px}.act{height:44px}
+  #panel div{padding:9px 8px}#panel small{margin-bottom:9px}
+  #home{gap:8px;padding:2px 2px 6px}.lhead{margin-top:2px}
+  .mode{padding:7px 10px;gap:4px;min-height:104px}.mode .art{height:30px}.mode b{font-size:17px}.mode span{font-size:12.5px;line-height:1.25}.mode small{font-size:12px;padding:2px 10px}
+  #homebar{margin-top:4px}#homebar div{padding:9px 8px}#homebar small{margin-bottom:9px}
+}
+@media (orientation:portrait) and (max-height:620px) and (max-width:330px){#msg{height:44px}}
+
+/* on its side, and low wide windows: the table takes the left, everything you press goes to the right of it */
+@media (orientation:landscape) and (max-height:680px){
+  #app{--side-w:clamp(226px,34vw,350px);--gap:clamp(5px,1.6vh,10px);max-width:1240px;padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(6px,env(safe-area-inset-bottom))}
+  #app:not(.lobby){display:grid;grid-template:"table top" auto "table msg" auto "table ctl" minmax(0,1fr) "table bar" auto/minmax(0,1fr) var(--side-w);column-gap:12px}
+  #table{grid-area:table;min-height:0}#app:not(.lobby) .top{grid-area:top}#msg{grid-area:msg}#controls{grid-area:ctl;align-content:end}#panel{grid-area:bar}
+  .act{white-space:normal;letter-spacing:0;padding:0 3px}
+  #msg{height:48px}
+  #panel div{padding:10px 6px}#panel small{margin-bottom:10px;letter-spacing:.04em}
+
+  /* the three games side by side, the credit on one line */
+  #lobby{max-width:900px}
+  #home{display:grid;grid-template:auto minmax(0,1fr)/repeat(3,minmax(0,1fr));align-content:center;gap:clamp(6px,2vh,16px) 12px;padding:2px 2px 6px}
+  #home .lhead{grid-column:1/-1;margin:0}
+  .mode{max-height:260px;min-height:0;padding:8px 10px;align-self:center;height:100%}
+  .mode .art{height:clamp(28px,12vh,70px)}
+  #homebar{margin-top:4px}#homebar div{display:flex;align-items:center;justify-content:center;gap:12px;padding:10px}#homebar small{margin:0}
+
+  /* settings on the left, the button to play on the right */
+  #setup{display:grid;grid-template-columns:minmax(0,1fr) clamp(190px,30vw,280px);gap:16px}
+  .sfoot{justify-content:center;border-top:0;border-left:1px solid #f5c45126;padding:0 10px}
+
+  /* the finish: sized by the height that is left */
+  #finale .box{padding:6px 18px;transform:none}
+  .fart{width:min(16vh,110px);height:min(16vh,110px)}
+  #finTitle{font-size:min(9vw,15vh,80px)}#finPlace{margin-top:1.4vh;font-size:clamp(13px,4vh,18px)}#finPrize,#finale[data-tier=out] #finPrize{margin-top:1.6vh;font-size:min(8vw,13vh,72px)}#finale[data-tier=out] #finPrize{font-size:min(7vw,10vh,54px)}
+  #finSub{margin-top:1.4vh;font-size:13px;line-height:1.35}#finale .hint{margin-top:2.4vh}
+}
+/* phones on their side */
+@media (orientation:landscape) and (max-height:440px){
+  .top .icon{height:36px}.top{height:36px}
+  #msg{height:44px;font-size:13px}#msg span{padding:4px 12px}
+  .ctl{gap:5px}.act{height:46px;font-size:13px}.act small{margin-top:2px;font-size:10px}
+  #panel div{padding:8px 4px}#panel small{margin-bottom:8px;font-size:10px}#panel b{font-size:15px}
+  .mode{gap:4px}.mode b{font-size:16px}.mode span{font-size:12.5px;line-height:1.25}.mode small{font-size:11.5px;padding:2px 8px}
+  .sheet{padding-top:12px;padding-bottom:12px}.mtabs{top:-12px}
+}
+/* no room for the name between two pairs of buttons */
+@media (orientation:landscape) and (max-height:680px) and (max-width:960px){#app:not(.lobby) .brand{display:none}#app:not(.lobby) .top{grid-template-columns:1fr 1fr;gap:0}}
+@media (orientation:landscape) and (max-height:680px) and (max-width:700px){.themes{gap:6px}.sbody .theme b{font-size:15px}.sbody .theme{font-size:12px}.srow .deal{font-size:13px;padding:0 6px}.act{font-size:11px;padding:0 1px}}
+
+/* a name never runs under its level dots: the line gets smaller instead (fitVal) */
+.nm .n{flex:none}
+#table.tight .nm .lv{gap:.14em;margin-left:.25em}#table.tight .nm .lv i{width:.38em;height:.38em}
+#table.tight #toast{padding:7px 12px 8px;gap:3px;border-radius:12px}#table.tight #toast b{font-size:12px}#table.tight #toast span{font-size:12px}
+
+/* big monitors: the same screen, larger. --k is how much; layout() lets seats and cards grow by it too */
+@media (min-width:1700px) and (min-height:960px){:root{--k:1.2}}
+@media (min-width:1700px) and (min-height:1250px){:root{--k:1.55}}
+@media (min-width:1700px) and (min-height:960px){
+  #app{max-width:calc(1100px*var(--k));--gap:calc(10px*var(--k))}
+  .top,#lobby,#msg,#controls,#panel,dialog .sheet,#finale .box{zoom:var(--k)}
+  dialog{max-width:calc(560px*var(--k))}.sheet{max-height:calc((100dvh - 28px)/var(--k))}
+  .nm{font-size:calc(13px*var(--k));line-height:calc(15px*var(--k))}.stk{font-size:calc(15px*var(--k));line-height:calc(18px*var(--k))}
+  .hero .nm{font-size:calc(14px*var(--k));line-height:calc(16px*var(--k))}.hero .stk{font-size:calc(17px*var(--k));line-height:calc(20px*var(--k))}
+  .tag{height:calc(22px*var(--k));font-size:calc(13px*var(--k));line-height:calc(22px*var(--k))}
+  .mk i{width:calc(20px*var(--k));height:calc(20px*var(--k));font-size:calc(9px*var(--k))}
+  #level,#sidepots{height:calc(14px*var(--k));font-size:calc(12px*var(--k));line-height:calc(14px*var(--k))}
+  #toast b{font-size:calc(19px*var(--k))}#toast span{font-size:calc(17px*var(--k))}
+}

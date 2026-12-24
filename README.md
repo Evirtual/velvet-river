@@ -50,7 +50,7 @@ Keys: Space or Enter deal, F fold, C check or call, R bet or raise the amount se
 - `js/engine.js`: the engine (seeded shuffle, hand ranking, blinds,
   betting rounds, side pots, showdown, the bots) and has no DOM code; it keeps money in whole cents and its
   state is plain JSON. The UI script follows it.
-- `index.html` (page), `css/app.css`, `js/engine.js` (rules, no DOM), `js/app.js` (screen and controls).
+- `index.html` (page), `css/app.css`, `css/fit.css` (narrow, short, sideways and very big screens), `js/engine.js` (rules, no DOM), `js/app.js` (screen and controls).
 - `sw.js`, `precache.json`, `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png`: offline cache and install.
 - `sounds/`: Kenney CC0 clips, copied from Nightcap 21 with their licence files.
 - `npm run serve`: local static server (from arcade-kit). `tools/icons.html` draws the icons (`?save` writes them).
@@ -68,7 +68,7 @@ seats that check no chip is made or lost after every action (with the state roun
 
 UI tests run in a browser: `npm run serve`, then open http://127.0.0.1:5191/tests/ui.html. They play the real
 app in a frame through a `?test`-only hook with stacked decks and scripted opponents, and check layout at
-355×640, 412×923 and 1280×800 for 2, 6 and 9 seats. Your saved game is put back afterwards. Opened as a file,
+355×640, 412×923 and 1280×800 for 2, 6 and 9 seats, and every page, table, dialog and Menu tab at 27 screen sizes from 280×653 to 3440×1440 (`tests/sizes.js`; only those: `/tests/ui.html?only=size`). Your saved game is put back afterwards. Opened as a file,
 the page says "Not run" instead of reporting failures.
 
 Shared tooling comes from [arcade-kit](https://github.com/Evirtual/arcade-kit), a dev dependency pinned to a release tag (`npm install` fetches it). The local server, the offline file list and the UI test runner run from the package, and the test-and-deploy pipeline is its reusable workflow. `sw.js` and `js/version.js` are copied in by `npm run kit`; do not edit them here, CI fails if they differ from the pinned kit. To move to a newer kit: `npx arcade-kit bump vX.Y.Z` (see the kit's README).

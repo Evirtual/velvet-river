@@ -12,10 +12,11 @@ table{border-collapse:collapse;width:100%;max-width:980px}td{padding:4px 8px;bor
 <h1>Velvet River 6 &mdash; UI tests</h1>
 <p>Plays the real app in a frame through its <code>?test</code> hook, with stacked decks and scripted opponents: blinds, betting, presets,
 side pots, showdown, split pots, reload, keys, credit reset, the games screen, table size, the big tournament, and layout at 355&times;640, 412&times;923 and 1280&times;800 for
-2, 6 and 9 seats. Your saved game is put back when the run ends. Serve the folder (<code>npm run serve</code>) and open <code>/tests/ui.html</code>.</p>
+2, 6 and 9 seats, and every screen at 27 sizes. Your saved game is put back when the run ends. Serve the folder (<code>npm run serve</code>) and open <code>/tests/ui.html</code>.</p>
 <div id="sum">Running&hellip;</div>
 <table id="out"></table>
 <iframe id="stage" title="app under test"></iframe>
+<script src="sizes.js"></script>
 <script>
 const KEY = 'velvetRiver6';
 const backup = localStorage.getItem(KEY);
@@ -27,7 +28,9 @@ let W, errors = [];
 const $ = id => W.document.getElementById(id);
 const q = s => W.document.querySelector(s), qa = s => [...W.document.querySelectorAll(s)];
 const txt = id => $(id).textContent.trim();
-const ok = (c, m) => { if (!c) throw new Error(m); };
+let soft = null;   // while the screen sizes are checked, faults are collected here instead of stopping at the first
+const ok = (c, m) => { if (!c) { if (soft) soft.push(m); else throw new Error(m); } };
+const softly = (list, f) => { soft = list; try { f(); } catch (e) { list.push('error: ' + e.message); } finally { soft = null; } };
 const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`); };
 const fresh = (over = {}) => JSON.stringify({ v: 1, theme: 'velvet', back: 'lattice', mute: true, size: 6, table: null, lastNet: null, ...over });
 
@@ -73,7 +76,9 @@ async function dealWith(rig, script = []) {
 const checkDown = async () => { let n = 0; while (hand().phase === 'betting') { ok(n++ < 12, 'hand did not end'); await key('c'); } };
 
 const results = [];
+const ONLY = new URLSearchParams(location.search).get('only');   // ui.html?only=text runs only the tests with that text in their name
 async function t(name, fn) {
+  if (ONLY && !name.includes(ONLY)) return;
   const row = out.insertRow();
   try { await fn(); if (errors.length) throw new Error('page error: ' + errors.join(' | ')); row.innerHTML = `<td class="pass">pass</td><td>${name}</td><td></td>`; results.push(true); }
   catch (e) { row.innerHTML = `<td class="fail">FAIL</td><td>${name}</td><td>${String(e.message).replace(/</g, '&lt;')}</td>`; results.push(false); console.error(name, e); }
@@ -116,16 +121,19 @@ function checkLayout(label) {
     for (const [el, sr] of seats) ok(!overlap(r, sr), `${label}: seat ${el.dataset.seat} covers the pot or board (seat ${box(sr)}, centre ${box(r)}, table ${box(table)}, seat heights ${seats.map(([, x]) => Math.round(x.height)).join('/')}, msg "${txt('msg')}")`);
   }
   // symmetric and centred: name, board, your seat and the panel on one line; seat k mirrors seat n-k
-  for (const s of ['#board', '.seat.hero', '#panel', '#controls'])
+  // on its side the table is on the left and everything you press on the right: each side has its own centre line
+  const beside = rect($('controls')).left >= table.right; if (beside) for (const s of ['#controls', '#msg']) ok(Math.abs(mid(rect(q(s))) - mid(rect($('panel')))) <= 1.5, `${label}: ${s} is not in line with the panel`);
+  for (const s of beside ? ['#board', '.seat.hero'] : ['#board', '.seat.hero', '#panel', '#controls'])
     ok(Math.abs(mid(rect(q(s))) - axis) <= 1.5, `${label}: ${s} is ${(mid(rect(q(s))) - axis).toFixed(1)}px off the centre line`);
   const n = seats.length;
   for (let k = 1; k < n; k++) {
     const a = rect(seat(k)), b = rect(seat(n - k));
     ok(Math.abs((mid(a) - axis) + (mid(b) - axis)) <= 1.5 && Math.abs(a.top - b.top) <= 1.5, `${label}: seats ${k} and ${n - k} are not mirror images`);
   }
-  { const tt = W.document.querySelector('.brand>span').getBoundingClientRect(), tp = W.document.querySelector('.top').getBoundingClientRect(), off = (tt.left + tt.right) / 2 - (tp.left + tp.right) / 2;
+  if (shown(q('.brand'))) { const tt = W.document.querySelector('.brand>span').getBoundingClientRect(), tp = W.document.querySelector('.top').getBoundingClientRect(), off = (tt.left + tt.right) / 2 - (tp.left + tp.right) / 2;
     ok(Math.abs(off) <= 1.5, `${label}: the title is ${off.toFixed(1)}px off the middle of the header`);
     for (const b of W.document.querySelectorAll('.top button')) if (b.offsetParent) ok(!overlap(tt, b.getBoundingClientRect()), `${label}: the title runs into #${b.id}`); }
+  for (const m of qa('.nm')) { const a = m.querySelector('.n'), b = m.querySelector('.lv'); if (a && b && shown(b)) ok(!overlap(rect(a), rect(b)), `${label}: ${a.textContent}'s name runs into its level dots`); }
   for (const s of qa('.slot')) ok(inside(rect(s), table, 1), `${label}: a card leaves the table`);
   for (const a of qa('.av')) {
     const ar = rect(a), own = a.closest('.seat');
@@ -135,12 +143,14 @@ function checkLayout(label) {
   }
   for (const b of qa('#panel b, .stk, .nm, .tag.on, .ctl:not(.off) .act span'))
     ok(b.scrollWidth <= b.clientWidth + 1, `${label}: "${b.textContent}" is cut off`);
+  for (const e of qa('#panel small, #level')) if (shown(e) && e.textContent.trim()) { const rg = W.document.createRange(); rg.selectNodeContents(e); ok(rg.getBoundingClientRect().width <= rect(e).width + 1.5, `${label}: "${e.textContent}" is clipped`); }
+  for (const e of qa('.act span')) if (shown(e)) ok(rect(e).height < 2.6 * parseFloat(W.getComputedStyle(e).fontSize) * 1.05, `${label}: "${e.textContent}" takes three lines`);
   const m = $('msg').firstElementChild;
   ok(m.scrollHeight <= $('msg').clientHeight + 1 && m.scrollWidth <= $('msg').clientWidth, `${label}: message is cut off`);
   for (const b of qa('.ctl:not(.off) button')) ok(inside(rect(b), view), `${label}: button ${b.id || b.textContent} off screen`);
   // readable: board cards at least 30px wide on a phone, your own cards bigger than the opponents'
   const bc = rect(q('.bslot')).width;
-  ok(bc >= 30, `${label}: board cards only ${bc.toFixed(0)}px wide`);
+  ok(bc >= (W.innerWidth < 300 ? 27 : 30), `${label}: board cards only ${bc.toFixed(0)}px wide`);
 }
 
 // a deck where you hold aces and nobody else can improve: board 6S 8D TC QH KS, opponents hold 2s, 3s and 4s
@@ -1105,6 +1115,8 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const g = new W.Event('gesturestart', { bubbles: true, cancelable: true }); W.document.body.dispatchEvent(g);
     ok(g.defaultPrevented, 'the iPhone pinch gesture is stopped');
   });
+
+  if (!ONLY || 'size'.startsWith(ONLY.slice(0, 4))) await sizeTests();
 
   restore();
   const pass = results.filter(Boolean).length;

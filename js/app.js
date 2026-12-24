@@ -316,14 +316,19 @@ const SPOTS = {
        6: [[50, 'hero'], [15, 'below'], [15, 'above'], [50, 'top'], [85, 'above'], [85, 'below']],
        9: [[50, 'hero'], [26, 'bottom'], [9, 'mid'], [17, 'above'], [37, 'top'], [63, 'top'], [83, 'above'], [91, 'mid'], [74, 'bottom']] }
 };
+const SIDEWAYS = matchMedia('(orientation: landscape) and (max-height: 680px)');   // as in css/fit.css: the table left, the buttons right of it
 function layout() {
   const tb = $('table'), w = tb.clientWidth, h = tb.clientHeight, n = T().seats.length;
   if (!w || !h) return;
-  const portrait = h > w * 0.9, spots = SPOTS[portrait ? 'p' : 'l'][n];
+  const tight = h < 320 || w < 300;   // a low or very narrow table: thinner, narrower seats, so the board keeps its size
+  tb.classList.toggle('tight', tight);
+  const big = parseFloat(getComputedStyle(tb).getPropertyValue('--k')) || 1;   // big monitors: how much larger (css/fit.css)
+  const portrait = h > w * 0.9 && !(SIDEWAYS.matches && h < 360), spots = SPOTS[portrait ? 'p' : 'l'][n];
   const st = tb.style;
-  const sw = Math.round(clamp(Math.min(w * (n === 9 ? (portrait ? 0.19 : 0.12) : portrait ? 0.25 : 0.14), h * 0.24), 62, 128));
-  const sc = Math.round(clamp(Math.min(sw * 0.38, h * (portrait ? 0.06 : 0.085)), 20, 46));
-  const hc = Math.round(clamp(Math.min(w * 0.16, h * 0.14), 38, 84));
+  // a low table is limited by its height, but its seats still need the width a stack of 19,900.00 can be read at
+  const sw = Math.round(tight ? clamp(w * (n === 9 ? 0.19 : 0.25), 48, 72) : clamp(Math.min(w * (n === 9 ? (portrait ? 0.19 : 0.12) : portrait ? 0.25 : 0.14), h * 0.24), 62, 128 * big));
+  const sc = Math.round(clamp(Math.min(sw * 0.38, h * (portrait ? 0.06 : 0.085)), 20, 46 * big));
+  const hc = Math.round(clamp(Math.min(w * 0.16, h * 0.14), 38, 84 * big));
   st.setProperty('--sw', sw + 'px'); st.setProperty('--sc', sc + 'px'); st.setProperty('--hc', hc + 'px');
   const boxes = [...$('seats').children];
   if (!boxes.length) return;
@@ -340,21 +345,21 @@ function layout() {
   const feltMid = (T0 + sH * 0.45 + h - hH * 0.45) / 2;
   const centreFor = bh => clamp(feltMid, topB + 4 + bh / 2, heroT - 4 - bh / 2);
   let cy = (topB + heroT) / 2;
-  const blockH = bc => bc * 1.4 + (bc * 0.36 + 6) + 14 + 10 + (bc * 0.12 + 6);   // pot, side pots, board and the gaps, and room for a winning card to lift
+  const blockH = bc => bc * 1.4 + (bc * 0.36 + 6) + (tight ? 12 + 6 + 3 : 14 * big + 10 + 6) + bc * 0.12;   // pot, side pots, board and the gaps, and room for a winning card to lift
   const xOf = px => clamp(px / 100 * w, sW / 2 + 2, w - sW / 2 - 2);
-  let bc = Math.round(Math.min(w * 0.15, h * 0.15, 80)), ys;
+  let bc = Math.round(Math.min(w * 0.15, h * 0.15, 80 * big)), ys;
   for (; bc > 26; bc--) {
     const bh = blockH(bc); cy = centreFor(bh); const bt = cy - bh / 2, bb = cy + bh / 2;
     if (bt < topB + 4 || bb > heroT + (n === 2 ? 0 : 0) - 4) continue;
     ys = spots.map(([, a]) => a === 'hero' ? h - 2 - hH / 2 : a === 'top' ? T0 + sH / 2 : a === 'bottom' ? h - 2 - sH / 2 : a === 'mid' ? cy
       : a === 'above' ? Math.max(T0 + sH / 2, bt - 6 - sH / 2) : Math.min(h - 2 - sH / 2, bb + 6 + sH / 2));
     // seats that end up level with the board limit how wide it can be
-    let room = w;
+    let room = w - 4;
     spots.forEach(([px, a], i) => {
       if (a === 'hero') return;
       if (ys[i] + sH / 2 < bt - 4 || ys[i] - sH / 2 > bb + 4) return;
       const x = xOf(px), edge = x > w / 2 ? x - sW / 2 - w / 2 : w / 2 - (x + sW / 2);
-      room = Math.min(room, 2 * edge - 12);
+      room = Math.min(room, 2 * edge - (tight ? 6 : 12));
     });
     if (5 * bc + 4 * bc * 0.08 <= room) break;
   }
@@ -578,8 +583,8 @@ function refreshSeats() {
     else if (p) { text = p.label; cls = p.folded ? 'fold' : p.allIn ? 'allin' : ''; if (p.allIn && !/All-in|all-in/.test(text)) text = 'All-in'; }
     else if (seat.out && seat.place) { text = 'Out \u00b7 ' + ord(seat.place); cls = 'fold'; }
     else if (h || seat.stack === 0) text = seat.stack === 0 ? 'Out of chips' : 'Sitting out';
-    const changed = text && tag.textContent !== text;
-    tag.textContent = text; tag.className = 'tag' + (text ? ' on' : '') + (cls ? ' ' + cls : '');
+    const changed = text && tag.dataset.full !== text;
+    tag.textContent = tag.dataset.full = text; tag.className = 'tag' + (text ? ' on' : '') + (cls ? ' ' + cls : '');
     fitVal(tag);
     if (changed) popTag(tag);
     const marks = [];
@@ -629,7 +634,12 @@ function fitVal(b) {
 }
 function fitAll() {
   for (const id of ['vCredit', 'vPot', 'vRes']) fitVal($(id));
+  // a very narrow panel says "Place / left"
+  { const l = $('lRes'); if (/^(Position|Place) \/ left$/.test(l.textContent)) l.textContent = l.clientWidth < 80 ? 'Place / left' : 'Position / left'; }
+  // an all-in tag with no room for the amount says just "All-in"
+  for (const b of document.querySelectorAll('.tag.allin')) b.textContent = b.dataset.full;
   for (const b of document.querySelectorAll('.stk, .nm, .tag.on, .act span, #panel small')) fitVal(b);
+  for (const b of document.querySelectorAll('.tag.allin')) if (b.scrollWidth > b.clientWidth + .5 && /^All-in /.test(b.textContent)) { b.textContent = 'All-in'; fitVal(b); }
   // the three labels share one size, the smallest that fits
   const labs = [...document.querySelectorAll('#panel small')], ls = Math.min(...labs.map(l => parseFloat(getComputedStyle(l).fontSize)));
   for (const l of labs) l.style.fontSize = ls + 'px';
@@ -637,12 +647,14 @@ function fitAll() {
   const lv = $('level');
   if (lv && lv.offsetParent) {
     lv.style.maxWidth = ''; lv.style.fontSize = '';
+    if (/(hands? left|last hand)$/.test(lv.textContent)) lv.textContent += ' at these blinds';
     const r = lv.getBoundingClientRect(), cx = (r.left + r.right) / 2; let half = Infinity;
     for (const st of document.querySelectorAll('.seat')) for (const e of [st, ...st.querySelectorAll('*')]) {
       const q = e.getBoundingClientRect(); if (!q.width || q.bottom < r.top || q.top > r.bottom) continue;
       if (q.right <= cx) half = Math.min(half, cx - q.right); else if (q.left >= cx) half = Math.min(half, q.left - cx);
     }
-    if (half < Infinity) { lv.style.maxWidth = Math.max(60, 2 * half - 12) + 'px'; fitVal(lv); }
+    if (half < Infinity) { lv.style.maxWidth = Math.max(60, 2 * half - 12) + 'px'; fitVal(lv);
+      if (lv.scrollWidth > lv.clientWidth + .5 && / at these blinds$/.test(lv.textContent)) { lv.textContent = lv.textContent.replace(' at these blinds', ''); fitVal(lv); } }
   }
   fitMsg();
 }
@@ -1477,6 +1489,13 @@ function celNoLone(x) {
   const bad = () => { const r = celRows(x), w = r.reduce((a, b) => a + b, 0); return w > 1 && r.some(n => n < 2); };
   while (bad() && fs > 9 && k++ < 40) { fs -= .5; x.style.fontSize = fs + 'px'; }
 }
+// the finish screen's lines fit the screen they are on: when it opens, and again when the phone is turned
+function fitFinale() {
+  if ($('finale').hidden) return;
+  const amt = $('finPrize'), now = amt.textContent;
+  fitVal($('finTitle')); amt.textContent = amt.dataset.final; fitVal(amt); amt.textContent = now;   // sized for the full prize, also while it counts up
+  celNoLone($('finPlace')); $('finSub').querySelectorAll('span').forEach(celNoLone);
+}
 function showFinale() {
   const q = finale; finale = null;
   if (!q) return;
@@ -1494,8 +1513,7 @@ function showFinale() {
   const amt = $('finPrize'), final = q.prize ? `+${fmt(q.prize)}` : 'No prize';
   el.hidden = false; statusBar(true); el.classList.remove('in', 'pulse'); void el.offsetWidth; el.classList.add('in');
   // the title and the prize keep to one line (smaller if they must); the small lines may wrap, but balanced, so no word is left alone
-  fitVal($('finTitle')); amt.textContent = final; fitVal(amt);
-  celNoLone($('finPlace')); $('finSub').querySelectorAll('span').forEach(celNoLone);
+  amt.dataset.final = final; fitFinale();
   const calm = fast || matchMedia('(prefers-reduced-motion: reduce)').matches;
   // coins rain for a prize (more for the win), drawn on a canvas behind the words
   const cv = el.querySelector('canvas'), ctx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
@@ -1597,7 +1615,7 @@ addEventListener('keydown', e => {
     arrowup: () => setAmt(amt + BB()), arrowdown: () => setAmt(amt - BB()), arrowright: () => setAmt(amt + BB()), arrowleft: () => setAmt(amt - BB()) };
   if (map[k]) { e.preventDefault(); map[k](); }
 });
-addEventListener('resize', () => layout());
+addEventListener('resize', () => { layout(); fitFinale(); });
 
 applyTheme();
 pump(false);
