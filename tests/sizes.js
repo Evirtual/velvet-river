@@ -59,6 +59,7 @@ function checkDialog(id, label, noScroll) {
   const r = rect($(id)), sh = $(id).querySelector('.sheet');
   ok(inside(r, screenBox()), `${label}: leaves the screen`); ok(Math.abs(mid(r) - W.innerWidth / 2) <= 1.5, `${label}: off centre`);
   ok(sh.scrollWidth <= sh.clientWidth + 1, `${label}: scrolls sideways`);
+  for (const c of sh.querySelectorAll('code')) if (shown(c)) { c.style.fontSize = '1.25em'; ok(sh.scrollWidth <= sh.clientWidth + 1, `${label}: scrolls sideways with a device's wider code font`); c.style.fontSize = ''; }
   if (noScroll) ok(sh.scrollHeight <= sh.clientHeight + 1, `${label}: scrolls by ${sh.scrollHeight - sh.clientHeight}px`);
   checkButtons($(id), label, rect(sh)); checkTexts($(id), label);
 }

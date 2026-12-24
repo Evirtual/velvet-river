@@ -3,6 +3,9 @@
 /* the quit question stays on one line at any width */
 .qsheet h2{white-space:nowrap;font-size:min(22px,calc((100vw - 72px)/15.4))}
 
+/* a long word (the code name in the rules) breaks rather than pushing the Menu wide, whatever font the device has */
+.sheet{overflow-wrap:anywhere}
+
 /* seats with less room (a low or very narrow table; set by layout()): a thinner plate, and the tag hangs on its lower edge */
 #table.tight .plate{padding:3px 4px 4px}
 #table.tight .nm{margin-bottom:0}
