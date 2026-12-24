@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Velvet River 6 - sharing picture</title>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@600&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#222;color:#ddd;font:14px system-ui}canvas{display:block}a{color:#ffe39a}p{margin:12px}</style></head><body>
+<canvas id="c" width="1200" height="630"></canvas>
+<p>The picture shown when a link to the game is shared. Run <code>npm run serve</code>, open this page, then <a id="dl" download="og-image.jpg">save og-image.jpg</a> into the project's folder.</p>
+<script src="draw.js"></script>
+<script>
+// Four robot opponents behind a felt table, your royal flush in front of them, the golden river across the felt
+const TABLE = { x: 600, y: 650, rx: 660, ry: 270 };
+const edge = x => TABLE.y - TABLE.ry * Math.sqrt(1 - ((x - TABLE.x) / TABLE.rx) ** 2);
+async function robot(face, mood, hue) {
+  const css = `.m{display:none}.m-${mood}{display:inline}.pip{display:none}.scr{fill:#07121a}.glow{fill:${hue};opacity:.12}.f{fill:none;stroke:${hue};stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}.fill{fill:${hue};stroke:none}`;
+  const i = new Image();
+  i.src = 'data:image/svg+xml,' + encodeURIComponent(face.replace('viewBox="0 0 44 38"', 'xmlns="http://www.w3.org/2000/svg" width="440" height="400" viewBox="0 -2 44 40"').replace('>', `><style>${css}</style>`));
+  await i.decode(); return i;
+}
+async function draw() {
+  await Promise.all(['40px Bungee', '600 40px Rubik'].map(f => document.fonts.load(f)));
+  const face_ = (await (await fetch('../js/app.js')).text()).match(/const FACE = `([\s\S]*?)`;/)[1];   // the robots as the game draws them
+  const c = document.getElementById('c'), g = c.getContext('2d');
+  const bg = g.createRadialGradient(600, 230, 0, 600, 300, 760);
+  bg.addColorStop(0, '#6d3298'); bg.addColorStop(.45, '#3a1658'); bg.addColorStop(1, '#14061c');
+  g.fillStyle = bg; g.fillRect(0, 0, 1200, 630);
+  // the robots sit behind the table: its edge covers their lower part
+  for (const [x, w, mood, hue] of [[125, 150, 'shock', '#5ee6ff'], [293, 160, 'think', '#ff7ab8'], [907, 160, 'bold', '#ffc94d'], [1075, 150, 'sad', '#8dff7a']]) {
+    const h = w * 40 / 44; g.save(); g.shadowColor = '#000a'; g.shadowBlur = 18; g.shadowOffsetY = 6;
+    g.drawImage(await robot(face_, mood, hue), x - w / 2, edge(x) - h + 16, w, h); g.restore();
+  }
+  // the table: rail, gold line, felt
+  const oval = d => { g.beginPath(); g.ellipse(TABLE.x, TABLE.y, TABLE.rx - d, TABLE.ry - d, 0, 0, Math.PI * 2); };
+  g.save(); g.shadowColor = '#000c'; g.shadowBlur = 30; oval(0); g.fillStyle = '#1a0824'; g.fill(); g.restore();
+  oval(1); g.lineWidth = 3; g.strokeStyle = '#f5c451'; g.stroke();
+  const felt = g.createRadialGradient(600, 560, 0, 600, 600, 640); felt.addColorStop(0, '#8a3cab'); felt.addColorStop(.6, '#5a2078'); felt.addColorStop(1, '#3d1454');
+  oval(18); g.fillStyle = felt; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#f5c45188'; g.stroke();
+  // the river, fading out towards the sides
+  g.lineCap = 'round';
+  [[492, 13, 1], [532, 11, .65], [570, 9, .4]].forEach(([y, lw, al]) => {
+    const f = g.createLinearGradient(110, 0, 1090, 0); [[0, 0], [.18, al], [.82, al], [1, 0]].forEach(([p, a]) => f.addColorStop(p, `rgba(232,184,74,${a})`));
+    g.strokeStyle = f; g.lineWidth = lw; g.beginPath();
+    for (let x = 110; x <= 1090; x += 5) g.lineTo(x, y + Math.sin((x - 600) / 980 * Math.PI * 2 * 7) * 9);
+    g.stroke();
+  });
+  // your hand, and the 6 chip
+  ['10', 'J', 'Q', 'K', 'A'].forEach((rk, i) => { g.save(); g.translate(600, 690); g.rotate((i - 2) * .2); g.translate(0, -282); face(g, 158, rk, '\u2665', true, i === 4); g.restore(); });
+  chip(g, 600, 553, 44, '#2a6a4a', '#14402a', '6', '#fff6e0');
+  // the name and what it is
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  let fs = 120; do g.font = `${--fs}px Bungee`; while (g.measureText('VELVET RIVER 6').width > 1020);
+  g.fillStyle = '#7a5212'; g.fillText('VELVET RIVER 6', 600, 138);
+  const gold = g.createLinearGradient(0, 45, 0, 135); gold.addColorStop(0, '#fff3c4'); gold.addColorStop(.45, '#ffe39a'); gold.addColorStop(1, '#f5c451');
+  g.fillStyle = gold; g.fillText('VELVET RIVER 6', 600, 132);
+  g.font = '600 38px Rubik'; g.fillStyle = '#f6eedb'; g.fillText('Free-play Texas Hold\u2019em. No real money.', 600, 200);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .88));
+  document.getElementById('dl').href = URL.createObjectURL(blob);
+  return blob;
+}
+const picture = draw();
+</script></body></html>

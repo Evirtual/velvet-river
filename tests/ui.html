@@ -1116,6 +1116,15 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     ok(g.defaultPrevented, 'the iPhone pinch gesture is stopped');
   });
 
+  await t('sharing card: title, text and a 1200x630 picture for a shared link', async () => {
+    const og = p => q(`meta[property="og:${p}"]`)?.content || '';
+    for (const p of ['type', 'url', 'title', 'description', 'image', 'image:alt']) ok(og(p), 'og:' + p + ' is missing');
+    ok(og('image') === og('url') + 'og-image.jpg' && og('url').startsWith('https://'), 'full picture address: ' + og('image'));
+    eq(q('meta[name="twitter:card"]').content, 'summary_large_image', 'large card');
+    const i = new Image(); i.src = new URL('../og-image.jpg', location.href); await i.decode();
+    eq(i.naturalWidth + 'x' + i.naturalHeight, og('image:width') + 'x' + og('image:height'), 'picture size as the tags say'); eq(i.naturalWidth + 'x' + i.naturalHeight, '1200x630', 'picture size');
+  });
+
   if (!ONLY || 'size'.startsWith(ONLY.slice(0, 4))) await sizeTests();
 
   restore();
