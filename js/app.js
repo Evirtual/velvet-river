@@ -257,20 +257,25 @@ function seatEl(i) {
 // ---------- robot faces ----------
 const HUES = ['#5ee6ff', '#8dff7a', '#ffc94d', '#ff7ab8', '#b59bff', '#ff9a55', '#5effc4', '#ff6b6b'];
 const hueOf = name => { let x = 7; for (const ch of name) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return HUES[x % HUES.length]; };
-const FACE = `<svg viewBox="0 0 44 38">
+// The eyes that blink or look about are drawn in svgs of their own, laid over the face: the whole <svg> moves, which the
+// graphics chip does alone. Moving shapes inside the face made Chrome restyle the page and redraw the face, shadow and all, every frame.
+const FACE = `<svg class="bd" viewBox="0 0 44 38">
   <line class="f ant" x1="22" y1="4.5" x2="22" y2="1.6" style="stroke-width:1.6"/><circle class="fill ant" cx="22" cy="1.6" r="1.7"/>
   <rect x="1" y="4.5" width="42" height="33" rx="8" fill="#241c30" stroke="#00000080"/>
   <rect class="scr" x="5" y="8" width="34" height="21" rx="5"/><rect class="glow" x="5" y="8" width="34" height="21" rx="5"/>
   <circle class="pip p1" cx="17" cy="33.4" r="1.5"/><circle class="pip p2" cx="22" cy="33.4" r="1.5"/><circle class="pip p3" cx="27" cy="33.4" r="1.5"/>
-  <g class="m m-idle"><g class="eyes"><circle class="fill" cx="15" cy="16.5" r="2.5"/><circle class="fill" cx="29" cy="16.5" r="2.5"/></g><path class="f" d="M17 23.2Q22 26 27 23.2"/></g>
-  <g class="m m-think"><g class="look"><circle class="fill" cx="15" cy="16" r="2.3"/><circle class="fill" cx="29" cy="16" r="2.3"/></g><path class="f" d="M18 24H26"/></g>
+  <g class="m m-idle"><path class="f" d="M17 23.2Q22 26 27 23.2"/></g>
+  <g class="m m-think"><path class="f" d="M18 24H26"/></g>
   <g class="m m-happy"><path class="f" d="M12.3 17.5Q15 13.8 17.7 17.5M26.3 17.5Q29 13.8 31.7 17.5"/><path class="f fill" d="M15.5 21.5Q22 29 28.5 21.5Z"/></g>
   <g class="m m-sad"><path class="f" d="M12.5 15.2L17.5 17.4M31.5 15.2L26.5 17.4"/><path class="f" d="M17 26Q22 22 27 26"/></g>
   <g class="m m-meh"><path class="f" d="M12.5 17H17.5M26.5 17H31.5"/><path class="f" d="M18.5 24.5H25.5"/></g>
   <g class="m m-shock"><circle class="f" cx="15" cy="16.3" r="3.1"/><circle class="f" cx="29" cy="16.3" r="3.1"/><ellipse class="f" cx="22" cy="24.4" rx="2.2" ry="2.6"/></g>
-  <g class="m m-bold"><path class="f" d="M12 13.6L17.6 15.2M32 13.6L26.4 15.2"/><g class="eyes"><rect class="fill" x="12.6" y="16.3" width="5" height="2.6" rx="1.2"/><rect class="fill" x="26.4" y="16.3" width="5" height="2.6" rx="1.2"/></g><path class="f" d="M17 23.6Q22.5 26.2 27.5 22.2"/></g>
+  <g class="m m-bold"><path class="f" d="M12 13.6L17.6 15.2M32 13.6L26.4 15.2"/><path class="f" d="M17 23.6Q22.5 26.2 27.5 22.2"/></g>
   <g class="m m-off"><path class="f" d="M13 14.5l4 4m0-4l-4 4M27 14.5l4 4m0-4l-4 4"/><path class="f" d="M18.5 24.5H25.5"/></g>
-</svg>`;
+</svg><svg class="ey bl" viewBox="0 0 44 38">
+  <g class="m m-idle"><circle class="fill" cx="15" cy="16.5" r="2.5"/><circle class="fill" cx="29" cy="16.5" r="2.5"/></g>
+  <g class="m m-bold"><rect class="fill" x="12.6" y="16.3" width="5" height="2.6" rx="1.2"/><rect class="fill" x="26.4" y="16.3" width="5" height="2.6" rx="1.2"/></g>
+</svg><svg class="ey lk" viewBox="0 0 44 38"><g class="m m-think"><circle class="fill" cx="15" cy="16" r="2.3"/><circle class="fill" cx="29" cy="16" r="2.3"/></g></svg>`;
 // a mood from public facts only: whose turn it is, what was bet, who folded, who won
 function moodOf(i) {
   const t = T(), h = t.hand, seat = t.seats[i], p = h && h.players[i];

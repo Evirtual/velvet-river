@@ -222,8 +222,17 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
   background:radial-gradient(circle,var(--gold) 0 42%,#fff0 44%),repeating-conic-gradient(var(--gold) 0 30deg,#fff 30deg 60deg);box-shadow:0 2px 4px #000a,inset 0 0 0 1.5px #0004}
 .cardfx{position:absolute;border-radius:3px;background:var(--pat),var(--back);box-shadow:inset 0 0 0 1.5px var(--gold),0 2px 5px #0008}
 .seat.folded:not(.hero) .hole{opacity:0}
-.seat.toact:not(.hero) .plate{animation:think .9s ease-in-out infinite alternate}
-@keyframes think{from{box-shadow:0 0 0 2px var(--gold),0 0 8px #f5c45166}to{box-shadow:0 0 0 2px var(--gold2),0 0 24px #f5c451}}
+/* the thinking pulse, from a gold ring with a small glow to a pale gold ring with a wide one. The plate keeps the gold ring; the
+   small glow fades out on one layer under it while the bright ring and wide glow fade in on another. Fading is the graphics chip's
+   work alone; a moving box-shadow had Chrome restyle and repaint the table every frame of every robot's turn. The ring stays solid
+   all the way (bright over gold), and the glows are the same gold. Without motion the plain ring above shows */
+@media (prefers-reduced-motion:no-preference){
+  html:not(.fast) .seat.toact:not(.hero) .plate{box-shadow:0 0 0 2px var(--gold);transition:opacity .2s}
+  html:not(.fast) .seat.toact:not(.hero) .plate::before,html:not(.fast) .seat.toact:not(.hero) .plate::after{content:"";position:absolute;inset:-1px;z-index:-1;border-radius:inherit;pointer-events:none;
+    box-shadow:0 0 8px #f5c45166;animation:think .9s ease-in-out infinite alternate-reverse}
+  html:not(.fast) .seat.toact:not(.hero) .plate::after{box-shadow:0 0 0 2px var(--gold2),0 0 24px #f5c451;animation-direction:alternate}
+}
+@keyframes think{from{opacity:0}}
 .seat.won .plate{animation:winglow .7s ease-out 3}
 @keyframes winglow{50%{box-shadow:0 0 0 3px var(--win),0 0 30px #5fe08a;transform:scale(1.06)}}
 #pot.bump{animation:bump .35s ease-out}
@@ -231,7 +240,11 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 /* robot avatars: a little screen beside each computer player's cards; the face shows a mood from what everyone can see */
 .seat:not(.hero) .hole{transform:translateX(calc(var(--w)*.49))}
 .av{position:absolute;z-index:0;left:calc(50% - var(--sc)*1.31);top:calc(var(--sc)*.19);width:calc(var(--sc)*1.18);height:calc(var(--sc)*1.02);pointer-events:none}
-.av svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 3px #000a)}
+.av svg{display:block;width:100%;height:100%;overflow:visible}
+.av .bd{filter:drop-shadow(0 2px 3px #000a)}
+/* the eyes that move lie over the face in svgs of their own (FACE in app.js), shown with their mood; their shadow would fall on the screen, so they need none */
+.av .ey{position:absolute;inset:0;display:none}
+.av[data-mood=idle] .bl,.av[data-mood=bold] .bl,.av[data-mood=think] .lk{display:block}
 .av .scr{fill:#07121a}
 .av .glow{fill:var(--hue);opacity:.12}
 .av .f{fill:none;stroke:var(--hue);stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
@@ -241,10 +254,12 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 .av[data-mood=meh] .m-meh,.av[data-mood=shock] .m-shock,.av[data-mood=bold] .m-bold,.av[data-mood=off] .m-off{display:inline}
 .av[data-mood=off] .glow{opacity:0}.av[data-mood=off] .f,.av[data-mood=off] .ant{opacity:.35}
 .av .pip{fill:#ffffff22}.av .pip.on{fill:var(--hue)}
-.av .eyes{transform-box:fill-box;transform-origin:center;animation:blink 4.6s infinite;animation-delay:var(--bd,0s)}
+/* blinks shut on the eyes' middle line: y 16.5 of 38 (round eyes), 17.6 of 38 (bold ones) */
+.av .bl{transform-origin:50% 43.42%;animation:blink 4.6s infinite;animation-delay:var(--bd,0s)}
+.av[data-mood=bold] .bl{transform-origin:50% 46.32%}
 @keyframes blink{0%,94%,100%{transform:none}97%{transform:scaleY(.1)}}
-.av .look{animation:look 1.4s ease-in-out infinite}
-@keyframes look{0%,100%{transform:translateX(-2.2px)}50%{transform:translateX(2.2px)}}
+.av .lk{animation:look 1.4s ease-in-out infinite}
+@keyframes look{0%,100%{transform:translateX(-5%)}50%{transform:translateX(5%)}}   /* 2.2 of the face's 44 units */
 .av[data-mood=happy] .m-happy{animation:hop .5s ease-out 2}
 @keyframes hop{50%{transform:translateY(-1.5px)}}
 .av[data-mood=shock] .m-shock{animation:shake .25s linear 3}
