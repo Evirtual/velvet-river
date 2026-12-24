@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Velvet River 6 - sharing picture</title>
+<html lang="en"><head><meta charset="utf-8"><title>Velvet River - sharing picture</title>
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@600&display=swap" rel="stylesheet">
 <style>body{margin:0;background:#222;color:#ddd;font:14px system-ui}canvas{display:block}a{color:#ffe39a}p{margin:12px}</style></head><body>
 <canvas id="c" width="1200" height="630"></canvas>
@@ -43,13 +43,13 @@ async function draw() {
   });
   // your hand, and the 6 chip
   ['10', 'J', 'Q', 'K', 'A'].forEach((rk, i) => { g.save(); g.translate(600, 690); g.rotate((i - 2) * .2); g.translate(0, -282); face(g, 158, rk, '\u2665', true, i === 4); g.restore(); });
-  chip(g, 600, 553, 44, '#2a6a4a', '#14402a', '6', '#fff6e0');
+  chip(g, 600, 553, 44, '#2a6a4a', '#14402a', '', '#fff6e0');
   // the name and what it is
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  let fs = 120; do g.font = `${--fs}px Bungee`; while (g.measureText('VELVET RIVER 6').width > 1020);
-  g.fillStyle = '#7a5212'; g.fillText('VELVET RIVER 6', 600, 138);
+  let fs = 120; do g.font = `${--fs}px Bungee`; while (g.measureText('VELVET RIVER').width > 1020);
+  g.fillStyle = '#7a5212'; g.fillText('VELVET RIVER', 600, 138);
   const gold = g.createLinearGradient(0, 45, 0, 135); gold.addColorStop(0, '#fff3c4'); gold.addColorStop(.45, '#ffe39a'); gold.addColorStop(1, '#f5c451');
-  g.fillStyle = gold; g.fillText('VELVET RIVER 6', 600, 132);
+  g.fillStyle = gold; g.fillText('VELVET RIVER', 600, 132);
   g.font = '600 38px Rubik'; g.fillStyle = '#f6eedb'; g.fillText('Free-play Texas Hold\u2019em. No real money.', 600, 200);
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .88));
   document.getElementById('dl').href = URL.createObjectURL(blob);

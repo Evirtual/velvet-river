@@ -1,6 +1,6 @@
 {
   "appId": "io.github.evirtual.velvetriver6",
-  "appName": "Velvet River 6",
+  "appName": "Velvet River",
   "webDir": "www",
   "backgroundColor": "#3a1650",
   "plugins": { "SystemBars": { "insetsHandling": "disable", "style": "DARK" } }

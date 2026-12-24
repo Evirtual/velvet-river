@@ -1,4 +1,4 @@
-# Velvet River 6
+# Velvet River
 
 Free-play No-Limit Texas Hold'em against computer players, in one page. Works offline and installs as an app (PWA).
 **Free credits only:** no real money, nothing to buy, nothing to cash out. You start with 5,000.00 credit, kept on
