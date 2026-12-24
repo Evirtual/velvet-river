@@ -1,4 +1,4 @@
-package io.github.evirtual.velvetriver6;
+package io.github.evirtual.velvetriver;
 
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
