@@ -183,7 +183,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 
 /* menu sheet */
 dialog{max-width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:2px solid var(--gold);border-radius:16px;background:var(--rail);color:var(--ink)}
-dialog::backdrop{background:#000a}
+/* every layer over the page ends in the colour of the phone's navigation bar, which is fixed (theme_color in the manifest), so no line shows above it */
+dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),var(--nav,#0d0612))}
 .sheet{padding:18px 20px 20px;overflow:auto;max-height:calc(100dvh - 28px)}
 .sheet h2{margin:0 0 10px;font:400 22px Bungee,sans-serif;color:var(--gold)}
 .sheet h3{margin:20px 0 8px;font:700 13px Rubik;letter-spacing:.14em;text-transform:uppercase;color:var(--tint)}
@@ -450,11 +451,14 @@ dialog::backdrop{background:#000a}
 #finale{position:fixed;inset:0;z-index:60;display:grid;place-items:center;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;
   background:radial-gradient(60% 50% at 50% 45%,#2a0a1ce6,#000000f2)}
 #finale[hidden]{display:none}
+#finale::before,#finale::after{content:"";position:absolute;z-index:1;left:0;right:0;pointer-events:none}   /* over the rays and the coins, under the words */
+#finale::before{top:0;height:min(90px,14vh);background:linear-gradient(#000,transparent)}
+#finale::after{bottom:0;height:min(34vh,300px);background:linear-gradient(transparent,var(--nav))}
 #finale canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #finale .rays{position:absolute;left:50%;top:45%;width:170vmax;height:170vmax;margin:-85vmax 0 0 -85vmax;pointer-events:none;opacity:.35;
   background:repeating-conic-gradient(from 0deg,var(--rc) 0 7deg,transparent 7deg 20deg);-webkit-mask:radial-gradient(closest-side,#000 10%,transparent 70%);mask:radial-gradient(closest-side,#000 10%,transparent 70%)}
 #finale[data-tier=out] .rays{opacity:.2}
-#finale .box{position:relative;z-index:1;width:min(100%,560px);padding:28px 18px;text-align:center;transform:translateY(-3vh);background:radial-gradient(closest-side,#000000c0,#00000080 60%,transparent)}
+#finale .box{position:relative;z-index:2;width:min(100%,560px);padding:28px 18px;text-align:center;transform:translateY(-3vh);background:radial-gradient(closest-side,#000000c0,#00000080 60%,transparent)}
 .fart{width:clamp(84px,13dvh,120px);height:clamp(84px,13dvh,120px);margin:0 auto 4px}
 .fart svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 18px color-mix(in srgb,var(--rc) 60%,transparent))}
 #finTitle{margin:0;font:400 clamp(40px,11vw,88px)/1.1 Bungee,sans-serif;white-space:nowrap;padding:0 6px;
