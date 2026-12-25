@@ -1,6 +1,8 @@
 /* the Android navigation bar is painted in the manifest's theme_color, fixed when the app is installed:
    --nav is that colour, the bottom of the page in the default look, and every look fades into it at the bottom */
 :root{--nav:#0d0612}
+/* a popup box keeps this far from every edge, so it never reaches under the phone's bars and stays in the middle */
+:root{--pop:max(12px,var(--safe-top),var(--safe-bottom));--popx:max(12px,var(--bar-left),var(--bar-right))}
 /* no word left alone on a line: text wraps "pretty"; buttons, table cells, headings and labels split their lines evenly.
    Only the wrap style is set, so text kept on one line (white-space:nowrap) stays that way. */
 *{text-wrap-style:pretty}
@@ -27,7 +29,7 @@ button:disabled{cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 
 #app{position:fixed;inset:0;margin:0 auto;max-width:600px;display:flex;flex-direction:column;gap:var(--gap);
-  padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+  padding:var(--safe-top) max(10px,var(--bar-right)) var(--safe-bottom) max(10px,var(--bar-left))}
 
 /* header: one button each side, name in the middle */
 .top{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;height:40px;flex:none}
@@ -184,10 +186,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 #panel b.pos{color:var(--win)}#panel b.neg{color:var(--lose)}
 
 /* menu sheet */
-dialog{max-width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:2px solid var(--gold);border-radius:16px;background:var(--rail);color:var(--ink)}
+dialog{max-width:min(560px,calc(100vw - 2*var(--popx)));max-height:calc(100dvh - 2*var(--pop));padding:0;border:2px solid var(--gold);border-radius:16px;background:var(--rail);color:var(--ink)}
 /* every layer over the page ends in the colour of the phone's navigation bar, which is fixed (theme_color in the manifest), so no line shows above it */
 dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),var(--nav,#0d0612))}
-.sheet{padding:18px 20px 20px;overflow:auto;max-height:calc(100dvh - 28px)}
+.sheet{padding:18px 20px 20px;overflow:auto;max-height:calc(100dvh - 2*var(--pop) - 4px)}
 .sheet h2{margin:0 0 10px;font:400 22px Bungee,sans-serif;color:var(--gold)}
 .sheet h3{margin:20px 0 8px;font:700 13px Rubik;letter-spacing:.14em;text-transform:uppercase;color:var(--tint)}
 .sheet ul{margin:0;padding-left:20px}.sheet li{margin:3px 0}
@@ -275,7 +277,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 }
 /* wide screens: a long table across the middle, controls centred below it */
 @media (min-width:900px) and (min-height:600px){
-  #app{max-width:1100px;--gap:10px;padding-top:14px;padding-bottom:14px}
+  #app{max-width:1100px;--gap:10px;padding-top:max(14px,var(--safe-top));padding-bottom:max(14px,var(--safe-bottom))}
   .brand{font-size:26px}
   #msg{font-size:16px;height:40px}
   #toast b{font-size:19px}#toast span{font-size:17px}
@@ -348,7 +350,9 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 .mode::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;z-index:1;pointer-events:none;background:linear-gradient(100deg,transparent,#ffffff1c 45%,#ffffff2e 50%,#ffffff1c 55%,transparent);transform:skewX(-18deg);animation:sweep 7s ease-in-out infinite}
 .m-sng::after{animation-delay:2.3s}.m-mtt::after{animation-delay:4.6s}
 @keyframes sweep{0%,72%{left:-60%}100%{left:130%}}
-.mode .art{width:auto;height:clamp(34px,calc(20dvh - 92px),100px);aspect-ratio:3/2;overflow:visible;filter:drop-shadow(0 4px 6px #0007)}
+/* a card is a third of the height left between the phone's bars; --rest is what its words and the rest of the page take of that */
+#home{--rest:198px}@media (min-width:600px){#home{--rest:177px}}
+.mode .art{width:auto;height:clamp(30px,min(20dvh - 92px,(100dvh - var(--safe-top) - var(--safe-bottom))/3 - var(--rest)),100px);aspect-ratio:3/2;overflow:visible;filter:drop-shadow(0 4px 6px #0007)}
 .art .bob{animation:bob 2.6s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-3px) rotate(-4deg)}}
 .art g,.art path,.art ellipse{transform-box:fill-box;transform-origin:center}

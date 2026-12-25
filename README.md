@@ -50,7 +50,7 @@ Keys: Space or Enter deal, F fold, C check or call, R bet or raise the amount se
 - `js/engine.js`: the engine (seeded shuffle, hand ranking, blinds,
   betting rounds, side pots, showdown, the bots) and has no DOM code; it keeps money in whole cents and its
   state is plain JSON. The UI script follows it.
-- `index.html` (page), `css/app.css`, `css/fit.css` (narrow, short, sideways and very big screens), `js/engine.js` (rules, no DOM), `js/app.js` (screen and controls).
+- `index.html` (page), `css/safe-zone.css` (the gap from the phone's bars, shared by every game: a copy from arcade-kit, change it there), `css/app.css`, `css/fit.css` (narrow, short, sideways and very big screens), `js/engine.js` (rules, no DOM), `js/app.js` (screen and controls).
 - `app/`: an Android app made from these same files, for local test builds only (see `app/README.md`)
 - `sw.js`, `precache.json`, `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png`: offline cache and install.
 - `sounds/`: Kenney CC0 clips, copied from Nightcap 21 with their licence files.

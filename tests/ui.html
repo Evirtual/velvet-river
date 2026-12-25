@@ -1179,6 +1179,32 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     size(412, 883); await sleep(30); $('menuBtn').click(); await sleep(0); size(883, 412); await sleep(60); ok(bar() !== look('--rail'), 'turned with the Menu open: the status bar follows'); size(412, 883); await sleep(60); eq(bar(), look('--rail'), 'and back'); $('menu').close();
   });
 
+  await t('safe zone: the games screen, the table, the Menu, the Quit box and the finish keep the shared gap from the phone\u2019s bars', async () => {
+    // [width, height, top bar, bottom bar, gap expected on top, at the bottom]: a Pixel 10 Pro, thin bars, three buttons, no bars, on its side
+    const CASES = [[412, 919, 66, 36, 0, 0], [393, 851, 24, 24, 12, 12], [393, 851, 24, 48, 12, 12], [360, 640, 24, 24, 12, 12], [360, 640, 24, 48, 12, 12], [355, 640, 0, 0, 12, 12], [412, 883, 0, 0, 12, 12],
+      [851, 393, 24, 24, 6, 6], [640, 360, 24, 24, 6, 6], [640, 360, 0, 0, 6, 6]];
+    const list = [], near = (a, b) => Math.abs(a - b) <= 0.6;
+    const each = async f => { for (const [w, h, t, b, gt, gb] of CASES) {
+      const st = W.document.documentElement.style; st.setProperty('--safe-area-inset-top', t + 'px'); st.setProperty('--safe-area-inset-bottom', b + 'px'); size(w, h);
+      const at = `${w}\u00d7${h} bars ${t}/${b}`; await softly(list, () => f(at, { t, b, gt, gb, h }));
+    } await sleep(0); };
+    const ends = (at, c, last) => { const a = rect(q('.top')).top - c.t, z = c.h - c.b - rect(q(last)).bottom; ok(near(a, c.gt), `${at}: ${a.toFixed(1)}px under the top bar, not ${c.gt}`); ok(near(z, c.gb), `${at}: ${z.toFixed(1)}px over the bottom bar, not ${c.gb}`); };
+    const between = (at, c, e, gap, what) => { const r = rect(e); ok(r.top >= c.t + gap - 0.6 && r.bottom <= c.h - c.b - gap + 0.6, `${at}: ${what} reaches the bars (${r.top.toFixed(0)} to ${r.bottom.toFixed(0)})`); };
+    await open(412, 919, fresh(), false, false);
+    await each((at, c) => { ends(at + ' games', c, '#homebar'); checkHome(at + ' games'); });
+    for (const g of ['cash', 'sng', 'mtt']) { await setup(g); await each((at, c) => { checkSetup(at + ' ' + g); between(at, c, $('start'), c.gb, 'the start button'); }); }
+    await open(412, 919); await dealWith(ACES(6));
+    await each((at, c) => { ends(at + ' table', c, '#panel'); checkLayout(at + ' table'); checkButtons($('app'), at + ' table', screenBox()); for (const b of qa('.act')) ok(rect(b).height >= 44, at + ': an action button is only ' + rect(b).height.toFixed(0) + 'px high'); });
+    $('menuBtn').click(); await sleep(0); $('mt-rules').click();
+    await each((at, c) => { between(at, c, $('menuClose'), Math.max(9, c.gt), 'the Menu\u2019s X'); if (rect($('menu')).top > 0) between(at, c, $('menu'), 6, 'the Menu'); });
+    $('menu').querySelector('.sheet').scrollTop = 1e6;
+    await each((at, c) => { $('menu').querySelector('.sheet').scrollTop = 1e6; between(at, c, [...$('tab-rules').children].filter(e => rect(e).height).pop().lastElementChild, 0, 'the end of the Rules'); });
+    $('menuClose').click(); await sleep(0); $('quitDlg').showModal(); await each((at, c) => between(at, c, $('quitDlg'), 6, 'the Quit box')); $('quitDlg').close(); await sleep(0);
+    W.__vr.finish({ k: 'sng', place: 1, of: 6, prize: 40000, spent: 10000, paid: 2 }); await sleep(30);
+    await each((at, c) => { between(at, c, q('.fart'), 0, 'the trophy'); between(at, c, q('#finale .hint'), 0, 'the finish text'); });
+    ok(!list.length, [...new Set(list)].join(' | '));
+  });
+
   await t('no zoom, and a double tap or long press selects no words', async () => {
     await open(412, 923);
     const hs = W.getComputedStyle(W.document.documentElement), vp = q('meta[name=viewport]').content;
