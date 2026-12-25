@@ -356,6 +356,8 @@ function layout() {
   let cy = (topB + heroT) / 2;
   const blockH = bc => bc * 1.4 + (bc * 0.36 + 6) + (tight ? 12 + 6 + 3 : 14 * big + 10 + 6) + bc * 0.12;   // pot, side pots, board and the gaps, and room for a winning card to lift
   const xOf = px => clamp(px / 100 * w, sW / 2 + 2, w - sW / 2 - 2);
+  // the felt runs under the seats, so they sit on its rail
+  const side = Math.min(...spots.map(([px], i) => i ? xOf(px) : w / 2)), fx = n === 2 ? w * 0.1 : side * 0.85;
   let bc = Math.round(Math.min(w * 0.15, h * 0.15, 80 * big)), ys;
   for (; bc > 26; bc--) {
     const bh = blockH(bc); cy = centreFor(bh); const bt = cy - bh / 2, bb = cy + bh / 2;
@@ -363,7 +365,7 @@ function layout() {
     ys = spots.map(([, a]) => a === 'hero' ? h - 2 - hH / 2 : a === 'top' ? T0 + sH / 2 : a === 'bottom' ? h - 2 - sH / 2 : a === 'mid' ? cy
       : a === 'above' ? Math.max(T0 + sH / 2, bt - 6 - sH / 2) : Math.min(h - 2 - sH / 2, bb + 6 + sH / 2));
     // seats that end up level with the board limit how wide it can be
-    let room = w - 4;
+    let room = SIDEWAYS.matches ? w - 2 * fx - 20 : w - 4;   // on its side the table can be narrow for its height: the board stays inside the rail
     spots.forEach(([px, a], i) => {
       if (a === 'hero') return;
       if (ys[i] + sH / 2 < bt - 4 || ys[i] - sH / 2 > bb + 4) return;
@@ -383,9 +385,6 @@ function layout() {
   });
   st.setProperty('--bc', bc + 'px');
   st.setProperty('--cy', cy + 'px');
-  // the felt runs under the seats, so they sit on its rail
-  const side = Math.min(...spots.map(([px], i) => i ? xOf(px) : w / 2));
-  const fx = n === 2 ? w * 0.1 : side * 0.85;
   st.setProperty('--fi', `${Math.round(T0 + sH * 0.45)}px ${Math.round(fx)}px ${Math.round(hH * 0.45)}px`);
   fitAll();
   centreBoard(cy);

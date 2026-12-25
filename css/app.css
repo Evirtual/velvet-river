@@ -2,7 +2,7 @@
    --nav is that colour, the bottom of the page in the default look, and every look fades into it at the bottom */
 :root{--nav:#0d0612}
 /* a popup box keeps this far from every edge, so it never reaches under the phone's bars and stays in the middle */
-:root{--pop:max(12px,var(--safe-top),var(--safe-bottom));--popx:max(12px,var(--bar-left),var(--bar-right))}
+:root{--pop:max(12px,var(--safe-top),var(--safe-bottom));--popx:max(12px,var(--safe-side))}
 /* no word left alone on a line: text wraps "pretty"; buttons, table cells, headings and labels split their lines evenly.
    Only the wrap style is set, so text kept on one line (white-space:nowrap) stays that way. */
 *{text-wrap-style:pretty}
@@ -29,7 +29,7 @@ button:disabled{cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 
 #app{position:fixed;inset:0;margin:0 auto;max-width:600px;display:flex;flex-direction:column;gap:var(--gap);
-  padding:var(--safe-top) max(10px,var(--bar-right)) var(--safe-bottom) max(10px,var(--bar-left))}
+  padding:var(--safe-top) max(10px,var(--safe-side)) var(--safe-bottom)}   /* the same left and right: a sideways phone has its camera on one side only */
 
 /* header: one button each side, name in the middle */
 .top{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;height:40px;flex:none}

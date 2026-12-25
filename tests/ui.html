@@ -1205,6 +1205,32 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     ok(!list.length, [...new Set(list)].join(' | '));
   });
 
+  await t('on its side the game sits in the middle, with the camera on either side and nothing under it', async () => {
+    const list = [], bars = (l, r, t, b) => { for (const [k, v] of Object.entries({ left: l, right: r, top: t, bottom: b })) W.document.documentElement.style.setProperty('--safe-area-inset-' + k, v + 'px'); };
+    const each = async f => { for (const [w, h] of [[919, 412], [851, 393], [640, 360]]) for (const [l, r] of [[66, 0], [0, 66], [66, 48]]) {
+      bars(l, r, 24, 24); size(w, h); const at = `${w}\u00d7${h} camera ${l}/${r}`; softly(list, () => f(at, { l, r, w }));
+    } await sleep(0); };
+    const text = e => { const r = W.document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+    const clear = (at, c, rs, what) => { const a = Math.min(...rs.map(r => r.left)), z = c.w - Math.max(...rs.map(r => r.right)); ok(a >= c.l - 0.6 && z >= c.r - 0.6, `${at}: ${what} is under the camera (${a.toFixed(1)} left, ${z.toFixed(1)} right)`); return [a, z]; };
+    const middle = (at, c, rs, what, room) => { const [a, z] = clear(at, c, rs, what); ok(Math.abs(a - z) <= 1, `${at}: ${what} has ${a.toFixed(1)}px left and ${z.toFixed(1)}px right`); if (room) ok(Math.abs(a - room) <= 1, `${at}: ${what} leaves ${a.toFixed(1)}px, not ${room}`); };
+    const parts = () => [...$('app').children].filter(shown).map(rect);
+    await open(412, 919, fresh({ size: 9 }), false, false);
+    await each((at, c) => { middle(at, c, parts(), 'the games screen', 66); middle(at, c, qa('.mode').map(rect), 'the row of games'); checkHome(at + ' games'); });
+    for (const g of ['cash', 'sng', 'mtt']) { await setup(g); await each((at, c) => { middle(at, c, parts(), g + ' settings', 66); checkSetup(at + ' ' + g); }); }
+    for (const n of [2, 6, 9]) {
+      await open(412, 919, fresh({ size: n })); await dealWith(ACES(n)); eq(qa('.seat').length, n, 'seats');
+      await each((at, c) => { at += ` ${n} seats`; middle(at, c, parts(), 'the table screen', 66); clear(at, c, [...qa('#app button'), ...qa('.seat *'), ...qa('#board .slot')].filter(shown).map(rect), 'a seat, card or button');
+        { const f = rect(q('.felt')), b = rect($('board')); ok(b.left >= f.left + 8 && b.right <= f.right - 8, `${at}: the board reaches past the felt (${b.left.toFixed(0)} to ${b.right.toFixed(0)}, felt ${f.left.toFixed(0)} to ${f.right.toFixed(0)})`); }
+        checkLayout(at); checkButtons($('app'), at, screenBox()); for (const b of qa('.act')) ok(rect(b).height >= 44, at + ': an action button is only ' + rect(b).height.toFixed(0) + 'px high'); });
+    }
+    $('menuBtn').click(); await sleep(0); await each((at, c) => middle(at, c, [rect($('menu'))], 'the Menu')); $('menuClose').click(); await sleep(0);
+    $('quitDlg').showModal(); await each((at, c) => middle(at, c, [rect($('quitDlg'))], 'the Quit box')); $('quitDlg').close(); await sleep(0);
+    W.__vr.finish({ k: 'mtt', place: 1, of: 10000, prize: 171240200, spent: 100000, paid: 1449 }); await sleep(30);
+    await each((at, c) => middle(at, c, ['#finTitle', '#finPlace', '#finPrize', '#finSub', '.hint'].map(s => text(q('#finale ' + s))), 'the finish')); $('finale').click(); await sleep(30);
+    bars(0, 0, 66, 36); size(412, 919); softly(list, () => middle('412\u00d7919 upright', { l: 0, r: 0, w: 412 }, parts(), 'the table screen', 10));
+    ok(!list.length, [...new Set(list)].join(' | '));
+  });
+
   await t('the Menu\u2019s title and X sit on the same line as the header, whatever the phone\u2019s bars, and cover what scrolls under them', async () => {
     const cy = r => (r.top + r.bottom) / 2, textBox = e => { const r = W.document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
     for (const home of [true, false]) {

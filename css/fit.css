@@ -55,7 +55,8 @@
 
 /* on its side, and low wide windows: the table takes the left, everything you press goes to the right of it */
 @media (orientation:landscape) and (max-height:680px){
-  #app{--side-w:clamp(226px,34vw,350px);--gap:clamp(5px,1.6vh,10px);max-width:1240px;padding-top:var(--safe-top);padding-bottom:var(--safe-bottom)}
+  /* the smallest phones give the table a little of the buttons' width when the room for a camera narrows the game */
+  #app{--side-w:clamp(clamp(214px,228px - var(--safe-side)*.2,226px),34vw,350px);--gap:clamp(5px,1.6vh,10px);max-width:1240px;padding-top:var(--safe-top);padding-bottom:var(--safe-bottom)}
   #app:not(.lobby){display:grid;grid-template:"table top" auto "table msg" auto "table ctl" minmax(0,1fr) "table bar" auto/minmax(0,1fr) var(--side-w);column-gap:12px}
   #table{grid-area:table;min-height:0}#app:not(.lobby) .top{grid-area:top}#msg{grid-area:msg}#controls{grid-area:ctl;align-content:end}#panel{grid-area:bar}
   .act{white-space:normal;letter-spacing:0;padding:0 3px}
@@ -75,7 +76,7 @@
   .sfoot{justify-content:center;border-top:0;border-left:1px solid #f5c45126;padding:0 10px}
 
   /* the finish: sized by the height that is left */
-  #finale .box{padding:6px 18px;transform:none}
+  #finale .box{padding:6px 18px;transform:none;max-width:calc(100vw - 2*var(--safe-side))}
   .fart{width:min(16vh,110px);height:min(16vh,110px)}
   #finTitle{font-size:min(9vw,15vh,80px)}#finPlace{margin-top:1.4vh;font-size:clamp(13px,4vh,18px)}#finPrize,#finale[data-tier=out] #finPrize{margin-top:1.6vh;font-size:min(8vw,13vh,72px)}#finale[data-tier=out] #finPrize{font-size:min(7vw,10vh,54px)}
   #finSub{margin-top:1.4vh;font-size:13px;line-height:1.35}#finale .hint{margin-top:2.4vh}
