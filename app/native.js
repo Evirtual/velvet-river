@@ -11,12 +11,13 @@
     dispatchEvent(new Event('resize'));
   };
   window.appBars();
-  // Back closes the Menu, then the celebration; on the puzzle it leaves the app (the puzzle and the clock are already saved)
+  // Back closes the Menu, then the finish screen, the way a tap does: while the prize counts up it only hurries it, and it stays up a
+  // moment after that, so pressing twice skips nothing. Anywhere else it leaves the app (the game is already saved)
   window.appBack = () => {
     const dlg = document.querySelector('dialog[open]');
     if (dlg) { if (dlg.dispatchEvent(new Event('cancel', { cancelable: true }))) dlg.close(); return 'closed'; }
-    const cel = document.getElementById('cel');
-    if (cel && !cel.hidden) { cel.click(); return 'celebration'; }
+    const fin = document.getElementById('finale');
+    if (fin && !fin.hidden) { fin.click(); return 'finish'; }
     cap.nativePromise('App', 'minimizeApp', {}); return 'left';
   };
   cap.addListener('App', 'backButton', () => window.appBack());
