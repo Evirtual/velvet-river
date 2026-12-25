@@ -7,12 +7,12 @@
 .sheet{overflow-wrap:anywhere}
 
 /* an upright phone: the Menu is the whole screen. Its title, X and tabs stay put while the rest scrolls, since there is no outside to tap,
-   and the bottom fades into the colour of the phone's navigation bar. --mt: the X itself (9px down) keeps the safe zone's gap. js/app.js (FULLMENU) uses the same condition for the status bar */
+   and the bottom fades into the colour of the phone's navigation bar. Title and X are 40px high from the safe zone down, like the game's own header (.top), so both rows sit on one line. js/app.js (FULLMENU) uses the same condition for the status bar */
 @media (max-width:600px) and (orientation:portrait){
-  #menu{--sx:20px;--mt:max(var(--bar-top),var(--safe-top) - 9px);--head:calc(58px + var(--mt));inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0}
+  #menu{--sx:20px;--head:calc(var(--safe-top) + 49px);inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0}
   #menu .sheet{height:100%;max-height:none;padding:0 var(--sx) calc(56px + var(--bar-bottom))}
-  #menu h2{position:sticky;top:0;z-index:2;height:var(--head);margin:0 calc(-1*var(--sx));padding:var(--mt) var(--sx) 0;line-height:58px;background:var(--rail)}
-  #menu .close{position:fixed;z-index:3;top:calc(9px + var(--mt));right:calc(var(--sx) - 8px);margin:0}
+  #menu h2{position:sticky;top:0;z-index:2;height:var(--head);margin:0 calc(-1*var(--sx));padding:var(--safe-top) var(--sx) 0;line-height:40px;background:var(--rail)}
+  #menu .close{position:fixed;z-index:3;top:var(--safe-top);right:calc(var(--sx) - 8px);margin:0}
   #menu .mtabs{top:var(--head);margin-bottom:14px;margin-left:calc(-1*var(--sx));margin-right:calc(-1*var(--sx))}
   #menu::after{content:"";position:absolute;z-index:2;left:0;right:0;bottom:0;height:calc(44px + var(--bar-bottom));pointer-events:none;background:linear-gradient(transparent,var(--nav))}
 }
