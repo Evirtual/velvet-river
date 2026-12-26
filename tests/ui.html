@@ -585,9 +585,17 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       const all = seen('.tiles, .mcard, .facts, .mt, #oppList, .ranks, .setrow, .lookview').filter(e => !e.parentElement.closest('.mcard')).map(rect);
       ok(all.length >= 2, at + 'boxes'); for (const r of all) ok(Math.abs(r.left - all[0].left) < 1 && Math.abs(r.right - all[0].right) < 1, at + 'every box is as wide as the others');
       for (const g of seen('.tiles')) { const r = [...g.children].map(rect); for (const [i, c] of [...g.children].entries()) { ok(Math.abs(r[i].width - r[0].width) < 1, at + 'even tiles'); for (const x of c.children) { const k = W.document.createRange(); k.selectNodeContents(x); ok(inside(k.getBoundingClientRect(), r[i]), at + 'inside its tile: ' + x.textContent); } } }
-      for (const b of seen('button')) ok(rect(b).height >= 40, at + 'button height: ' + b.textContent.trim());
+      for (const b of seen('button, a')) ok(rect(b).height >= 40, at + 'button height: ' + b.textContent.trim());
     }
     $('menuClose').click();
+  });
+
+  await t('Menu: the web version offers the Android test app; inside the app it does not', async () => {
+    await open(375, 812, fresh()); $('menuBtn').click(); q('#mt-more').click(); await sleep(20);
+    const a = q('#tab-more a[download]'); ok(a && a.getClientRects().length, 'shown on the web');
+    eq(a.href, 'https://arcade.edgarasneverdauskas.com/apk/velvet-river.apk', 'link'); eq(a.textContent.trim(), 'Download the test app (about 4 MB)', 'label'); $('menuClose').click();
+    W.Capacitor = { isNativePlatform: () => true }; $('menuBtn').click(); q('#mt-more').click(); await sleep(20);
+    ok(!a.getClientRects().length && !/Android app/.test($('tab-more').innerText), 'no link and no heading inside the app'); $('menuClose').click();
   });
 
   await t('Menu: Your table and This visit show what the table shows, and never a result before its cards', async () => {

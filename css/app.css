@@ -582,5 +582,8 @@ html.menufull #app :is(.bl,.lk,.art *,.oi *,.qa),html.menufull #app .mode::befor
 .lv-cards{--w:50px;--step:58px;position:absolute;left:50%;top:50%;width:224px;height:70px;transform:translate(-50%,-50%)}
 #menu .ver{margin:0;font-size:14px;opacity:1}
 #menu .credbtn{margin-top:4px}
+#menu .mcard>p:first-child{margin-top:0}
+#menu .applink{display:flex;align-items:center;justify-content:center;min-height:46px;height:auto;padding:8px 14px;text-align:center;text-decoration:none;text-wrap:balance}
+#menu .applink:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 @media (max-width:330px){#menu .tiles.three b{font-size:14px}#menu .tiles b{font-size:16px}#menu .ex i{width:21px}#menu .ex{gap:2px}#menu .ranks li{gap:6px}#menu .ranks .who>b{font-size:14px}#menu .facts.pair{grid-template-columns:1fr}#menu :is(.facts:not(.pair),#oppList,.ranks){padding:0 10px}}
 @media (min-width:560px){#menu .jumps{grid-template-columns:repeat(4,1fr)}}

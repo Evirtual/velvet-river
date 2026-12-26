@@ -1716,7 +1716,8 @@ function renderVisit() {
 }
 // kept true while the Menu is open too: the table plays on behind it
 function renderMenu() { renderCreditMenu(!$('credConfirm').hidden && !busy); renderTableCard(); renderOpponents(); renderVisit(); }
-function openMenu(tab) { $('credConfirm').hidden = true; renderMenu(); showTab(tab); $('menu').showModal(); }
+function openMenu(tab) { $('credConfirm').hidden = true; $('getApp').hidden = !!window.Capacitor;   // the app does not offer itself
+  renderMenu(); showTab(tab); $('menu').showModal(); }
 // the look you pick, on a small table; examples of every hand
 $('lookView').lastElementChild.append(...['AS', 'KS', null, null].map((c, i) => { const s = slotEl(c, i); s.classList.replace('slot', 'lvc'); s.querySelector(c ? '.back' : '.face').remove(); return s; }));
 $('ranks').innerHTML = [['Royal flush', 'AS KS QS JS TS', 5], ['Straight flush', '9H 8H 7H 6H 5H', 5], ['Four of a kind', 'QS QH QD QC 4S', 4], ['Full house', 'JS JH JD 8C 8S', 5], ['Flush', 'AD JD 8D 6D 3D', 5],
