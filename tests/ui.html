@@ -559,6 +559,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     $('menuBtn').click(); await sleep(30);
     W.document.querySelector('.cardopt[data-card=red]').click(); await sleep(30);
     eq(back(), '#6b1429', 'red cards');
+    eq([...W.document.querySelectorAll('#lookView .lvc')].map(x => (x.querySelector('.face') ? x.dataset.code + (x.matches('.court') ? ' framed' : '') : W.getComputedStyle(x.querySelector('.back')).backgroundColor)).join(), 'AS,KS framed,rgb(107, 20, 41),rgb(107, 20, 41)', 'the small table shows the pick');
     W.document.querySelector('.theme[data-theme=emerald]').click(); await sleep(30);
     eq(D.dataset.theme, 'emerald', 'a new table theme'); eq(back(), '#6b1429', 'the cards stay red');
     eq(W.document.querySelectorAll('.cardopt[aria-pressed=true]').length, 1, 'one colour marked');

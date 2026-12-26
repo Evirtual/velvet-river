@@ -1718,7 +1718,7 @@ function renderVisit() {
 function renderMenu() { renderCreditMenu(!$('credConfirm').hidden && !busy); renderTableCard(); renderOpponents(); renderVisit(); }
 function openMenu(tab) { $('credConfirm').hidden = true; renderMenu(); showTab(tab); $('menu').showModal(); }
 // the look you pick, on a small table; examples of every hand
-$('lookView').lastElementChild.append(...['AS', 'KS', null, null].map((c, i) => { const s = slotEl(c, i); s.className = 'lvc'; s.querySelector(c ? '.back' : '.face').remove(); return s; }));
+$('lookView').lastElementChild.append(...['AS', 'KS', null, null].map((c, i) => { const s = slotEl(c, i); s.classList.replace('slot', 'lvc'); s.querySelector(c ? '.back' : '.face').remove(); return s; }));
 $('ranks').innerHTML = [['Royal flush', 'AS KS QS JS TS', 5], ['Straight flush', '9H 8H 7H 6H 5H', 5], ['Four of a kind', 'QS QH QD QC 4S', 4], ['Full house', 'JS JH JD 8C 8S', 5], ['Flush', 'AD JD 8D 6D 3D', 5],
   ['Straight', '9S 8H 7D 6C 5S', 5, 'A-2-3-4-5 is the\u00a0lowest'], ['Three of a kind', '7S 7H 7D KC 2S', 3], ['Two pair', 'AS AH 6D 6C JS', 4], ['Pair', 'TS TH AD 8C 4S', 2], ['High card', 'AS JH 8D 6C 3S', 1]]
   .map(([n, c, k, x]) => `<li><span class="who"><b>${n}</b>${x ? `<small>${x}</small>` : ''}</span><span class="ex" aria-hidden="true">${c.split(' ').map((q, i) => `<i class="${'HD'.includes(q[1]) ? 'r' : ''}${i < k ? '' : ' no'}">${q[0] === 'T' ? '10' : q[0]}<s>${{ S: '\u2660', H: '\u2665', D: '\u2666', C: '\u2663' }[q[1]]}</s></i>`).join('')}</span></li>`).join('');
