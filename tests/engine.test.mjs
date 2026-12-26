@@ -26,6 +26,31 @@ test('deck: 52 different cards; the same seed gives the same shuffle, another se
   assert.notDeepEqual(a, c);
 });
 
+// whole numbers from 0 to 2^32 - 1, repeatable
+const words = seed => { const r = E.rng32(seed); return () => r() * 2 ** 32; };
+test('real deals: every card exactly once, and every step of the shuffle draws its own number', () => {
+  const w = words(5); let n = 0;
+  for (let k = 0; k < 2000; k++) { n = 0; const d = E.fairDeck(() => { n++; return w(); }); assert.equal(d.length, 52); assert.equal(new Set(d).size, 52); assert.ok(n >= 51, n + ' numbers for 51 steps'); }
+  const t = table([100, 100]), d = E.fairDeck(w); E.startHand(t, { deck: d }); assert.deepEqual(t.hand.deck, d); assert.equal(t.hand.seed, 0, 'no number is kept that could make the deck again');
+});
+
+test('real deals: numbers that would make some cards likelier are thrown away', () => {
+  // for 52 cards the last 2^32 % 52 = 48 numbers are one too many for some places
+  assert.equal(2 ** 32 % 52, 48);
+  const give = list => () => { assert.ok(list.length, 'asked for too many numbers'); return list.shift(); };
+  assert.equal(E.drawBelow(52, give([2 ** 32 - 49])), 51, 'the last fair number');
+  assert.equal(E.drawBelow(52, give([2 ** 32 - 48, 2 ** 32 - 1, 7])), 7, 'both unfair ones are drawn again');
+  assert.equal(E.drawBelow(2, give([2 ** 32 - 1])), 1, 'two places divide evenly: nothing is thrown away');
+});
+
+test('real deals: over 40,000 shuffles every card lands in every place equally often, and pairs of neighbours too', () => {
+  const w = words(2026), N = 40000, at = new Map(E.fullDeck().map((c, i) => [c, i])), place = new Float64Array(52 * 52), pair = new Float64Array(52 * 52);
+  for (let k = 0; k < N; k++) { const d = E.fairDeck(w); for (let i = 0; i < 52; i++) place[i * 52 + at.get(d[i])]++; for (let i = 0; i < 51; i++) pair[at.get(d[i]) * 52 + at.get(d[i + 1])]++; }
+  // chi-square: about as large as its degrees of freedom when fair, with a spread of sqrt(2 x that); five spreads allowed
+  const chi = (a, e, skip) => a.reduce((s, x, i) => skip && i % 53 === 0 ? s : s + (x - e) ** 2 / e, 0), near = (x, df, m) => assert.ok(Math.abs(x - df) < 5 * Math.sqrt(2 * df), m + ': ' + x.toFixed(0) + ' for ' + df);
+  near(chi(place, N / 52), 51 * 51, 'places'); near(chi(pair, N * 51 / (52 * 51), true), 52 * 51 - 1, 'neighbours');
+});
+
 test('hand ranking: every category beats the one below it, with its name', () => {
   const ladder = [
     ['AS KD 9H 7C 5S 3D 2H', 'High card, Ace'],

@@ -20,6 +20,15 @@ const Engine = (() => {
     return d;
   }
 
+  // a deck for a real deal: every step draws its own number. word() gives whole numbers from 0 to 2^32 - 1; the few at the top that would
+  // make some cards likelier than others are thrown away and drawn again
+  function drawBelow(n, word) { const fair = 4294967296 - 4294967296 % n; let x; do x = word(); while (x >= fair); return x % n; }
+  function fairDeck(word) {
+    const d = fullDeck();
+    for (let i = d.length - 1; i > 0; i--) { const j = drawBelow(i + 1, word); [d[i], d[j]] = [d[j], d[i]]; }
+    return d;
+  }
+
   // ---------- hand ranking ----------
   // categories: 0 high card, 1 pair, 2 two pair, 3 trips, 4 straight, 5 flush, 6 full house, 7 quads, 8 straight flush
   function straightHigh(mask) {
@@ -123,7 +132,7 @@ const Engine = (() => {
     const n = tbl.seats.length;
     if (tbl.seats.filter(canPlay).length < 2) throw new Error('need two players with chips');
     const button = opts.button != null && canPlay(tbl.seats[opts.button]) ? opts.button : nextButton(tbl);
-    const seed = (opts.seed >>> 0) || 1;
+    const seed = opts.deck ? 0 : (opts.seed >>> 0) || 1;   // 0: the deck was given, no number makes it again
     const deck = opts.deck ? [...opts.deck] : shuffle(seed);
     const P = tbl.seats.map(s => canPlay(s) ? { cards: [], bet: 0, total: 0, folded: false, allIn: false, actedAt: -1, label: '' } : null);
     const dealt = i => P[i] !== null;
@@ -480,6 +489,6 @@ const Engine = (() => {
   }
   const botAction = (tbl, rnd, opts) => decide(view(tbl), rnd, opts);
 
-  return { RULES, STYLES, SKILLS, RV, fmt, rng32, fullDeck, shuffle, evaluate, best5, handName, createTable, blindsOf, canPlay, inPlay, nextButton, dealOrder,
+  return { RULES, STYLES, SKILLS, RV, fmt, rng32, fullDeck, shuffle, drawBelow, fairDeck, evaluate, best5, handName, createTable, blindsOf, canPlay, inPlay, nextButton, dealOrder,
     stackDeck, startHand, legal, act, pots, potTotal, view, chen, equity, decide, botAction };
 })();

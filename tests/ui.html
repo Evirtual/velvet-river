@@ -1300,6 +1300,23 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const d = a.map((y, i) => Math.abs(y - b[i])).sort((p, q) => p - q), half = d[d.length >> 1]; ok(half < 4, 'half a second later they are ' + half.toFixed(1) + ' pixels apart');
   });
 
+  await t('a real deal draws every step of its shuffle from the system’s secure numbers', async () => {
+    await open(412, 923, fresh()); let asked = 0;
+    W.crypto.getRandomValues = a => { asked += a.length; return a.fill(0); };   // the system’s numbers, made predictable
+    const d = W.__vr.E.fullDeck(); for (let i = 51; i > 0; i--) [d[0], d[i]] = [d[i], d[0]];   // each step, given 0, swaps with the first card
+    const zero = d.join(); for (let k = 0; k < 60 && W.__vr.deck && W.__vr.deck().join() !== zero; k++);   // uses up the numbers fetched before
+    $('deal').click(); await idle();
+    const h = W.__vr.S.table.hand; eq(h.deck.join(), zero, 'the deck those numbers give'); ok(asked > 0, 'they come from the system'); eq(h.seed, 0, 'number kept in the save');
+  });
+
+  await t('a hand saved by the version before the new shuffle loads and ends as it would have', async () => {
+    const o = await (await fetch('old-hand.json')).json(); await open(412, 923, JSON.stringify(o.save)); const t = W.__vr.S.table;
+    eq(t.hand.deck.join(), o.save.table.hand.deck.join(), 'the same deck'); eq(t.hand.phase, 'betting', 'still in play'); W.__vr.script([], 'passive');
+    for (let k = 0; k < 9 && t.hand.phase === 'betting'; k++) await click('call');
+    eq(t.hand.phase, 'done', 'the hand'); eq(t.hand.board.join(), o.end.board.join(), 'board'); eq(t.seats.map(s => s.stack).join(), o.end.stacks.join(), 'chips');
+    $('deal').click(); await idle(); eq(new Set(t.hand.deck).size, 52, 'cards in the next deal'); eq(t.hand.seed, 0, 'dealt the new way');
+  });
+
   await t('no zoom, and a double tap or long press selects no words', async () => {
     await open(412, 923);
     const hs = W.getComputedStyle(W.document.documentElement), vp = q('meta[name=viewport]').content;

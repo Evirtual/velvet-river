@@ -9,11 +9,12 @@ const fmt = E.fmt;
 const sfmt = c => c > 0 ? '+' + fmt(c) : c < 0 ? '\u2212' + fmt(-c) : fmt(0);
 // the system's cryptographic random numbers, fetched a block at a time (a call for each was slow); each is used once, then wiped
 const RANDOM = new Uint32Array(1024); let randomAt = RANDOM.length;
-const seed = () => {
+const word = () => {
   if (randomAt === RANDOM.length) { crypto.getRandomValues(RANDOM); randomAt = 0; }
   const x = RANDOM[randomAt]; RANDOM[randomAt++] = 0;
-  return x || 1;
+  return x;
 };
+const seed = () => word() || 1;
 const rng = () => seed() / 2 ** 32;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const NAMES = ['Ava', 'Rin', 'Milo', 'Noor', 'Theo', 'Juno', 'Kai', 'Lena', 'Omar', 'Sage', 'Ivy', 'Bram', 'Zoe', 'Finn', 'Ines', 'Tomas', 'Mara', 'Leo', 'Yuki', 'Ezra', 'Pia', 'Otis'];
@@ -1256,7 +1257,7 @@ function deal() {
   if (!sngMode() && !mttMode()) t.seats.forEach((s, i) => {
     if (i && s.stack === 0) { const old = s.name, b = newBot(used, stake().stack); Object.assign(s, b); notes.push(`${old} is out of chips: ${s.name} sits down with ${fmt(s.stack)}`); }
   });
-  const opts = { seed: seed() };
+  const opts = rig ? {} : { deck: E.fairDeck(word) };   // each step of the shuffle has its own secure number
   if (rig) {
     const b = rig.button != null ? rig.button : E.nextButton(t);
     opts.button = b; opts.deck = E.stackDeck(t, b, rig.holes || {}, rig.board || [], seed());
@@ -1724,6 +1725,7 @@ if (TEST) window.__vr = {
   set fast(v) { fast = v; document.documentElement.classList.toggle('fast', !!v); },
   // the next deal uses these cards: { button, holes: { seat: ['AS','KD'] }, board: [...] }
   rig(o) { rig = o; },
+  deck() { return E.fairDeck(word); },   // a deck as the next deal would get it
   // computer players take these actions in turn ('fold', 'check', 'call', 'raise:<cents>', 'raise:all'),
   // then play passively (check or call) when mode is 'passive'
   script(list, mode = 'passive') { script = [...list]; botMode = mode; },
