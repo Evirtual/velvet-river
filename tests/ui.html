@@ -296,7 +296,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     $('menuBtn').click(); await sleep(30);
     for (const tab of ['look', 'players', 'rules', 'more']) {
       q('#mt-' + tab).click(); await sleep(30);
-      for (const el of q('#tab-' + tab).querySelectorAll('p, li, h3')) if (el.offsetParent && lone(el)) bad.push(tab + ': ' + el.textContent.trim().slice(0, 50));
+      for (const el of q('#tab-' + tab).querySelectorAll('p, dt, dd, h3, .who b, .who small, .tiles small, .setrow small')) if (el.offsetParent && lone(el)) bad.push(tab + ': ' + el.textContent.trim().slice(0, 50));
     }
     $('menuClose').click(); await sleep(30);
     for (const m of ['cash', 'sng', 'mtt']) {
@@ -571,6 +571,45 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await open(412, 923);
   });
 
+  for (const [w, h] of [[320, 640], [375, 812], [412, 915], [844, 390], [768, 1024], [1280, 800]]) await t(`Menu ${w}\u00d7${h}: headings, labelled numbers, rows and buttons are even, readable and inside the screen`, async () => {
+    await open(w, h, fresh({ size: 9 })); $('menuBtn').click(); await sleep(30);
+    const cs = e => W.getComputedStyle(e), sheet = q('#menu .sheet');
+    for (const tab of ['look', 'players', 'rules', 'more']) {
+      q('#mt-' + tab).click(); await sleep(20);
+      const p = $('tab-' + tab), at = tab + ': ', seen = s => [...p.querySelectorAll(s)].filter(e => e.getClientRects().length);
+      ok(seen('h3').length >= 3, at + 'in at least three parts'); for (const e of seen('h3')) ok(/Bungee/.test(cs(e).fontFamily), at + 'heading font: ' + e.textContent);
+      ok(sheet.scrollWidth <= sheet.clientWidth, at + 'nothing sticks out sideways');
+      const tw = W.document.createTreeWalker(p, 4);
+      for (let n; (n = tw.nextNode());) { const e = n.parentElement; if (n.data.trim() && e.getClientRects().length && !e.closest('[aria-hidden=true]')) ok(parseFloat(cs(e).fontSize) >= (e.closest('p,dd,dt,small') ? 13 : 12), at + 'readable: ' + n.data.trim().slice(0, 40) + ' ' + cs(e).fontSize); }
+      const all = seen('.tiles, .mcard, .facts, .mt, #oppList, .ranks, .setrow, .lookview').filter(e => !e.parentElement.closest('.mcard')).map(rect);
+      ok(all.length >= 2, at + 'boxes'); for (const r of all) ok(Math.abs(r.left - all[0].left) < 1 && Math.abs(r.right - all[0].right) < 1, at + 'every box is as wide as the others');
+      for (const g of seen('.tiles')) { const r = [...g.children].map(rect); for (const [i, c] of [...g.children].entries()) { ok(Math.abs(r[i].width - r[0].width) < 1, at + 'even tiles'); for (const x of c.children) { const k = W.document.createRange(); k.selectNodeContents(x); ok(inside(k.getBoundingClientRect(), r[i]), at + 'inside its tile: ' + x.textContent); } } }
+      for (const b of seen('button')) ok(rect(b).height >= 40, at + 'button height: ' + b.textContent.trim());
+    }
+    $('menuClose').click();
+  });
+
+  await t('Menu: Your table and This visit show what the table shows, and never a result before its cards', async () => {
+    await open(412, 915, fresh());
+    const tile = l => { const d = qa('#menu .tiles > div').find(d => d.querySelector('small').textContent === l); return d ? d.querySelector('b').textContent : 'no ' + l; };
+    $('menuBtn').click(); await sleep(20);
+    eq([txt('tableCard').includes('Between hands'), tile('Blinds'), tile('Your stack'), tile('Players'), tile('Hands played'), tile('Cash result')].join('|'), 'true|1.00 / 2.00|5,000.00|6|0|0.00', 'before a hand'); $('menuClose').click();
+    await dealWith(ACES(6)); $('menuBtn').click(); await sleep(20);
+    ok(txt('tableCard').includes('Hand in progress'), 'a hand is on'); eq(tile('Pot'), txt('pot').replace(/[^\d.,]/g, ''), 'the pot on the table'); eq(tile('Hands played'), '0', 'not over yet'); $('menuClose').click();
+    await checkDown(); $('menuBtn').click(); await sleep(20);
+    eq(tile('Hand played'), '1', 'one hand, not "1 hands"'); eq(tile('Hand won'), '1', 'won'); eq(tile('Cash result'), txt('vRes'), 'the same as Last hand'); eq(tile('Your stack'), txt('vCredit'), 'stack'); eq(txt('credNow'), txt('vCredit'), 'credit');
+    const snd = () => [$('soundRow').getAttribute('aria-checked'), !S().mute, $('muteBtn').getAttribute('aria-pressed')].join(), was = snd();
+    $('soundRow').click(); ok(snd() !== was && /^(true,true,true|false,false,false)$/.test(snd()), 'the Sound row and the header button are one switch: ' + was + ' > ' + snd()); $('soundRow').click(); eq(snd(), was, 'and back'); $('menuClose').click();
+    // slow play: all-in, the board still coming, the Menu open
+    await open(412, 915, fresh({ size: 2 }), true);
+    W.__vr.rig({ button: 0, holes: { 0: ['AS', 'AH'], 1: ['2C', '7D'] }, board: BOARD }); W.__vr.script(['call']); $('deal').click();
+    const wait = async (f, what) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > 12000) throw new Error('timed out: ' + what); await sleep(10); } };
+    await wait(() => hand() && hand().toAct === 0 && !$('raise').disabled && !$('actCtl').classList.contains('ahead'), 'your turn'); key('4'); key('r');
+    $('menuBtn').click(); await wait(() => hand().phase === 'done', 'the hand decided');
+    ok(S().table.seats[0].stack > 500000, 'you have won it'); eq([tile('Hands played'), tile('Cash result'), tile('Your stack'), txt('credNow')].join('|'), '0|0.00|' + txt('vCredit') + '|' + txt('vCredit'), 'the Menu does not tell yet');
+    await wait(() => tile('Hand played') === '1', 'told once the cards are shown'); await wait(() => txt('vCredit') === '6,000.00', 'the credit counted up'); eq(tile('Your stack'), txt('vCredit'), 'and the stack'); $('menuClose').click();
+  });
+
   await t('? in the header opens the Menu at the rules; where there is no Back there is no ? either, one button each side', async () => {
     await open(412, 923);
     ok($('rulesBtn').offsetParent !== null, '? is shown beside Sound');
@@ -646,7 +685,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(mood(3), 'meh', 'the folder still bored');
     $('menuBtn').click(); await sleep(30);
     eq(qa('#oppList li').length, 5, 'the Menu lists every opponent');
-    ok(/: (Tight|Solid|Loose|Caller), (Beginner|Regular|Expert)/.test(txt('oppList')), 'with style and skill: ' + txt('oppList'));
+    for (const li of qa('#oppList li')) ok(/^(Tight|Solid|Loose|Caller), (Beginner|Regular|Expert)$/.test(li.querySelector('.who small').textContent), 'with style and skill: ' + li.textContent);
     $('menuClose').click();
   });
 
@@ -1198,7 +1237,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     $('menuBtn').click(); await sleep(0); $('mt-rules').click();
     await each((at, c) => { between(at, c, $('menuClose'), c.gt, 'the Menu\u2019s X'); if (rect($('menu')).top > 0) between(at, c, $('menu'), 6, 'the Menu'); });
     $('menu').querySelector('.sheet').scrollTop = 1e6;
-    await each((at, c) => { $('menu').querySelector('.sheet').scrollTop = 1e6; between(at, c, [...$('tab-rules').children].filter(e => rect(e).height).pop().lastElementChild, 0, 'the end of the Rules'); });
+    await each((at, c) => { $('menu').querySelector('.sheet').scrollTop = 1e6; between(at, c, [...$('tab-rules').children].filter(e => rect(e).height).pop().lastElementChild.lastElementChild, 0, 'the end of the Rules'); });
     $('menuClose').click(); await sleep(0); $('quitDlg').showModal(); await each((at, c) => between(at, c, $('quitDlg'), 6, 'the Quit box')); $('quitDlg').close(); await sleep(0);
     W.__vr.finish({ k: 'sng', place: 1, of: 6, prize: 40000, spent: 10000, paid: 2 }); await sleep(30);
     await each((at, c) => { between(at, c, q('.fart'), 0, 'the trophy'); between(at, c, q('#finale .hint'), 0, 'the finish text'); });

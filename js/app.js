@@ -942,6 +942,7 @@ function renderControls() {
     res.className = hideRes ? '' : S.lastNet > 0 ? 'pos' : S.lastNet < 0 ? 'neg' : '';
   }
   renderMute();
+  if ($('menu').open) renderMenu();
   fitAll();
 }
 // the game and blinds pop up when they change (first visit, new game, stakes, table, blind level), then fade
@@ -979,6 +980,7 @@ function renderMute() {
   b.setAttribute('aria-label', S.mute ? 'Sound off' : 'Sound on');
   b.title = (S.mute ? 'Sound off' : 'Sound on') + ' (M)';
   b.setAttribute('aria-pressed', String(!S.mute));
+  $('soundRow').setAttribute('aria-checked', String(!S.mute));
 }
 
 // ---------- game flow ----------
@@ -1046,9 +1048,17 @@ function botTurn() {
   after();
   actionMotion();
 }
+// how this visit has gone (since the page opened; not saved). `shown` waits for the cards: the Menu must not give a result away
+const visit = { hands: 0, won: 0, cash: 0 };
+let visitShown = { ...visit };
+function settle(h) {
+  const r = h.players[0] && h.results[0];
+  if (r) { visit.hands++; if (r.won > 0) visit.won++; if (!sngMode() && !mttMode()) { visit.cash += r.net; S.lastNet = r.net; } }
+  if (mttMode()) settleMtt(h); else if (sngMode()) settleSng(h);
+}
 function after() {
   const h = H();
-  if (h && h.phase === 'done') { if (mttMode()) settleMtt(h); else if (sngMode()) settleSng(h); else if (h.players[0]) S.lastNet = h.results[0].net; revealing = true; note = ''; }
+  if (h && h.phase === 'done') { settle(h); revealing = true; note = ''; }
   save(); pump();
 }
 // after each Sit & Go hand: who is out, in which place, and whether it is over for you
@@ -1286,10 +1296,11 @@ function renderCreditMenu(confirming = false) {
   const cashPlaying = S.mode === 'cash' && inPlay();
   $('credReset').hidden = confirming; $('credConfirm').hidden = !confirming;
   $('credReset').disabled = cashPlaying || busy;
-  const me = credit(), tour = sngMode() || mttMode();
+  const tour = sngMode() || mttMode(), me = tour ? credit() : shownStack(0);
+  $('credNow').textContent = fmt(me);
   $('credNote').textContent = cashPlaying
     ? `Finish the hand first: ${fmt(H().players[0] ? H().players[0].total : 0)} of yours is in the pot.`
-    : `You have ${fmt(me)}. Credits are free; resetting sets yours to ${fmt(START)}.` + (tour ? ' Your tournament chips stay as they are.' : " Your opponents' stacks stay as they are.");
+    : `Resetting sets your credit to ${fmt(START)}.` + (tour ? ' Your tournament chips stay as they are.' : " Your opponents' stacks stay as they are.");
   $('credAsk').textContent = `Set your credit from ${fmt(me)} to ${fmt(START)}?`;
 }
 const t0left = () => S.sng.table.seats.filter(E.canPlay).length;
@@ -1316,7 +1327,7 @@ function finishWithoutYou() {
     const L = E.legal(t), a = botMode === 'passive' ? passive(L) : E.botAction(t, rng);
     try { E.act(t, a); } catch { E.act(t, passive(L)); }
   }
-  if (h.phase === 'done') { if (mttMode()) settleMtt(h); else if (sngMode()) settleSng(h); else if (h.players[0]) S.lastNet = h.results[0].net; }
+  if (h.phase === 'done') { settle(h); }
   revealing = false; busy = false; note = ''; finale = null;
   save();
 }
@@ -1669,9 +1680,49 @@ $('rebuy').onclick = heroRebuy;
 $('leave').onclick = heroLeave;
 const toggleMute = () => { S.mute = !S.mute; save(); renderMute(); };
 $('muteBtn').onclick = toggleMute;
-function renderOpponents() {
-  $('oppList').innerHTML = T().seats.slice(1).map(s => `<li><b>${s.name}</b>: ${(E.STYLES[s.style] || E.STYLES.solid).label}, ${(E.SKILLS[s.skill] || E.SKILLS.regular).label}${s.out ? ' (out)' : ''}</li>`).join('');
+$('soundRow').onclick = toggleMute;
+// what the Menu says about the table: only what the table itself shows (a pot being revealed is not counted yet)
+const shownStack = i => { const h = H(); return T().seats[i].stack - (revealing && h && h.results && h.results[i] ? h.results[i].won : 0); };
+const put = (id, html) => { const el = $(id); if (el._html !== html) { el._html = html; el.innerHTML = html; } };
+const tiles = a => a.map(([v, l, c]) => `<div><b${c ? ` class="${c}"` : ''}>${v}</b><small>${l}</small></div>`).join('');
+function renderTableCard() {
+  const t = T(), h = t.hand, g = sngMode() ? S.sng : mttMode() ? S.mtt : null, live = inPlay();
+  const bl = live && h.blinds ? h.blinds : E.blindsOf(t), blinds = [`${fmt(bl.sb)} / ${fmt(bl.bb)}`, bl.ante ? `Blinds, ante ${fmt(bl.ante)}` : 'Blinds'];
+  const pot = [fmt(live ? h.players.reduce((a, p) => a + (p ? p.total : 0), 0) : 0), 'Pot'], n = t.seats.length;
+  const state = live || revealing ? 'Hand in progress' : g && g.state === 'ready' ? 'Not started' : g && g.state === 'done' ? 'Finished' : 'Between hands';
+  let title, a;
+  if (!g) { title = `Cash game \u00b7 ${stake().name}`; a = [blinds, pot, [fmt(shownStack(0)), 'Your stack'], [num(n), 'Players']]; }
+  else {
+    const mtt = mttMode(), k = mtt ? (live ? mLevelNow(g) : mLevel(g)) : live ? Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / perOf(g))) : levelNo(g);
+    // while the cards are being shown, who is out is not said yet
+    const left = mtt ? mLeft(g) : t.seats.filter((s, i) => !s.out && (s.stack > 0 || (g.offer && !i))).length, of = mtt ? g.entries : g.size;
+    title = mtt ? 'Tournament' : 'Sit & Go';
+    a = [[g.state === 'done' ? '\u2014' : String(k + 1), 'Blind level'], blinds, [fmt(shownStack(0)), 'Your chips'],
+      g.state === 'done' && g.place && !revealing ? [`${ord(g.place)} of ${num(of)}`, 'You finished'] : [revealing ? '\u2026' : `${num(left)} of ${num(of)}`, 'Players left']];
+  }
+  put('tableCard', `<div class="mchead"><b>${title.replace('&', '&amp;')}</b><span class="state${live || revealing ? ' on' : ''}">${state}</span></div><div class="tiles">${tiles(a)}</div>`);
 }
+function renderOpponents() {
+  put('oppList', T().seats.slice(1).map((s, i) => {
+    const sk = E.SKILLS[s.skill] || E.SKILLS.regular, out = !revealing && (s.out || (!inPlay() && s.stack === 0));
+    return `<li${out ? ' class="out"' : ''}><span class="av" data-mood="${out ? 'off' : 'idle'}" style="--hue:${hueOf(s.name)}" aria-hidden="true">${FACE}</span><span class="who"><b>${s.name} <span class="dots" data-n="${sk.pips}" aria-hidden="true"><i></i><i></i><i></i></span></b><small>${(E.STYLES[s.style] || E.STYLES.solid).label}, ${sk.label}</small></span><span class="has">${out ? 'Out' : fmt(shownStack(i + 1))}</span></li>`;
+  }).join(''));
+}
+function renderVisit() {
+  if (!revealing) visitShown = { ...visit };
+  const v = visitShown;
+  put('visit', tiles([[num(v.hands), v.hands === 1 ? 'Hand played' : 'Hands played'], [num(v.won), v.won === 1 ? 'Hand won' : 'Hands won'],
+    [v.cash ? sfmt(v.cash) : fmt(0), 'Cash result', v.cash > 0 ? 'pos' : v.cash < 0 ? 'neg' : '']]));
+}
+// kept true while the Menu is open too: the table plays on behind it
+function renderMenu() { renderCreditMenu(!$('credConfirm').hidden && !busy); renderTableCard(); renderOpponents(); renderVisit(); }
+function openMenu(tab) { $('credConfirm').hidden = true; renderMenu(); showTab(tab); $('menu').showModal(); }
+// the look you pick, on a small table; examples of every hand
+$('lookView').lastElementChild.append(...['AS', 'KS', null, null].map((c, i) => { const s = slotEl(c, i); s.className = 'lvc'; s.querySelector(c ? '.back' : '.face').remove(); return s; }));
+$('ranks').innerHTML = [['Royal flush', 'AS KS QS JS TS', 5], ['Straight flush', '9H 8H 7H 6H 5H', 5], ['Four of a kind', 'QS QH QD QC 4S', 4], ['Full house', 'JS JH JD 8C 8S', 5], ['Flush', 'AD JD 8D 6D 3D', 5],
+  ['Straight', '9S 8H 7D 6C 5S', 5, 'A-2-3-4-5 is the\u00a0lowest'], ['Three of a kind', '7S 7H 7D KC 2S', 3], ['Two pair', 'AS AH 6D 6C JS', 4], ['Pair', 'TS TH AD 8C 4S', 2], ['High card', 'AS JH 8D 6C 3S', 1]]
+  .map(([n, c, k, x]) => `<li><span class="who"><b>${n}</b>${x ? `<small>${x}</small>` : ''}</span><span class="ex" aria-hidden="true">${c.split(' ').map((q, i) => `<i class="${'HD'.includes(q[1]) ? 'r' : ''}${i < k ? '' : ' no'}">${q[0] === 'T' ? '10' : q[0]}<s>${{ S: '\u2660', H: '\u2665', D: '\u2666', C: '\u2663' }[q[1]]}</s></i>`).join('')}</span></li>`).join('');
+document.querySelectorAll('[data-jump]').forEach(b => { b.onclick = () => $(b.dataset.jump).scrollIntoView(); });
 const mtabs = [...document.querySelectorAll('.mtab')];
 function showTab(id, focus) {
   for (const b of mtabs) { const on = b.dataset.tab === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
@@ -1686,9 +1737,9 @@ mtabs.forEach((b, i) => {
     e.preventDefault(); showTab(mtabs[(k + mtabs.length) % mtabs.length].dataset.tab, true);
   });
 });
-$('menuBtn').onclick = () => { renderCreditMenu(); renderOpponents(); showTab('look'); $('menu').showModal(); };
+$('menuBtn').onclick = () => openMenu('look');
 // ? opens the Menu straight at the rules
-$('rulesBtn').onclick = () => { renderCreditMenu(); renderOpponents(); showTab('rules'); $('menu').showModal(); };
+$('rulesBtn').onclick = () => openMenu('rules');
 $('menu').addEventListener('close', popGame);
 $('credReset').onclick = () => { if (!inPlay()) { renderCreditMenu(true); $('credYes').focus(); } };
 $('credNo').onclick = () => renderCreditMenu();

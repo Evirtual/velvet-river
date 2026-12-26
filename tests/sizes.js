@@ -24,7 +24,7 @@ function lone(el) {
   const v = [...rows.values()]; return v.length > 1 && v[v.length - 1] === 1;
 }
 const TEXTS = 'p,li,.ask,h2,h3,.mode span,.mode small,#msg span,.theme small';
-function checkTexts(root, label) { for (const e of root.querySelectorAll(TEXTS)) if (shown(e) && e.textContent.trim() && !e.querySelector('p,li')) ok(!lone(e), `${label}: ${nameOf(e)} ends in a line of one word`); }
+function checkTexts(root, label) { for (const e of root.querySelectorAll(TEXTS + ',dt,dd,.who b,.who small')) if (shown(e) && e.textContent.trim() && !e.querySelector('p,li,.who')) ok(!lone(e), `${label}: ${nameOf(e)} ends in a line of one word`); }
 function checkButtons(root, label, box) {
   for (const b of root.querySelectorAll('button,summary,input[type=range]')) {
     if (!shown(b) || b.closest('.off')) continue; const r = rect(b);
