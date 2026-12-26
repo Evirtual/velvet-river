@@ -7,7 +7,13 @@ const RM = matchMedia('(prefers-reduced-motion: reduce)');
 const $ = id => document.getElementById(id);
 const fmt = E.fmt;
 const sfmt = c => c > 0 ? '+' + fmt(c) : c < 0 ? '\u2212' + fmt(-c) : fmt(0);
-const seed = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] || 1; };
+// the system's cryptographic random numbers, fetched a block at a time (a call for each was slow); each is used once, then wiped
+const RANDOM = new Uint32Array(1024); let randomAt = RANDOM.length;
+const seed = () => {
+  if (randomAt === RANDOM.length) { crypto.getRandomValues(RANDOM); randomAt = 0; }
+  const x = RANDOM[randomAt]; RANDOM[randomAt++] = 0;
+  return x || 1;
+};
 const rng = () => seed() / 2 ** 32;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const NAMES = ['Ava', 'Rin', 'Milo', 'Noor', 'Theo', 'Juno', 'Kai', 'Lena', 'Omar', 'Sage', 'Ivy', 'Bram', 'Zoe', 'Finn', 'Ines', 'Tomas', 'Mara', 'Leo', 'Yuki', 'Ezra', 'Pia', 'Otis'];
@@ -176,12 +182,15 @@ const SND = { card1: 'card-place-1', card2: 'card-place-2', shuffle: 'card-fan-1
 let AC = null, flipflop = 0;
 const BUF = {};
 // quiet as soon as the game is out of sight: another tab, another app, the screen off
-document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });
+document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : wake(); });
+// the sound engine sleeps after 8 quiet seconds; a touch or the next sound wakes it
+let napT = null;
+function wake() { if (AC.state === 'suspended') AC.resume().catch(() => {}); clearTimeout(napT); napT = setTimeout(() => { if (AC.state === 'running') AC.suspend().catch(() => {}); }, 8000); }
 
 function audioInit() {
-  if (AC) { if (AC.state === 'suspended') AC.resume().catch(() => {}); return; }
+  if (AC) return wake();
   try {
-    AC = new (window.AudioContext || window.webkitAudioContext)();
+    AC = new (window.AudioContext || window.webkitAudioContext)(); wake();
     for (const [k, f] of Object.entries(SND))
       fetch('sounds/' + f + '.ogg').then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).then(d => { BUF[k] = d; }).catch(() => {});
   } catch { AC = null; }
@@ -211,7 +220,8 @@ function synth(k, vol) {
 }
 function play(k, vol = 1) {
   if (TEST && !S.mute) (window.__sounds = window.__sounds || []).push(k);   // tests read what would be heard
-  if (S.mute || !AC) return;
+  if (S.mute || !AC || document.hidden) return;   // a sound started out of sight would wait and play on the way back
+  wake();
   if (SYNTH[k]) { try { synth(k, vol); } catch {} return; }
   if (!BUF[k]) return;
   try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = BUF[k]; g.gain.value = vol; s.connect(g).connect(AC.destination); s.start(); } catch {}
@@ -327,6 +337,7 @@ const SPOTS = {
 };
 const SIDEWAYS = matchMedia('(orientation: landscape) and (max-height: 680px)');   // as in css/fit.css: the table left, the buttons right of it
 function layout() {
+  fitNow();   // the buttons' texts first: they decide how high the table is
   const tb = $('table'), w = tb.clientWidth, h = tb.clientHeight, n = T().seats.length;
   if (!w || !h) return;
   const tight = h < 320 || w < 300;   // a low or very narrow table: thinner, narrower seats, so the board keeps its size
@@ -338,13 +349,15 @@ function layout() {
   const sw = Math.round(tight ? clamp(w * (n === 9 ? 0.19 : 0.25), 48, 72) : clamp(Math.min(w * (n === 9 ? (portrait ? 0.19 : 0.12) : portrait ? 0.25 : 0.14), h * 0.24), 62, 128 * big));
   const sc = Math.round(clamp(Math.min(sw * 0.38, h * (portrait ? 0.06 : 0.085)), 20, 46 * big));
   const hc = Math.round(clamp(Math.min(w * 0.16, h * 0.14), 38, 84 * big));
-  st.setProperty('--sw', sw + 'px'); st.setProperty('--sc', sc + 'px'); st.setProperty('--hc', hc + 'px');
+  // a changed variable restyles the whole table: written only when it is another value
+  const put = (k, v) => { if (st.getPropertyValue(k) !== v) st.setProperty(k, v); };
+  put('--sw', sw + 'px'); put('--sc', sc + 'px'); put('--hc', hc + 'px');
   const boxes = [...$('seats').children];
   if (!boxes.length) return;
   // the tallest seat sets the room: an empty seat (one that is out of a tournament) is shorter than the rest
   // robot faces grow up to 30% bigger, as far as the seat's own width allows (the face may not reach past the seat's left edge,
   // so the seats and the board keep their places)
-  st.setProperty('--avk', clamp((sw / 2 - sc * 0.13) / (sc * 1.18), 1, 1.3).toFixed(3));
+  put('--avk', clamp((sw / 2 - sc * 0.13) / (sc * 1.18), 1, 1.3).toFixed(3));
   const others = boxes.slice(1), sH = Math.max(...others.map(b => b.offsetHeight)), sW = Math.max(...others.map(b => b.offsetWidth)), hH = boxes[0].offsetHeight;
   // a winning card lifts by an eighth of its width: the top seats leave room for it inside the table
   const T0 = 2 + Math.ceil(sc * 0.13);
@@ -383,25 +396,30 @@ function layout() {
     const x = spots[i][1] === 'hero' ? w / 2 : xOf(spots[i][0]);
     el.style.left = x + 'px'; el.style.top = ys[i] + 'px';
   });
-  st.setProperty('--bc', bc + 'px');
-  st.setProperty('--cy', cy + 'px');
-  st.setProperty('--fi', `${Math.round(T0 + sH * 0.45)}px ${Math.round(fx)}px ${Math.round(hH * 0.45)}px`);
-  fitAll();
-  centreBoard(cy);
+  put('--bc', bc + 'px');
+  put('--fi', `${Math.round(T0 + sH * 0.45)}px ${Math.round(fx)}px ${Math.round(hH * 0.45)}px`);
+  // the board is measured where it is now, and moved once
+  const was = parseFloat(st.getPropertyValue('--cy')) || 0;
+  if (!was) st.setProperty('--cy', cy + 'px');
+  const from = was || cy, to = centreBoard(cy, cy - from);
   // the game's pop-up pills sit level with the board's cards, not with the pot and cards together
-  { const t = tb.getBoundingClientRect().top, b = $('board').getBoundingClientRect(); st.setProperty('--by', ((b.top + b.bottom) / 2 - t) + 'px'); }
+  { const t = tb.getBoundingClientRect().top, b = $('board').getBoundingClientRect(); put('--by', +((b.top + b.bottom) / 2 - t + to - from).toFixed(2) + 'px'); }
+  put('--cy', to + 'px');
+  fitAll();   // last: how much room the blinds line has depends on where it ends up
 }
 // The board's cards sit a little below halfway between the seats above them and the seats below them (the free room
 // splits 58 : 42, so the pot and level line above have room and the table looks balanced) (only seats the cards
 // reach across count), so they never hug the heads below while there is room above. The pot stays 8px clear of
 // any seat it reaches across.
-function centreBoard(cy) {
+// `off` is how far the board still has to go to `cy`; returns where its middle should be
+function centreBoard(cy, off) {
   const tb = $('table'), seats = [...$('seats').children].slice(1).filter(s => s.offsetParent);
-  if (!seats.length) return;
+  if (!seats.length) return cy;
   const t0 = tb.getBoundingClientRect().top, R = e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top - t0, b: r.bottom - t0 }; };
-  const bd = R($('board')), pt = R($('pot')), mid = (bd.t + bd.b) / 2, across = (a, s) => s.l < a.r && s.r > a.l;
+  const bd = R($('board')), pt = R($('pot')); for (const a of [bd, pt]) { a.t += off; a.b += off; }
+  const mid = (bd.t + bd.b) / 2, across = (a, s) => s.l < a.r && s.r > a.l;
   const rs = seats.map(R), up = rs.filter(s => across(bd, s) && s.b <= mid), dn = rs.filter(s => across(bd, s) && s.t >= mid);
-  if (!up.length || !dn.length) return;
+  if (!up.length || !dn.length) return cy;
   const above = Math.max(...up.map(s => s.b)), below = Math.min(...dn.map(s => s.t));
   const free = (below - above) - (bd.b - bd.t);
   let shift = (above + free * 0.58) - bd.t;
@@ -410,8 +428,7 @@ function centreBoard(cy) {
   shift = Math.max(shift, potRoof + 8 - pt.t);
   // nor may the board come closer than 8px to the seats below
   shift = Math.min(shift, below - 8 - bd.b);
-  if (Math.abs(shift) < 0.5) return;
-  tb.style.setProperty('--cy', (cy + shift) + 'px');
+  return Math.abs(shift) < 0.5 ? cy : +(cy + shift).toFixed(2);
 }
 
 // ---------- motion ----------
@@ -567,6 +584,8 @@ function renderTable(anim) {
 
 const SHORT = n => n ? n.split(',')[0] : '';
 function refreshSeats() {
+  if (holding && dueAll) dueTags = true;
+  const tags = [];
   const t = T(), h = t.hand, done = h && h.phase === 'done', final = done && !revealing;
   t.seats.forEach((seat, i) => {
     const el = seatNode(i), p = h && h.players[i], r = final && h.results[i];
@@ -593,7 +612,7 @@ function refreshSeats() {
     else if (h || seat.stack === 0) text = seat.stack === 0 ? 'Out of chips' : 'Sitting out';
     const changed = text && tag.dataset.full !== text;
     tag.textContent = tag.dataset.full = text; tag.className = 'tag' + (text ? ' on' : '') + (cls ? ' ' + cls : '');
-    fitVal(tag);
+    tags.push(tag);
     if (changed) popTag(tag);
     const marks = [];
     const btn = h ? h.button : t.button;
@@ -602,6 +621,7 @@ function refreshSeats() {
     if (h && h.bb === i) marks.push('<i class="bb" title="Big blind">BB</i>');
     el.querySelector('.mk').innerHTML = marks.join('');
   });
+  tags.forEach(fitVal);
   // showdown: light up the five cards that won the main pot; the rest of those hands and the board dim
   const lit = new Set(), winners = new Set();
   if (final && h.street === 'showdown') for (const w of h.pots[0].winners) { winners.add(w); for (const c of h.results[w].best) lit.add(c); }
@@ -627,40 +647,81 @@ function setMsg(text, tone = '') {
   m.className = tone;
   s.textContent = text;
   fitMsg();
-  if (changed && motion()) { s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); }
+  if (changed && motion()) { s.classList.remove('pop'); if (holding) duePop = true; else { void s.offsetWidth; s.classList.add('pop'); } }
+}
+// what each text was fitted to: the same words in the same room keep their size without measuring again
+let FITTED = new WeakMap();
+const fitKey = b => [b.dataset.full || b.textContent, b.className.replace('pop', '').trim(), b.style.maxWidth, b.parentElement.clientWidth, b.parentElement.clientHeight, innerWidth, innerHeight, $('table').className].join('|');
+const isFitted = (b, k) => { const w = FITTED.get(b); return !!w && w.k === k && w.t === b.textContent && w.fs === b.style.fontSize; };
+const fitted = (b, k) => FITTED.set(b, { k, t: b.textContent, fs: b.style.fontSize });
+document.fonts?.addEventListener?.('loadingdone', () => { FITTED = new WeakMap(); layout(); });   // the same words are wider or narrower in the real font
+// while the table is brought in line after an action, texts are only noted here; they are measured once, at the end
+let holding = 0, dueAll = false, dueMsg = false, dueTags = false, duePop = false;
+const due = new Set();
+function hold(fn) { holding++; try { return fn(); } finally { if (holding === 1) fitNow(); holding--; } }
+function fitNow() {
+  if (!dueAll && !dueMsg && !dueTags && !due.size) return;
+  const h = holding, all = dueAll, tags = dueTags, bs = [...due]; holding = 0; dueAll = dueMsg = dueTags = false; due.clear();
+  for (const b of bs) if (b.isConnected) fitVal(b);
+  if (all) fitAll(); else fitMsg();
+  // the seats were written again after that: their all-in tags show the amount again
+  if (tags) for (const b of document.querySelectorAll('.tag.allin')) { if (b.textContent !== b.dataset.full) b.textContent = b.dataset.full; fitVal(b); }
+  if (duePop) { duePop = false; const s = $('msg').firstElementChild; void s.offsetWidth; s.classList.add('pop'); }   // seen without it first, so it starts again
+  holding = h;
+}
+// the largest size, in half pixels down from the one in the style sheet, at which the text fits: a guess first, then its neighbours
+function shrink(b, base, min, most, over, ratio) {
+  const N = Math.min(most, Math.max(0, Math.ceil((base - min) * 2))), set = n => { b.style.fontSize = base - n / 2 + 'px'; };
+  if (!N || !over()) return;
+  let n = clamp(Math.ceil((base - base * ratio()) * 2), 1, N); set(n);
+  if (over()) { while (n < N) { set(++n); if (!over()) break; } }
+  else while (n > 1) { set(n - 1); if (over()) { set(n); break; } n--; }
 }
 function fitMsg() {
-  const m = $('msg'), s = m.firstElementChild;
+  if (holding) { dueMsg = true; return; }
+  const m = $('msg'), s = m.firstElementChild, key = fitKey(s) + '|' + m.className;
+  if (isFitted(s, key)) return;
   s.style.fontSize = '';
   let fs = parseFloat(getComputedStyle(s).fontSize), k = 0;
-  while ((s.scrollHeight > m.clientHeight + .5 || s.scrollWidth > m.clientWidth - 16) && fs > 9 && k++ < 40) { fs -= .5; s.style.fontSize = fs + 'px'; }
+  while ((s.scrollHeight > m.clientHeight + .5 || s.scrollWidth > m.clientWidth - 16) && fs > 9 && k++ < 40) { fs -= .5; s.style.fontSize = fs + 'px'; }   // (it wraps, so no guess)
+  fitted(s, key);
 }
 function fitVal(b) {
+  if (holding) { due.add(b); return; }
+  const key = fitKey(b);
+  if (isFitted(b, key)) return;
   b.style.fontSize = '';
-  let fs = parseFloat(getComputedStyle(b).fontSize), k = 0;
-  while (b.scrollWidth > b.clientWidth + .5 && fs > 8 && k++ < 60) { fs -= .5; b.style.fontSize = fs + 'px'; }
+  shrink(b, parseFloat(getComputedStyle(b).fontSize), 8, 60, () => b.scrollWidth > b.clientWidth + .5, () => b.clientWidth / b.scrollWidth);
+  fitted(b, key);
 }
 function fitAll() {
+  if (holding) { dueAll = true; dueTags = false; return; }
   for (const id of ['vCredit', 'vPot', 'vRes']) fitVal($(id));
   // a very narrow panel says "Place / left"
   { const l = $('lRes'); if (/^(Position|Place) \/ left$/.test(l.textContent)) l.textContent = l.clientWidth < 80 ? 'Place / left' : 'Position / left'; }
   // an all-in tag with no room for the amount says just "All-in"
-  for (const b of document.querySelectorAll('.tag.allin')) b.textContent = b.dataset.full;
-  for (const b of document.querySelectorAll('.stk, .nm, .tag.on, .act span, #panel small')) fitVal(b);
+  for (const b of document.querySelectorAll('.tag.allin')) if (b.textContent !== b.dataset.full && !isFitted(b, fitKey(b))) b.textContent = b.dataset.full;
+  for (const b of document.querySelectorAll('.stk, .nm, .tag.on, .act span')) fitVal(b);
   for (const b of document.querySelectorAll('.tag.allin')) if (b.scrollWidth > b.clientWidth + .5 && /^All-in /.test(b.textContent)) { b.textContent = 'All-in'; fitVal(b); }
   // the three labels share one size, the smallest that fits
-  const labs = [...document.querySelectorAll('#panel small')], ls = Math.min(...labs.map(l => parseFloat(getComputedStyle(l).fontSize)));
-  for (const l of labs) l.style.fontSize = ls + 'px';
+  const labs = [...document.querySelectorAll('#panel small')];
+  if (!labs.every(l => isFitted(l, fitKey(l)))) {
+    for (const l of labs) { FITTED.delete(l); fitVal(l); }
+    const ls = Math.min(...labs.map(l => parseFloat(getComputedStyle(l).fontSize)));
+    for (const l of labs) { l.style.fontSize = ls + 'px'; fitted(l, fitKey(l)); }
+  }
   // the blinds line under the pot keeps clear of the seats beside it (with their dealer and blind markers): it gets smaller instead
   const lv = $('level');
   if (lv && lv.offsetParent) {
     lv.style.maxWidth = ''; lv.style.fontSize = '';
     if (/(hands? left|last hand)$/.test(lv.textContent)) lv.textContent += ' at these blinds';
     const r = lv.getBoundingClientRect(), cx = (r.left + r.right) / 2; let half = Infinity;
-    for (const st of document.querySelectorAll('.seat')) for (const e of [st, ...st.querySelectorAll('*')]) {
+    for (const st of document.querySelectorAll('.seat')) {
+      const sr = st.getBoundingClientRect(); if (sr.bottom + sr.height < r.top || sr.top - sr.height > r.bottom) continue;   // nowhere near the line (cards still flying in don't count: their places do)
+      for (const e of [st, ...st.querySelectorAll('*:not(svg *):not(.slot.in, .slot.in *)')]) {
       const q = e.getBoundingClientRect(); if (!q.width || q.bottom < r.top || q.top > r.bottom) continue;
       if (q.right <= cx) half = Math.min(half, cx - q.right); else if (q.left >= cx) half = Math.min(half, q.left - cx);
-    }
+    } }
     if (half < Infinity) { lv.style.maxWidth = Math.max(60, 2 * half - 12) + 'px'; fitVal(lv);
       if (lv.scrollWidth > lv.clientWidth + .5 && / at these blinds$/.test(lv.textContent)) { lv.textContent = lv.textContent.replace(' at these blinds', ''); fitVal(lv); } }
   }
@@ -926,12 +987,13 @@ function think() {
   return me && !me.folded ? 650 + rng() * 450 : 380 + rng() * 200;   // quicker once you are out of the hand
 }
 // draw the table, then (after any dealing) either wait for you or let the next computer player act
-function pump(anim = true) {
+function pump(anim = true) { hold(() => draw(anim)); }
+function draw(anim) {
   clearTimeout(timer); timer = null;
   const d = renderTable(anim);
   busy = true;
   refreshSeats(); renderControls(); message();
-  const next = () => {
+  const next = () => hold(() => {
     timer = null;
     const h = H();
     if (h && h.phase === 'betting' && h.toAct !== 0) { refreshSeats(); message(); timer = setTimeout(botTurn, think()); return; }
@@ -950,14 +1012,14 @@ function pump(anim = true) {
       }
       note = `The bet changed: your ${preName(p)} is off`; renderControls(); message();
     }
-    if (ended) payoutMotion(h);
+    if (ended) { fitNow(); payoutMotion(h); }   // the amounts are sized before they count up
     if (ended && h.results[0]) {
       const r = h.results[0];
       if (r.won === 0 && h.players[0] && !h.players[0].folded) play('fall', .6);
       if (r.won > 0 && !finale) play(r.won >= 20000 || (h.pots[0].hand && /flush|Full|Four/i.test(h.pots[0].hand) && h.pots[0].winners.includes(0)) ? 'big' : 'win', .8);
     }
     if (finale) setTimeout(showFinale, fast || !ended ? 0 : 1300);   // over for you: the finish card, once the chips have gone to the winner
-  };
+  });
   if (d > 0) timer = setTimeout(next, d); else if (fast) timer = setTimeout(next, 0); else next();
 }
 const passive = L => L.canCheck ? { type: 'check' } : { type: 'call' };
@@ -1131,7 +1193,11 @@ function setAmt(x) {
   const L = E.legal(t);
   if (!L.canRaise) return;
   amt = clamp(Math.round(x), L.minTo, L.maxTo);
-  renderControls();
+  // only what the amount changes: everything else was drawn when your turn came
+  const sp = $('raise').firstElementChild, s = amt === L.maxTo ? `All-in ${fmt(amt)}` : L.isBet ? `Bet ${fmt(amt)}` : `Raise to ${fmt(amt)}`;
+  $('amt').value = amt;
+  if (sp.textContent !== s) { sp.textContent = s; fitVal(sp); }
+  $('dn').disabled = amt <= L.minTo; $('up').disabled = amt >= L.maxTo;
 }
 function deal() {
   if (busy || inPlay()) return;
@@ -1319,7 +1385,8 @@ function renderLobby() {
     : k === 'cash' ? `You play your whole credit: ${fmt(c)}` : `Paid from your credit: ${fmt(c)}`;
   fitVal(btn);
 }
-function startGame() {
+function startGame() { hold(openTable); }
+function openTable() {
   const k = setupMode;
   if (busy) { starting = true; setTimeout(startGame, 30); return; }   // the table is still drawing: go once it is done
   starting = false;
@@ -1404,6 +1471,7 @@ const CARDS = ['purple', 'green', 'blue', 'red', 'grey'], CARD_OF = { velvet: 'p
 const FULLMENU = matchMedia('(max-width:600px) and (orientation:portrait)');
 addEventListener('resize', statusBar);   // turned or folded with the Menu open
 function statusBar() {
+  document.documentElement.classList.toggle('menufull', $('menu').open && FULLMENU.matches);
   const meta = document.querySelector('meta[name=theme-color]'), colour = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim(), glow = colour('--glow');
   const dim = () => '#' + [1, 3, 5].map(i => Math.round(parseInt(glow.slice(i, i + 2), 16) / 3).toString(16).padStart(2, '0')).join('');
   if (meta) meta.content = !$('finale').hidden ? '#000000' : $('menu').open && FULLMENU.matches ? colour('--rail') : document.querySelector('dialog[open]') ? dim() : glow;
@@ -1509,6 +1577,15 @@ function fitFinale() {
   fitVal($('finTitle')); amt.textContent = amt.dataset.final; fitVal(amt); amt.textContent = now;   // sized for the full prize, also while it counts up
   celNoLone($('finPlace')); $('finSub').querySelectorAll('span').forEach(celNoLone);
 }
+// one coin of the rain, drawn once at its size: the gradient, its dark rim and its light inner ring
+function coinPic(r, dpr) {
+  const m = Math.ceil(r + dpr * 2), cv = document.createElement('canvas'), g = cv.getContext('2d');
+  cv.width = cv.height = m * 2; g.translate(m, m);
+  const gr = g.createRadialGradient(-r * .3, -r * .3, r * .1, 0, 0, r); gr.addColorStop(0, '#fff6b8'); gr.addColorStop(.5, '#ffc21a'); gr.addColorStop(1, '#a85a00');
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, 6.283); g.fill(); g.strokeStyle = '#7a3f00'; g.lineWidth = 1.5 * dpr; g.stroke();
+  g.beginPath(); g.arc(0, 0, r * .62, 0, 6.283); g.strokeStyle = '#ffe58a'; g.lineWidth = 1.2 * dpr; g.stroke();
+  return cv;
+}
 function showFinale() {
   const q = finale; finale = null;
   if (!q) return;
@@ -1534,17 +1611,19 @@ function showFinale() {
   const N = !q.prize || fast ? 0 : calm ? 12 : tier === 'win' ? 90 : 55;
   const coins = Array.from({ length: N }, () => ({ x: Math.random() * W, y: -Math.random() * H * 1.2, vx: (Math.random() - .5) * 2 * dpr, vy: (2 + Math.random() * 4) * dpr, r: (8 + Math.random() * 8) * dpr, a: Math.random() * 6.28, va: .05 + Math.random() * .15 }));
   let alive = true;
-  const draw = () => {
+  let prevT = 0;
+  const draw = now => {
     if (!alive) return;
+    // moved by time: the same speed on a 60, 90 or 120 Hz screen, the one it has at 60 (a long stall counts as at most 3 frames)
+    const dt = prevT && now ? Math.min(3, (now - prevT) / (1000 / 60)) : 1; prevT = now || 0;
     ctx.clearRect(0, 0, W, H);
     for (const c of coins) {
-      if (!calm) { c.vy += .12 * dpr; c.x += c.vx; c.y += c.vy; c.a += c.va; if (c.y - c.r > H) { c.y = -c.r * 2; c.vy = (2 + Math.random() * 3) * dpr; c.x = Math.random() * W; } }
+      if (!calm) { c.vy += .12 * dpr * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt; if (c.y - c.r > H) { c.y = -c.r * 2; c.vy = (2 + Math.random() * 3) * dpr; c.x = Math.random() * W; } }
       else if (c.y < 0) c.y = Math.random() * H;
-      ctx.save(); ctx.translate(c.x, c.y); ctx.scale(Math.abs(Math.cos(c.a)) * .9 + .1, 1);
-      const g = ctx.createRadialGradient(-c.r * .3, -c.r * .3, c.r * .1, 0, 0, c.r); g.addColorStop(0, '#fff6b8'); g.addColorStop(.5, '#ffc21a'); g.addColorStop(1, '#a85a00');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, c.r, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#7a3f00'; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 0, c.r * .62, 0, 6.283); ctx.strokeStyle = '#ffe58a'; ctx.lineWidth = 1.2 * dpr; ctx.stroke(); ctx.restore();
+      const s = c.pic || (c.pic = coinPic(c.r, dpr));
+      ctx.setTransform(Math.abs(Math.cos(c.a)) * .9 + .1, 0, 0, 1, c.x, c.y); ctx.drawImage(s, -s.width / 2, -s.height / 2);
     }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (!calm) requestAnimationFrame(draw);
   };
   if (N) draw(); else ctx.clearRect(0, 0, W, H);
@@ -1579,6 +1658,7 @@ opt('.fieldopt', d => setMttOpt(null, +d.field, null));
 opt('.mperopt', d => setMttOpt(null, null, +d.per));
 opt('.mszopt', d => setMttOpt(null, null, null, +d.size));
 document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => go('setup', b.dataset.go)));
+document.querySelectorAll('.art .seatd').forEach(s => { const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'lit'); g.append(...[...s.childNodes].map(n => n.cloneNode(true))); s.append(g); });   // the copy that carries the glow
 $('start').onclick = startGame;
 $('quit').onclick = askQuit;
 $('quitYes').onclick = doQuit;

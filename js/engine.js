@@ -4,7 +4,8 @@ const Engine = (() => {
   const RANKS = '23456789TJQKA', SUITS = 'SHDC';
   const RULES = { sb: 100, bb: 200, sizes: [2, 6, 9], botStack: 100000 };
   const RV = {}; [...RANKS].forEach((r, i) => { RV[r] = i + 2; });
-  const fmt = c => (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const MONEY = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });   // made once: a new one for every amount was slow
+  const fmt = c => MONEY.format(c / 100);
 
   // ---------- cards ----------
   // seeded generator (mulberry32): the same seed always gives the same shuffle

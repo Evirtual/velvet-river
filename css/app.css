@@ -349,7 +349,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 .m-cash{--mg:#e7a92c55}.m-sng{--mg:#2fa36e55}.m-mtt{--mg:#f5c45166}
 .mode::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;z-index:1;pointer-events:none;background:linear-gradient(100deg,transparent,#ffffff1c 45%,#ffffff2e 50%,#ffffff1c 55%,transparent);transform:skewX(-18deg);animation:sweep 7s ease-in-out infinite}
 .m-sng::after{animation-delay:2.3s}.m-mtt::after{animation-delay:4.6s}
-@keyframes sweep{0%,72%{left:-60%}100%{left:130%}}
+@keyframes sweep{0%,72%{transform:translateX(0) skewX(-18deg)}100%{transform:translateX(475%) skewX(-18deg)}}   /* from 60% left of the card to 130%: 190% of the card, 475% of the light */
 /* a card is a third of the height left between the phone's bars; --rest is what its words and the rest of the page take of that */
 #home{--rest:198px}@media (min-width:600px){#home{--rest:177px}}
 .mode .art{width:auto;height:clamp(30px,min(20dvh - 92px,(100dvh - var(--safe-top) - var(--safe-bottom))/3 - var(--rest)),100px);aspect-ratio:3/2;overflow:visible;filter:drop-shadow(0 4px 6px #0007)}
@@ -360,7 +360,9 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 @keyframes twinkle{0%,100%{opacity:.2;transform:scale(.6) rotate(0)}50%{opacity:1;transform:scale(1.1) rotate(45deg)}}
 .art .seatd{animation:seat 3s ease-in-out infinite}
 .art .s0{animation-delay:0.0s}.art .s1{animation-delay:0.5s}.art .s2{animation-delay:1.0s}.art .s3{animation-delay:1.5s}.art .s4{animation-delay:2.0s}.art .s5{animation-delay:2.5s}
-@keyframes seat{0%,30%,100%{filter:none;transform:scale(1)}12%{filter:drop-shadow(0 0 4px #ffe39a);transform:scale(1.18)}}
+@keyframes seat{0%,30%,100%{transform:scale(1)}12%{transform:scale(1.18)}}
+.art .seatd>.lit{filter:drop-shadow(0 0 4px #ffe39a);opacity:0;animation:lit 3s ease-in-out infinite;animation-delay:inherit}
+@keyframes lit{0%,30%,100%{opacity:0}12%{opacity:1}}
 .art .dealt{animation:artbob 3s ease-in-out infinite}
 @keyframes artbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
 .art .cup{animation:cup 3.2s ease-in-out infinite}
@@ -380,8 +382,6 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 .m-cash::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%23d23b52%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-dasharray%3D%225%206.3%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-dasharray%3D%222.5%203%22%2F%3E%3C%2Fsvg%3E") -14px 62% / 46px no-repeat,url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%232f6fd6%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-dasharray%3D%225%206.3%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-dasharray%3D%222.5%203%22%2F%3E%3C%2Fsvg%3E") calc(100% + 10px) 18% / 40px no-repeat,url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%23e7a92c%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-dasharray%3D%225%206.3%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-dasharray%3D%222.5%203%22%2F%3E%3C%2Fsvg%3E") 88% 108% / 30px no-repeat,url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%237a3fd0%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-dasharray%3D%225%206.3%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-dasharray%3D%222.5%203%22%2F%3E%3C%2Fsvg%3E") 8% -12px / 28px no-repeat,radial-gradient(70% 60% at 50% 30%,#e7a92c40,transparent 70%);opacity:.5}
 .m-sng::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20110%22%3E%3Cellipse%20cx%3D%22100%22%20cy%3D%2255%22%20rx%3D%2296%22%20ry%3D%2251%22%20fill%3D%22none%22%20stroke%3D%22%23f5c451%22%20stroke-width%3D%223%22%2F%3E%3Cellipse%20cx%3D%22100%22%20cy%3D%2255%22%20rx%3D%2286%22%20ry%3D%2243%22%20fill%3D%22%232fa36e%22%2F%3E%3Cellipse%20cx%3D%22100%22%20cy%3D%2255%22%20rx%3D%2270%22%20ry%3D%2230%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%221%22%20stroke-dasharray%3D%224%205%22%2F%3E%3C%2Fsvg%3E") 50% 46% / 150% auto no-repeat,radial-gradient(70% 70% at 50% 45%,#2fa36e40,transparent 70%);opacity:.22}
 .m-mtt::before{background:repeating-conic-gradient(from 0deg at 50% 22%,#f5c45130 0 6deg,transparent 6deg 18deg),radial-gradient(60% 55% at 50% 22%,#f5c45150,transparent 70%);-webkit-mask:radial-gradient(85% 80% at 50% 22%,#000 30%,transparent 75%);mask:radial-gradient(85% 80% at 50% 22%,#000 30%,transparent 75%);opacity:.8}
-@media (prefers-reduced-motion:no-preference){.m-mtt::before{animation:rays 40s linear infinite}}
-@keyframes rays{to{filter:hue-rotate(0deg)}}
 /* each card on its own colour: warm wine for cash, green felt for the Sit & Go, deep blue for the tournament */
 .m-cash{background:radial-gradient(120% 90% at 50% 0,#6b2236,#3a1020 70%)}
 .m-sng{background:radial-gradient(120% 90% at 50% 0,#1f6446,#0e3324 70%)}
@@ -472,6 +472,8 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 #finale{position:fixed;inset:0;z-index:60;display:grid;place-items:center;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;
   background:radial-gradient(60% 50% at 50% 45%,#2a0a1ce6,#000000f2)}
 #finale[hidden]{display:none}
+html.menufull #app{visibility:hidden}
+html.menufull #app :is(.bl,.lk,.art *,.oi *,.qa),html.menufull #app .mode::before,html.menufull #app .mode::after,html.menufull #app .plate::before,html.menufull #app .plate::after{animation-play-state:paused!important}
 #finale::before,#finale::after{content:"";position:absolute;z-index:1;left:0;right:0;pointer-events:none}   /* over the rays and the coins, under the words */
 #finale::before{top:0;height:min(90px,14vh);background:linear-gradient(#000,transparent)}
 #finale::after{bottom:0;height:min(34vh,300px);background:linear-gradient(transparent,var(--nav))}
