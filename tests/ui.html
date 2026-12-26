@@ -505,6 +505,24 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     for (const [at, [, m]] of Object.entries(end)) ok(m.includes('You win the Sit & Go: 450.00 added to your credit'), at + ': says how it ended: ' + m);
   });
 
+  await t('the largest stacks a tournament can reach: every amount fits its box at 9 seats, shortened only where all its digits have no room, never upwards', async () => {
+    const all = 10000 * 2000000, E = W.__vr.E; eq(all, Math.max(...W.__vr.MTT.FIELDS) * W.__vr.MTT.START, 'all the chips of the largest tournament');
+    const sizes = [[280, 653], [320, 568], [355, 640], [360, 780], [412, 915], [844, 390], [1280, 800]], worst = [];
+    const cents = s => { const [, n, u] = /([\d,.]+)([KM]?)$/.exec(s); return Math.round(n.replace(/,/g, '') * (u === 'M' ? 1e8 : u === 'K' ? 1e5 : 100)); };
+    const look = what => { for (const [w, h] of sizes) { size(w, h); const at = w + 'x' + h + ' ' + what; softly(worst, () => { checkLayout(at); checkButtons($('app'), at, screenBox());
+      S().table.seats.forEach((x, i) => { const s = seat(i).querySelector('.stk'), c = cents(s.textContent); ok(/[KM]$/.test(s.textContent) ? c <= x.stack && c > x.stack * .99 && s.title === E.fmt(x.stack) : s.textContent === E.fmt(x.stack), at + ': seat ' + i + ' says ' + s.textContent + ' for ' + E.fmt(x.stack)); ok(parseFloat(W.getComputedStyle(s).fontSize) >= 9, at + ': ' + s.textContent + ' is too small to read'); });
+      ok(!/[KM]$/.test(txt('raise')) && !/[KM]$/.test(txt('call')), at + ': a button does not say the exact amount'); }); } };
+    await open(412, 915, fresh({ size: 9 }));
+    const st = [0, 15925930, 99999930, 125499900, 1234567890, 2345678901, 999999, 25925930, 3000000000]; st[0] = all - st.reduce((a, b) => a + b, 0);
+    W.__vr.stacks(st); await idle(); look('waiting');
+    size(280, 653); eq(seat(1).querySelector('.stk').textContent, '159.2K', '159,259.30 where there is no room'); eq(seat(3).querySelector('.stk').textContent, '1.25M', '1,254,999.00 where there is no room');
+    size(1280, 800); eq(seat(3).querySelector('.stk').textContent, '1,254,999.00', 'all digits again when there is room');
+    await dealWith(ACES(9), ['call', 'raise:1000000000', 'raise:all', 'fold', 'fold', 'fold']); look('betting');
+    await key('4'); await key('r'); await checkDown(); look('result');
+    await open(412, 915, fresh({ size: 9 })); W.__vr.stacks([all - 8 * 100, ...Array(8).fill(100)]); await idle(); look('one player has nearly every chip');
+    size(412, 915); if (worst.length) throw new Error(worst.length + ' faults: ' + worst.slice(0, 8).join(' | '));
+  });
+
   await t('reload mid-hand: same cards, same pot, your turn again, with a note', async () => {
     await open(412, 923);
     await dealWith(ACES(6));

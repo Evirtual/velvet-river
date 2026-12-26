@@ -500,15 +500,15 @@ function payoutMotion(h) {
   });
 }
 function countUp(el, from, to, delay) {
-  const token = String(Math.random());
+  const token = String(Math.random()), put = c => { const s = el.dataset.now = fmt(c); el.textContent = el.dataset.brief ? brief(s) : s; };
   el.dataset.cu = token;
   const steps = 14;
   for (let k = 0; k <= steps; k++) setTimeout(() => {
     if (el.dataset.cu !== token) return;        // something newer has written this number
-    el.textContent = fmt(Math.round(from + (to - from) * (k / steps)));
+    put(Math.round(from + (to - from) * (k / steps)));
     if (k === steps) delete el.dataset.cu;
   }, delay + k * 40);
-  el.textContent = fmt(from);
+  put(from);
 }
 function popTag(tag) {
   if (!motion()) return;
@@ -598,7 +598,7 @@ function refreshSeats() {
     const won = done && h.results[i] ? h.results[i].won : 0;
     const stk = el.querySelector('.stk');
     delete stk.dataset.cu;
-    stk.textContent = fmt(seat.stack - (revealing ? won : 0));
+    stk.textContent = stk.dataset.full = fmt(seat.stack - (revealing ? won : 0));
     el.classList.toggle('toact', !!(h && h.phase === 'betting' && h.toAct === i));
     el.classList.toggle('folded', !!(p && p.folded));
     el.classList.toggle('away', !p && !!h);
@@ -704,12 +704,27 @@ function fitMsg() {
   }
   fitted(s, key);
 }
+// an amount in few letters: 1,254,999.00 is 1.25M and 159,259.30 is 159.2K, rounded down so it never says more than there is
+const brief = s => s.replace(/\d[\d,]*\.\d\d/g, a => {
+  const c = Math.round(a.replace(/,/g, '') * 100); if (c < 100000) return a;
+  const m = c >= 1e8, p = m && c < 1e10 ? 100 : 10; return Math.floor(c / (m ? 1e8 : 1e5) * p + 1e-9) / p + (m ? 'M' : 'K');
+});
 function fitVal(b) {
   if (holding) { due.add(b); return; }
   const key = fitKey(b);
   if (isFitted(b, key)) return;
-  b.style.fontSize = '';
-  shrink(b, parseFloat(getComputedStyle(b).fontSize), 8, 60, () => b.scrollWidth > b.clientWidth + .5, () => b.clientWidth / b.scrollWidth);
+  const over = () => b.scrollWidth > b.clientWidth + .5, size = min => { b.style.fontSize = ''; shrink(b, parseFloat(getComputedStyle(b).fontSize), min, 60, over, () => b.clientWidth / b.scrollWidth); };
+  // an amount that may be said in few letters (dataset.full: the whole text) keeps all its digits while they can be read
+  const full = b.textContent !== 'All-in' && b.dataset.full, few = full ? brief(full) : full;
+  if (full && few !== full) {
+    b.textContent = full; size(b.closest('#panel') ? 8 : 9);   // your own credit stays exact the longest
+    const short = over();
+    if (short) { b.textContent = few; size(8); b.dataset.brief = 1; b.title = full; } else if (b.dataset.brief) { delete b.dataset.brief; b.removeAttribute('title'); }
+    if (b.dataset.cu) b.textContent = short ? brief(b.dataset.now) : b.dataset.now;   // it is counting up to that amount
+  } else { if (b.dataset.brief) { delete b.dataset.brief; b.removeAttribute('title'); }
+    // a button always says the exact amount: over two lines when one is too narrow
+    const act = b.parentElement.matches('.act'); if (act) b.style.whiteSpace = '';
+    size(act ? 9 : 8); if (act && over()) { b.style.whiteSpace = 'normal'; size(8); } }
   fitted(b, key);
 }
 // a line under the pot may be as wide as leaves 6px to the seats beside it (with their dealer and blind markers)
@@ -983,12 +998,12 @@ function renderControls() {
   // panel
   const p0 = h && h.players[0], won = h && h.phase === 'done' && h.results[0] ? h.results[0].won : 0;
   delete $('vCredit').dataset.cu;
-  $('vCredit').textContent = fmt(t.seats[0].stack - (revealing ? won : 0));
+  $('vCredit').textContent = $('vCredit').dataset.full = fmt(t.seats[0].stack - (revealing ? won : 0));
   $('lCredit').textContent = g || m ? 'Chips' : 'Credit';
   // in a Sit & Go or tournament the third cell is your place by chips among the players still in, while it runs
   const live = (g || m) && (g || m).state === 'running', over = (g || m) && (g || m).state === 'done';
   $('lRes').textContent = live ? 'Position / left' : over ? 'You finished' : g || m ? 'Players left' : 'Last hand';
-  $('vPot').textContent = fmt(betting && p0 ? p0.total : 0);
+  $('vPot').textContent = $('vPot').dataset.full = fmt(betting && p0 ? p0.total : 0);
   const hideRes = betting || revealing || S.lastNet == null;
   const res = $('vRes');
   if (m) {
