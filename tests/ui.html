@@ -143,7 +143,7 @@ function checkLayout(label) {
   }
   for (const b of qa('#panel b, .stk, .nm, .tag.on, .ctl:not(.off) .act span'))
     ok(b.scrollWidth <= b.clientWidth + 1, `${label}: "${b.textContent}" is cut off`);
-  for (const e of qa('#panel small, #level')) if (shown(e) && e.textContent.trim()) { const rg = W.document.createRange(); rg.selectNodeContents(e); ok(rg.getBoundingClientRect().width <= rect(e).width + 1.5, `${label}: "${e.textContent}" is clipped`); }
+  for (const e of qa('#panel small, #level, #sidepots')) if (shown(e) && e.textContent.trim()) { const rg = W.document.createRange(); rg.selectNodeContents(e); ok(rg.getBoundingClientRect().width <= rect(e).width + 1.5, `${label}: "${e.textContent}" is clipped`); }
   for (const e of qa('.act span')) if (shown(e)) ok(rect(e).height < 2.6 * parseFloat(W.getComputedStyle(e).fontSize) * 1.05, `${label}: "${e.textContent}" takes three lines`);
   const m = $('msg').firstElementChild;
   ok(m.scrollHeight <= $('msg').clientHeight + 1 && m.scrollWidth <= $('msg').clientWidth, `${label}: message is cut off`);
@@ -468,6 +468,41 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       eq(seat(i).querySelector('.stk').textContent.replace(/^9\d\d\.00|^1,000\.00|^99\d\.00/, 'ok'), 'ok', `seat ${i} has a fresh 1,000.00 stack`);
       ok(seat(i).querySelector('.nm').textContent !== gone[i - 1], `seat ${i} has a new player`);
     }
+  });
+
+  await t('eight pots of large amounts at 9 seats: the line under the pot and the result fit every screen, and their sums are right', async () => {
+    await open(412, 915, fresh({ size: 9 }));
+    const big = [128, 124, 126].map(k => k * 100000), fmt = W.__vr.E.fmt;   // seats 3 to 8 go all-in before the flop, each for more; you and seats 1 and 2 play on
+    W.__vr.stacks([...big, ...[1, 2, 3, 4, 5, 6].map(k => 1000000 + k * 1802469)]); await idle();
+    await dealWith({ ...ACES(9), board: BOARD }, Array(6).fill('raise:all'));
+    await key('c');
+    ok(hand().phase === 'betting' && hand().street === 'flop' && hand().toAct === 0, 'your turn on the flop');
+    const look = async (what, n) => {
+      const all = {}, worst = [], sizes = [...SIZES, [360, 780], [412, 915], [915, 412]];
+      for (const [w, h] of sizes) {
+        size(w, h); const at = w + 'x' + h + ' ' + what, line = txt('sidepots'), px = parseFloat(W.getComputedStyle($('sidepots')).fontSize);
+        softly(worst, () => { checkLayout(at); ok(px >= 10, at + ': the line of pots is only ' + px + 'px'); ok(new RegExp('^Main .*' + (n - 1)).test(line) || line.includes('Side ' + (n - 1)), at + ': the line hides a pot: ' + line); });
+        all[w + 'x' + h] = [line, txt('msg')];
+      }
+      size(412, 915); if (worst.length) throw new Error(worst.length + ' faults: ' + worst.slice(0, 6).join(' | '));
+      return all;
+    };
+    await look('flop', 6);
+    await key('4'); await key('r');
+    const h = hand(); eq(h.phase, 'done', 'hand over'); eq(h.pots.length, 8, 'as many pots as nine players can make');
+    const sum = ps => fmt(ps.reduce((a, p) => a + p.amount, 0)), all = await look('result', 8);
+    eq(all['1280x800'][0], h.pots.map((p, k) => (k ? 'Side ' + k : 'Main') + ' ' + fmt(p.amount)).join(' \u00b7 '), 'room for every pot: each is named');
+    eq(all['412x915'][0], `Main ${fmt(h.pots[0].amount)} \u00b7 7 side pots ${sum(h.pots.slice(1))}`, 'less room: the side pots added up');
+    eq(all['320x568'][0], `Main ${fmt(h.pots[0].amount)} \u00b7 7 side pots`, 'least room: how many there are');
+    eq(all['412x915'][1], `You win ${sum(h.pots)} from 8 pots with Pair of Aces`, 'the result in fewer words');
+    // the same hand ends a Sit & Go: how it ended is said at every size, also where there is no room for the hand's result
+    await open(412, 915, fresh({ size: 9, sngSize: 9 })); await mode('sng'); W.__vr.script([]); await click('deal');   // the others only call or check, so nobody is out yet
+    while (hand().phase === 'betting') await key('f');
+    S().sng.table.seats.forEach((x, i) => { x.stack = i ? 700000 + i * 150000 : 5000000; }); W.__vr.save();
+    await dealWith(ACES(9), Array(9).fill('raise:all')); if (hand().phase === 'betting') { await key('4'); await key('r'); } while (hand().phase === 'betting') await key('c');
+    eq(S().sng.state, 'done', 'the Sit & Go is over'); $('finale').hidden = true;
+    const end = await look('end of a Sit & Go', hand().pots.length);
+    for (const [at, [, m]] of Object.entries(end)) ok(m.includes('You win the Sit & Go: 450.00 added to your credit'), at + ': says how it ended: ' + m);
   });
 
   await t('reload mid-hand: same cards, same pot, your turn again, with a note', async () => {

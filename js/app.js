@@ -638,14 +638,26 @@ function refreshSeats() {
     const total = done ? h.pots.reduce((a, p) => a + p.amount, 0) : E.potTotal(h);
     $('pot').textContent = (done && !revealing ? 'Pot ' : 'Pot ') + fmt(total);
     const ps = done ? h.pots : E.pots(h, true);
-    $('sidepots').textContent = ps.length > 1 ? ps.map((p, k) => `${k ? 'Side ' + (ps.length > 2 ? k + ' ' : '') : 'Main '}${fmt(p.amount)}`).join(' \u00b7 ') : '';
-  } else { $('pot').textContent = ''; $('sidepots').textContent = ''; }
+    setPots(ps);
+  } else { $('pot').textContent = ''; setPots([]); }
 }
 
 // ---------- text ----------
-function setMsg(text, tone = '') {
-  const m = $('msg'), s = m.firstElementChild, changed = s.textContent !== text;
+// the line under the pot, from every pot's amount to only how many there are: fitPots() shows the first that fits
+let potTexts = [];
+function setPots(ps) {
+  const n = ps.length - 1, sides = `${n} side pot${n > 1 ? 's' : ''}`, main = n > 0 ? 'Main ' + fmt(ps[0].amount) : '';
+  potTexts = n > 0 ? [ps.map((p, k) => `${k ? 'Side ' + (n > 1 ? k + ' ' : '') : 'Main '}${fmt(p.amount)}`).join(' \u00b7 '),
+    `${main} \u00b7 ${sides} ${fmt(ps.slice(1).reduce((a, p) => a + p.amount, 0))}`, `${main} \u00b7 ${sides}`, `Main pot + ${sides}`] : [];
+  if (potTexts.length) fitPots(); else $('sidepots').textContent = '';
+}
+// `shorter`: other ways to say it, for when the text is too long to be read in the pill (fitMsg)
+let msgTexts = [''];
+function setMsg(text, tone = '', shorter = []) {
+  const m = $('msg'), s = m.firstElementChild, changed = msgTexts[0] !== text;
   m.className = tone;
+  msgTexts = [text, ...shorter];
+  s.dataset.full = text;
   s.textContent = text;
   fitMsg();
   if (changed && motion()) { s.classList.remove('pop'); if (holding) duePop = true; else { void s.offsetWidth; s.classList.add('pop'); } }
@@ -663,7 +675,7 @@ function hold(fn) { holding++; try { return fn(); } finally { if (holding === 1)
 function fitNow() {
   if (!dueAll && !dueMsg && !dueTags && !due.size) return;
   const h = holding, all = dueAll, tags = dueTags, bs = [...due]; holding = 0; dueAll = dueMsg = dueTags = false; due.clear();
-  for (const b of bs) if (b.isConnected) fitVal(b);
+  for (const b of bs) if (b.isConnected) b.id === 'sidepots' ? fitPots() : fitVal(b);
   if (all) fitAll(); else fitMsg();
   // the seats were written again after that: their all-in tags show the amount again
   if (tags) for (const b of document.querySelectorAll('.tag.allin')) { if (b.textContent !== b.dataset.full) b.textContent = b.dataset.full; fitVal(b); }
@@ -682,9 +694,14 @@ function fitMsg() {
   if (holding) { dueMsg = true; return; }
   const m = $('msg'), s = m.firstElementChild, key = fitKey(s) + '|' + m.className;
   if (isFitted(s, key)) return;
-  s.style.fontSize = '';
-  let fs = parseFloat(getComputedStyle(s).fontSize), k = 0;
-  while ((s.scrollHeight > m.clientHeight + .5 || s.scrollWidth > m.clientWidth - 16) && fs > 9 && k++ < 40) { fs -= .5; s.style.fontSize = fs + 'px'; }   // (it wraps, so no guess)
+  const over = () => s.scrollHeight > m.clientHeight + .5 || s.scrollWidth > m.clientWidth - 16;
+  for (const text of msgTexts) {
+    s.textContent = text; s.style.fontSize = '';
+    let fs = parseFloat(getComputedStyle(s).fontSize), k = 0;
+    const min = text === msgTexts[msgTexts.length - 1] ? 9 : 10;
+    while (over() && fs > min && k++ < 40) { fs -= .5; s.style.fontSize = fs + 'px'; }   // (it wraps, so no guess)
+    if (!over()) break;
+  }
   fitted(s, key);
 }
 function fitVal(b) {
@@ -694,6 +711,34 @@ function fitVal(b) {
   b.style.fontSize = '';
   shrink(b, parseFloat(getComputedStyle(b).fontSize), 8, 60, () => b.scrollWidth > b.clientWidth + .5, () => b.clientWidth / b.scrollWidth);
   fitted(b, key);
+}
+// a line under the pot may be as wide as leaves 6px to the seats beside it (with their dealer and blind markers)
+function keepClear(line) {
+  line.style.maxWidth = ''; line.style.fontSize = '';
+  const r = line.getBoundingClientRect(), tb = $('table').getBoundingClientRect(), cx = (tb.left + tb.right) / 2; let half = tb.width / 2;
+  for (const st of document.querySelectorAll('.seat')) {
+    const sr = st.getBoundingClientRect(); if (sr.bottom + sr.height < r.top || sr.top - sr.height > r.bottom) continue;   // nowhere near the line (cards still flying in don't count: their places do)
+    for (const e of [st, ...st.querySelectorAll('*:not(svg *):not(.slot.in, .slot.in *)')]) {
+      const q = e.getBoundingClientRect(); if (!q.width || q.bottom < r.top || q.top > r.bottom) continue;
+      if (q.right <= cx) half = Math.min(half, cx - q.right); else if (q.left >= cx) half = Math.min(half, q.left - cx);
+    }
+  }
+  line.style.maxWidth = Math.max(60, 2 * half - 12) + 'px';
+}
+// main and side pots: a little smaller if that is enough, else in fewer words, so the line never runs over a seat
+function fitPots() {
+  const el = $('sidepots');
+  if (holding) { due.add(el); return; }
+  if (!potTexts.length) return;
+  el.textContent = potTexts[0];
+  if (!el.offsetParent) return;
+  keepClear(el);
+  const base = parseFloat(getComputedStyle(el).fontSize), over = () => el.scrollWidth > el.clientWidth + .5;
+  for (const text of potTexts) {
+    el.textContent = text; el.style.fontSize = '';
+    shrink(el, base, text === potTexts[potTexts.length - 1] ? 8 : Math.max(10, base * .9), 60, over, () => el.clientWidth / el.scrollWidth);
+    if (!over()) break;
+  }
 }
 function fitAll() {
   if (holding) { dueAll = true; dueTags = false; return; }
@@ -714,18 +759,11 @@ function fitAll() {
   // the blinds line under the pot keeps clear of the seats beside it (with their dealer and blind markers): it gets smaller instead
   const lv = $('level');
   if (lv && lv.offsetParent) {
-    lv.style.maxWidth = ''; lv.style.fontSize = '';
     if (/(hands? left|last hand)$/.test(lv.textContent)) lv.textContent += ' at these blinds';
-    const r = lv.getBoundingClientRect(), cx = (r.left + r.right) / 2; let half = Infinity;
-    for (const st of document.querySelectorAll('.seat')) {
-      const sr = st.getBoundingClientRect(); if (sr.bottom + sr.height < r.top || sr.top - sr.height > r.bottom) continue;   // nowhere near the line (cards still flying in don't count: their places do)
-      for (const e of [st, ...st.querySelectorAll('*:not(svg *):not(.slot.in, .slot.in *)')]) {
-      const q = e.getBoundingClientRect(); if (!q.width || q.bottom < r.top || q.top > r.bottom) continue;
-      if (q.right <= cx) half = Math.min(half, cx - q.right); else if (q.left >= cx) half = Math.min(half, q.left - cx);
-    } }
-    if (half < Infinity) { lv.style.maxWidth = Math.max(60, 2 * half - 12) + 'px'; fitVal(lv);
-      if (lv.scrollWidth > lv.clientWidth + .5 && / at these blinds$/.test(lv.textContent)) { lv.textContent = lv.textContent.replace(' at these blinds', ''); fitVal(lv); } }
+    keepClear(lv); fitVal(lv);
+    if (lv.scrollWidth > lv.clientWidth + .5 && / at these blinds$/.test(lv.textContent)) { lv.textContent = lv.textContent.replace(' at these blinds', ''); fitVal(lv); }
   }
+  fitPots();
   fitMsg();
 }
 const who = i => i === 0 ? 'You' : T().seats[i].name;
@@ -755,6 +793,25 @@ function resultText(h) {
     return `${label}${label ? 'split' : 'Split pot'} ${fmt(p.amount)}: ${p.winners.map(w => `${who(w)} ${fmt(p.shares[w])}`).join(', ')} with ${p.hand}`;
   }).join(' \u00b7 ');
 }
+// the same result in fewer words, for a hand with many pots: first each winner's pots added up, then only the main pot and the rest
+function shortResults(h) {
+  if (h.street !== 'showdown' || h.pots.length < 2) return [];
+  const by = new Map(), sum = ps => fmt(ps.reduce((a, p) => a + p.amount, 0));
+  for (const p of h.pots) { const k = p.winners.join() + p.hand; by.set(k, [...(by.get(k) || []), p]); }
+  const say = ps => { const w = ps[0].winners, from = ps.length > 1 ? ` from ${ps.length} pots` : '';
+    return `${w.length > 1 ? list(w.map(who)) + ' split' : verb(w[0], 'win', 'wins')} ${sum(ps)}${from} with ${ps[0].hand}`; };
+  const sides = h.pots.slice(1), ws = [...new Set(sides.flatMap(p => p.winners))], n = ws.length - 1;
+  const to = n < 1 ? who(ws[0]) : ws.includes(0) ? `you and ${n} other${n > 1 ? 's' : ''}` : `${n + 1} players`;
+  const won = [...by.values()].map(say).join('\u00a0\u00b7 ');   // a dot stays at the end of its line
+  return by.size < 2 ? [won] : [won,
+    `Main pot: ${say([h.pots[0]])}\u00a0\u00b7 ${sides.length} side pot${sides.length > 1 ? 's' : ''}: ${sum(sides)} to ${to === 'You' ? 'you' : to}`];
+}
+// `ending`: how the game ended for you, said alone when there is no room for the hand (its result is on the seats' tags too)
+function setResult(h, tone, tail = '', shortTail = tail, ending = '') {
+  const end = s => s ? ' \u00b7 ' + s : '', short = shortResults(h);
+  setMsg(resultText(h) + end(tail), tone, [...short.map(s => s + end(tail)), ...(shortTail !== tail ? [resultText(h), ...short].map(s => s + end(shortTail)) : []), ...(ending ? [ending] : [])]);
+}
+const outCount = n => `${n} players are out`;
 function message() {
   const t = T(), h = t.hand;
   // a note (hand restored, new opponent, credit reset) stays up until your next move or the end of the hand
@@ -774,28 +831,32 @@ function message() {
   const me = h.results[0];
   if (mttMode()) {
     const g = S.mtt, outs = g.lastOut.filter(o => o.seat !== 0).map(o => `${o.name} is out in ${ord(o.place)}`);
-    if (g.itm && g.itmHand === g.hands && g.state === 'running') outs.push(`In the money: all ${num(mLeft(g))} left are paid`);
+    const short = outs.length > 1 ? [outCount(outs.length)] : [...outs];
+    if (g.itm && g.itmHand === g.hands && g.state === 'running') for (const o of [outs, short]) o.push(`In the money: all ${num(mLeft(g))} left are paid`);
     let tail = outs.join(' \u00b7 '), tone = me && me.net > 0 ? 'win' : me && me.net < 0 ? 'lose' : 'gold';
     if (g.state === 'done' && g.endedHand === g.hands) {
       // the hand's own result stays on the seats' tags; the line says how the tournament ended for you
       return setMsg(mttResult(g), g.prize ? 'win' : 'lose');
     }
-    return setMsg(resultText(h) + (tail ? ' \u00b7 ' + tail : ''), tone);
+    return setResult(h, tone, tail, short.join(' \u00b7 '));
   }
   if (sngMode()) {
     const g = S.sng, rb = g.lastRebuy;
-    const outs = (rb.length === 1 ? [`${rb[0].name} rebuys (${rb[0].n} of ${g.rebuys})`] : rb.length ? [`${list(rb.map(o => o.name))} rebuy`] : [])
-      .concat(g.lastOut.filter(o => o.seat !== 0).map(o => `${o.name} is out in ${ord(o.place)}`));
-    let tail = outs.join(' \u00b7 '), tone = me && me.net > 0 ? 'win' : me && me.net < 0 ? 'lose' : 'gold';
+    const rebuys = rb.length === 1 ? [`${rb[0].name} rebuys (${rb[0].n} of ${g.rebuys})`] : rb.length ? [`${list(rb.map(o => o.name))} rebuy`] : [];
+    const gone = g.lastOut.filter(o => o.seat !== 0).map(o => `${o.name} is out in ${ord(o.place)}`);
+    let tail = [...rebuys, ...gone].join(' \u00b7 '), ending = '';
+    let short = [...(rb.length > 1 ? [`${rb.length} players rebuy`] : rebuys), ...(gone.length > 1 ? [outCount(gone.length)] : gone)].join(' \u00b7 ');
+    let tone = me && me.net > 0 ? 'win' : me && me.net < 0 ? 'lose' : 'gold';
     if (g.state === 'done' && g.endedHand === g.hands) {
-      tail = (g.place === 1 ? `You win the Sit & Go: ${fmt(g.prize)} added to your credit`
+      ending = (g.place === 1 ? `You win the Sit & Go: ${fmt(g.prize)} added to your credit`
         : g.prize ? `You finished ${ord(g.place)} of ${g.size}: ${fmt(g.prize)} added to your credit`
-        : `You finished ${ord(g.place)} of ${g.size}: no prize (top ${SNG.pay[g.size].length} paid)`) + (tail ? ' \u00b7 ' + tail : '');
+        : `You finished ${ord(g.place)} of ${g.size}: no prize (top ${SNG.pay[g.size].length} paid)`);
+      tail = ending + (tail ? ' \u00b7 ' + tail : ''); short = ending;
       tone = g.prize ? 'win' : 'lose';
     }
-    return setMsg(resultText(h) + (tail ? ' \u00b7 ' + tail : ''), tone);
+    return setResult(h, tone, tail, short, ending);
   }
-  setMsg(resultText(h), me && me.net > 0 ? 'win' : me && me.net < 0 ? 'lose' : 'gold');
+  setResult(h, me && me.net > 0 ? 'win' : me && me.net < 0 ? 'lose' : 'gold');
 }
 
 const mttResult = g => g.place === 1 ? `You win the tournament: ${fmt(g.prize)} added to your credit`
