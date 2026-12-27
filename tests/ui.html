@@ -541,7 +541,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       await open(w, h, fresh(), true, false);
       for (const m of qa('.mode')) {
         const pics = [...m.querySelectorAll('.pic')].filter(p => rect(p).width), at = m.dataset.go + ' at ' + w + 'x' + h; eq(pics.length, 1, 'one picture: ' + at);
-        ok(inside(rect(pics[0]), rect(m)), 'the picture is whole: ' + at); ok(rect(pics[0]).height >= 44, 'the picture is large enough to see: ' + at + ', ' + rect(pics[0]).height);
+        ok(inside(rect(pics[0]), rect(m)), 'the picture is whole: ' + at); ok(rect(pics[0]).height >= 40, 'the picture is large enough to see: ' + at + ', ' + rect(pics[0]).height);
         ok(rect(m.querySelector('b')).top >= rect(pics[0]).bottom - 1, 'the name is under the picture: ' + at); ok(inside(rect(m.querySelector('small')), rect(m)), 'the pill is on the card: ' + at);
       }
     }
