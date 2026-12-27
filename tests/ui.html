@@ -523,6 +523,28 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     size(412, 915); if (worst.length) throw new Error(worst.length + ' faults: ' + worst.slice(0, 8).join(' | '));
   });
 
+  await t('the start screen rests: no blur around or on a moving part, all still for six of every nine seconds, and still under the open Menu', async () => {
+    await open(412, 915, fresh(), true, false);
+    for (const a of W.document.getAnimations()) if (a.effect.getComputedTiming().iterations !== Infinity) a.finish();
+    await sleep(50);
+    const all = W.document.getAnimations(), of = a => W.getComputedStyle(a.effect.target, a.effect.pseudoElement || undefined), name = a => a.animationName;
+    ok(all.length >= 14, 'the pictures and the light move: ' + all.map(name)); ok(all.every(a => a.effect.getComputedTiming().iterations === Infinity), 'nothing holds on after the cards have come in: ' + all.map(name));
+    for (const a of all) for (let e = a.effect.target; e && e !== W.document.body; e = e.parentElement) { const s = e === a.effect.target ? of(a) : W.getComputedStyle(e);
+      for (const k of ['filter', 'backdropFilter', 'maskImage']) ok(!s[k] || s[k] === 'none', name(a) + ' moves under ' + k + ' of ' + (e.id || e.className.baseVal || e.className)); }
+    for (const a of all) if (name(a) === 'twinkle') ok(/^steps/.test(a.effect.getKeyframes().find(k => k.computedOffset === .27).easing), 'a resting star is held in one step, or it is drawn again and again');
+    // the same instant for all of them, from one cycle into the next
+    const at = ms => { all.forEach(a => { a.currentTime = ms; }); return all.map(a => { const s = of(a); return s.transform + s.opacity; }).join(); };
+    all.forEach(a => a.pause());
+    const still = at(4000); for (let ms = 4100; ms < 10000; ms += 100) eq(at(ms), still, 'all still at ' + ms + ' ms'); ok(at(11000) !== still, 'then they move again');
+    const heart = rect(q('.m-sng .dealt path')), card = rect(qa('.m-sng .dealt rect')[1]); ok(inside(heart, card), 'the heart is on its card');
+    for (const [w, h] of [[412, 915], [1280, 800]]) {   // the Menu as a whole screen, and as a window over the games
+      await open(w, h, fresh(), true, false); const now = () => W.document.getAnimations().filter(a => a.effect.target.closest('#home') && a.effect.getComputedTiming().iterations === Infinity);
+      $('menuBtn').click(); await sleep(60); ok(now().length >= 14 && now().every(a => a.playState === 'paused'), 'paused under the Menu at ' + w);
+      $('menuClose').click(); await sleep(60); ok(now().every(a => a.playState === 'running'), 'moving again after it at ' + w);
+    }
+    await open(412, 923);
+  });
+
   await t('reload mid-hand: same cards, same pot, your turn again, with a note', async () => {
     await open(412, 923);
     await dealWith(ACES(6));

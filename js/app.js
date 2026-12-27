@@ -1746,7 +1746,27 @@ opt('.fieldopt', d => setMttOpt(null, +d.field, null));
 opt('.mperopt', d => setMttOpt(null, null, +d.per));
 opt('.mszopt', d => setMttOpt(null, null, null, +d.size));
 document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => go('setup', b.dataset.go)));
-document.querySelectorAll('.art .seatd').forEach(s => { const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'lit'); g.append(...[...s.childNodes].map(n => n.cloneNode(true))); s.append(g); });   // the copy that carries the glow
+// each card's drawing becomes a pile of layers (css/app.css, .pic): its shadow, the parts that stay put, and each moving part by itself.
+// data-o: the middle of a moving part in the drawing, the point it turns and grows around
+document.querySelectorAll('svg.art').forEach(art => {
+  const pic = document.createElement('div'), [, , W, H] = art.getAttribute('viewBox').split(' ').map(Number), empty = () => { const s = art.cloneNode(false); s.removeAttribute('class'); return s; };
+  pic.className = 'art pic'; pic.setAttribute('aria-hidden', 'true');
+  const layer = (part, name, into = pic) => {
+    const mv = document.createElement('span'), s = empty(), [x, y] = part.dataset.o.split(' '), inner = [...part.querySelectorAll('.shine')];
+    mv.className = 'mv ' + name; mv.style.setProperty('--ox', x / W * 100 + '%'); mv.style.setProperty('--oy', y / H * 100 + '%');
+    const p = part.cloneNode(true); p.removeAttribute('class'); p.querySelectorAll('.shine').forEach(e => e.remove()); s.append(p); mv.append(s); into.append(mv);
+    inner.forEach(e => layer(e, 'shine', mv));   // the light on the cup goes up and down with it
+    return mv;
+  };
+  const shade = art.cloneNode(true); shade.setAttribute('class', 'shade'); shade.querySelectorAll('defs').forEach(d => d.remove());
+  const still = art.cloneNode(true); still.removeAttribute('class'); still.querySelectorAll('.bob,.dealt,.cup,.spark').forEach(e => e.remove());
+  pic.append(shade, still);
+  let n = 0;
+  for (const part of art.querySelectorAll('.bob,.dealt,.cup,.spark,.seatd')) {
+    if (part.matches('.seatd')) layer(part, 'lit').style.setProperty('--n', n++); else layer(part, part.getAttribute('class'));
+  }
+  art.replaceWith(pic);
+});
 $('start').onclick = startGame;
 $('quit').onclick = askQuit;
 $('quitYes').onclick = doQuit;

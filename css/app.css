@@ -310,8 +310,9 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 .lcred b{font-weight:700;color:var(--gold2)}
 .mode{flex:1 1 0;max-height:210px;min-height:118px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(5px,1dvh,9px);padding:14px 18px;border-radius:20px;text-align:center;
   background:radial-gradient(120% 90% at 50% 0,var(--side2),var(--side) 70%);border:1px solid #f5c45166;box-shadow:0 4px 0 var(--deep),0 8px 22px #0008,inset 0 1px 0 #ffffff14;
-  transition:transform .12s,box-shadow .2s,border-color .2s;animation:modein .45s cubic-bezier(.2,.9,.3,1.2) both}
+  transition:transform .12s,box-shadow .2s,border-color .2s;animation:modein .45s cubic-bezier(.2,.9,.3,1.2) backwards}
 .mode:nth-of-type(2){animation-delay:.07s}.mode:nth-of-type(3){animation-delay:.14s}
+/* backwards, not both: an animation that holds on after its end keeps the graphics chip drawing each card apart in every frame */
 @keyframes modein{from{opacity:0;transform:scale(.94)}}
 .mode:hover{border-color:var(--gold)}
 .mode:active{transform:translateY(3px);box-shadow:0 1px 0 var(--deep),0 4px 12px #0008}
@@ -321,7 +322,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 .mode small:empty{display:none}
 .mode small.live{color:var(--win);border-color:color-mix(in srgb,var(--win) 50%,transparent)}
 #setup{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
-.sbody{flex:1;min-height:0;overflow:auto;padding:0 2px 6px;animation:modein .35s ease-out both}
+.sbody{flex:1;min-height:0;overflow:auto;padding:0 2px 6px;animation:modein .35s ease-out backwards}
 .sbody h3{margin:22px 0 10px;text-align:center;font:700 13px/1.2 Rubik;letter-spacing:.14em;text-transform:uppercase;color:var(--tint)}
 .sbody .lhead+.opts>h3:first-child{margin-top:16px}
 .sbody p{margin:12px 0 0;text-align:center;font:500 14px/1.4 Rubik;color:var(--dim);text-wrap:pretty}
@@ -346,30 +347,40 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 .mode{position:relative;overflow:hidden;isolation:isolate}
 .mode::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(70% 60% at 50% 30%,var(--mg),transparent 70%);opacity:.55}
 .m-cash{--mg:#e7a92c55}.m-sng{--mg:#2fa36e55}.m-mtt{--mg:#f5c45166}
-.mode::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;z-index:1;pointer-events:none;background:linear-gradient(100deg,transparent,#ffffff1c 45%,#ffffff2e 50%,#ffffff1c 55%,transparent);transform:skewX(-18deg);animation:sweep 7s ease-in-out infinite}
-.m-sng::after{animation-delay:2.3s}.m-mtt::after{animation-delay:4.6s}
-@keyframes sweep{0%,72%{transform:translateX(0) skewX(-18deg)}100%{transform:translateX(475%) skewX(-18deg)}}   /* from 60% left of the card to 130%: 190% of the card, 475% of the light */
+.mode::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;z-index:1;pointer-events:none;background:linear-gradient(100deg,transparent,#ffffff1c 45%,#ffffff2e 50%,#ffffff1c 55%,transparent);transform:skewX(-18deg);animation:sweep 9s ease-in-out infinite}
+.mode::after{animation-delay:1s}.m-sng::after{animation-delay:1.2s}.m-mtt::after{animation-delay:1.4s}
+@keyframes sweep{0%{transform:translateX(0) skewX(-18deg)}22%,100%{transform:translateX(475%) skewX(-18deg)}}   /* from 60% left of the card to 130%: 190% of the card, 475% of the light */
 /* a card is a third of the height left between the phone's bars; --rest is what its words and the rest of the page take of that */
 #home{--rest:198px}@media (min-width:600px){#home{--rest:177px}}
-.mode .art{width:auto;height:clamp(30px,min(20dvh - 92px,(100dvh - var(--safe-top) - var(--safe-bottom))/3 - var(--rest)),100px);aspect-ratio:3/2;overflow:visible;filter:drop-shadow(0 4px 6px #0007)}
-.art .bob{animation:bob 2.6s ease-in-out infinite}
-@keyframes bob{50%{transform:translateY(-3px) rotate(-4deg)}}
-.art g,.art path,.art ellipse{transform-box:fill-box;transform-origin:center}
-.art .spark{animation:twinkle 2.4s ease-in-out infinite}.art .spark.s2{animation-delay:1.2s}
-@keyframes twinkle{0%,100%{opacity:.2;transform:scale(.6) rotate(0)}50%{opacity:1;transform:scale(1.1) rotate(45deg)}}
-.art .seatd{animation:seat 3s ease-in-out infinite}
-.art .s0{animation-delay:0.0s}.art .s1{animation-delay:0.5s}.art .s2{animation-delay:1.0s}.art .s3{animation-delay:1.5s}.art .s4{animation-delay:2.0s}.art .s5{animation-delay:2.5s}
-@keyframes seat{0%,30%,100%{transform:scale(1)}12%{transform:scale(1.18)}}
-.art .seatd>.lit{filter:drop-shadow(0 0 4px #ffe39a);opacity:0;animation:lit 3s ease-in-out infinite;animation-delay:inherit}
-@keyframes lit{0%,30%,100%{opacity:0}12%{opacity:1}}
-.art .dealt{animation:artbob 3s ease-in-out infinite}
-@keyframes artbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
-.art .cup{animation:cup 3.2s ease-in-out infinite}
-@keyframes cup{50%{transform:translateY(-2.5px)}}
-.art .shine{animation:shine 3.2s ease-in-out infinite}
-@keyframes shine{0%,60%{opacity:0}75%{opacity:1}100%{opacity:0}}
+.mode .art{width:auto;height:clamp(30px,min(20dvh - 92px,(100dvh - var(--safe-top) - var(--safe-bottom))/3 - var(--rest)),100px);aspect-ratio:3/2;overflow:visible}
+/* a card's picture is a pile of layers (js/app.js makes them from the one drawing in the page): the shadow, everything that stays put,
+   then each moving part on its own. Shadow and glow are painted once and never again; what moves only slides, turns, grows or fades,
+   which the graphics chip does with a finished picture. A filter around or on a moving part made it blur the whole card every frame.
+   All of it moves together for about three seconds and rests for six, when nothing is drawn at all; the light over the card (sweep) keeps the same time */
+.pic{position:relative;flex:none}.pic svg,.pic .mv{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.pic .shade{filter:url(#artShade)}
+.pic .mv{transform-origin:var(--ox) var(--oy);animation:9s ease-in-out var(--at,1s) infinite}
+.pic .bob{animation-name:bob}
+@keyframes bob{0%,29%,100%{transform:none}14.5%{transform:translateY(-4.69%) rotate(-4deg)}}   /* 3 of the drawing's 64 units */
+.art path.spark{transform-box:fill-box;transform-origin:center}
+.pic .spark,.pic .shade .spark{opacity:.2;transform:scale(.6)}
+.pic .mv.spark{animation-name:twinkle}.m-mtt .spark.s2{--at:1.3s}
+/* the rest is one step: easing from .2 to .2 wavers in the last digits, and each waver drew the star again */
+@keyframes twinkle{0%,100%{opacity:.2;transform:scale(.6) rotate(0)}13.5%{opacity:1;transform:scale(1.1) rotate(45deg)}27%{opacity:.2;transform:scale(.6) rotate(0);animation-timing-function:steps(1,end)}}
+/* a lit seat: a copy with a glow, a little larger, comes up over the still one and goes again; the light runs once round the table */
+.pic .lit{opacity:0;animation-name:lit;--at:calc(1s + var(--n)*.34s)}
+.pic .lit g{filter:drop-shadow(0 0 4px #ffe39a)}
+@keyframes lit{0%,10%,100%{opacity:0;transform:none}4%{opacity:1;transform:scale(1.18)}}
+.pic .dealt{animation-name:artbob}
+@keyframes artbob{0%,30%,100%{transform:none}15%{transform:translateY(-2.34%)}}
+.pic .cup{animation-name:cup}
+@keyframes cup{0%,30%,100%{transform:none}15%{transform:translateY(-3.9%)}}
+.pic .shine{opacity:0}.pic .mv.shine{animation-name:shine}
+@keyframes shine{0%,16%,30%,100%{opacity:0}23%{opacity:1}}
 .art .tbl{opacity:.75}
-@media (prefers-reduced-motion:reduce){.mode::after,.art *{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.mode::after,.art *{animation:none!important}.pic .spark,.pic .shade .spark{opacity:1;transform:none}.pic .shine{opacity:1}}
+/* nothing on the start screen moves under an open window (the Menu, a question) */
+html:has(dialog[open]) .mode::after,html:has(dialog[open]) .art *{animation-play-state:paused!important}
 /* the games screen ends in the same bar as the table, with your credit in it */
 #homebar{flex:none;display:grid;width:100%;margin-top:clamp(10px,1.8dvh,16px);border-radius:14px;overflow:hidden;background:var(--deep);border:1px solid #f5c45166}
 #homebar div{padding:14px 8px 11px;text-align:center}
