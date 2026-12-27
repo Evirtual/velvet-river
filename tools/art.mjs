@@ -14,7 +14,7 @@ const DEFS = `<defs>
 <radialGradient id="aFelt" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#3fc78a"/><stop offset=".6" stop-color="#1f9160"/><stop offset="1" stop-color="#11603f"/></radialGradient>
 <linearGradient id="aCard" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e6dfd2"/></linearGradient>
 <linearGradient id="aBase" x1="0" x2="1"><stop offset="0" stop-color="#3a2030"/><stop offset=".25" stop-color="#76506a"/><stop offset="1" stop-color="#1d0d18"/></linearGradient>
-<linearGradient id="aHead" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d5a86"/><stop offset=".5" stop-color="#43335a"/><stop offset="1" stop-color="#221830"/></linearGradient>
+<linearGradient id="aHead" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a76a8"/><stop offset=".5" stop-color="#574571"/><stop offset="1" stop-color="#2c2040"/></linearGradient>
 <radialGradient id="aShadow"><stop offset=".45" stop-color="#000" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>`;
 const CH = { red: ['#d8304c', '#9d1730'], blue: ['#2f74e0', '#184a9e'], gold: ['#f0b02c', '#a96f0c'], purple: ['#8547dd', '#532299'], black: ['#33303c', '#16141c'], green: ['#23a468', '#0f6b40'] };
 const SUIT = { s: 'M12 1.5C9 6 2.5 9.5 2.5 14.5a4.6 4.6 0 0 0 8 3c-.2 2-1 3.700-2.300 5h7.600c-1.300-1.300-2.100-3-2.300-5a4.600 4.600 0 0 0 8-3C21.500 9.500 15 6 12 1.500z', h: 'M12 22C6 16.500 2 12.700 2 8.200A5.300 5.300 0 0 1 12 5.800 5.300 5.300 0 0 1 22 8.200C22 12.700 18 16.500 12 22z', d: 'M12 1.500L20 12 12 22.500 4 12z', c: 'M12 1.800a4.700 4.700 0 0 1 3.900 7.300 4.800 4.800 0 1 1-2.500 8.300c.2 2 .9 3.700 2.200 5.100H8.400c1.300-1.400 2-3.100 2.200-5.100a4.800 4.800 0 1 1-2.500-8.300A4.700 4.700 0 0 1 12 1.800z' };
@@ -50,11 +50,23 @@ function table(cx, cy, a, b, deep, small = false) {
   return `<path d="M${cx - a} ${cy}v${deep}a${a} ${b} 0 0 0 ${2 * a} 0v-${deep}z" fill="#22100b"/><path d="M${cx - a} ${cy}v${f(deep * .55)}a${a} ${b} 0 0 0 ${2 * a} 0v-${f(deep * .55)}z" fill="#4a2417"/>${E(1, 'fill="url(#aRail)"')}<path d="M${f(cx - a * .97)} ${f(cy - b * .08)}A${f(a * .97)} ${f(b * .95)} 0 0 1 ${f(cx + a * .75)} ${f(cy - b * .62)}" fill="none" stroke="#e9b48e" stroke-opacity=".6" stroke-width="${f(a * .022)}" stroke-linecap="round"/>${E(r + .02, 'fill="#e2ab42"')}${E(r, 'fill="#0b3d28"')}${E(r - .012, 'fill="url(#aFelt)"', small ? .3 : 1)}${small ? '' : E(r * .74, `fill="none" stroke="#d9ffe9" stroke-opacity=".6" stroke-width="${f(a * .012)}"`, .5)}`;
 }
 const dealer = (cx, cy, R) => `<path d="M${cx - R} ${cy}v${f(R * .3)}a${R} ${f(R * .6)} 0 0 0 ${2 * R} 0v-${f(R * .3)}z" fill="#b9ae9b"/><ellipse cx="${cx}" cy="${cy}" rx="${R}" ry="${f(R * .6)}" fill="#fffaf0" stroke="#a89c86" stroke-width=".6"/><text transform="translate(${cx} ${f(cy + R * .33)}) scale(1 .68)" text-anchor="middle" font-family="Rubik,sans-serif" font-weight="800" font-size="${f(R * 1.35)}" fill="#1b1826">D</text>`;
-// one of the game's own robot players, with shoulders
-function robot(cx, cy, w, glow, mood = 'smile', faceOnly = false) {
-  const u = w / 40; const mouth = { smile: 'M13 21Q20 27 27 21', flat: 'M14 23H26', grin: 'M12.500 20.500Q20 30 27.500 20.500z' }[mood], face = `<g fill="${glow}"><circle cx="14" cy="16" r="2.900"/><circle cx="26" cy="16" r="2.900"/></g><path d="${mouth}" fill="${mood === 'grin' ? glow : 'none'}" stroke="${glow}" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>`, at = `translate(${f(cx - 20 * u)} ${f(cy - 18 * u)}) scale(${f(u)})`;
-  if (faceOnly) return `<g class="lit" data-o="${cx} ${cy}"><g transform="${at}">${face}</g></g>`;
-  return `<g transform="${at}"><path d="M4 52C4 41 10 37 20 37S36 41 36 52z" fill="url(#aHead)" stroke="#120a1a" stroke-width="1"/><rect x="16" y="32" width="8" height="7" fill="#2c203c"/><path d="M20 4V-3" stroke="#8c79a8" stroke-width="2.200"/><circle cx="20" cy="-4.500" r="3" fill="${glow}"/><rect x="-1.500" y="13" width="5" height="10" rx="2" fill="#4b3a63"/><rect x="36.500" y="13" width="5" height="10" rx="2" fill="#2a1e3a"/><rect x="1.500" y="3" width="37" height="31" rx="9" fill="url(#aHead)" stroke="#120a1a" stroke-width="1"/><rect x="6" y="8" width="28" height="21" rx="6" fill="#0d0815"/>${face}<path d="M6 6.500Q10 4.600 18 4.700" stroke="#fff" stroke-opacity=".5" stroke-width="1.400" fill="none" stroke-linecap="round"/></g>`;
+// The robots are the ones at the table: head, screen, antenna and moods come from FACE in js/app.js, so the two can't drift apart
+// (tests/ui.html compares them). This picture adds only light and small ears:
+// a soft shine over the head, lighter than at the table so it stands out on the green.
+const FACE = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8').match(/const FACE = `([\s\S]*?)`;/)[1];
+const HEAD = FACE.slice(FACE.indexOf('>') + 1, FACE.indexOf('<circle class="pip')), moodOf = m => [...FACE.matchAll(new RegExp(`<g class="m m-${m}">(.*?)</g>`, 'g'))].map(x => x[1]).join('');
+// what css/app.css gives the classes of a face, written into the drawing
+const dress = (s, hue) => s.replace(/<([a-z]+) ([^>]*?)\/>/g, (_, tag, at) => {
+  const c = (at.match(/class="([^"]*)"/) || [, ''])[1].split(' '), w = (at.match(/stroke-width:([\d.]+)/) || [, 2.3])[1];
+  const look = c.includes('fill') ? `fill="${hue}"` : c.includes('f') ? `fill="none" stroke="${hue}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"` : c.includes('scr') ? 'fill="#07121a"' : c.includes('glow') ? `fill="${hue}" opacity=".12"` : '';
+  return `<${tag} ${at.replace(/\s*(class|style)="[^"]*"/g, '').trim()}${look ? ' ' + look : ''}/>`; }).replace(/>\s+</g, '><').trim();
+const EARS = '<rect x="-2.200" y="14" width="5" height="11" rx="2" fill="#66527f" stroke="#120a1a" stroke-width=".8"/><rect x="41.200" y="14" width="5" height="11" rx="2" fill="#34264a" stroke="#120a1a" stroke-width=".8"/>';
+const SHINE = '<path d="M4.500 8.500Q6 6.200 9.500 6.200H20" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.200" stroke-linecap="round"/>', TILE = 'fill="#241c30" stroke="#00000080"/>';
+if (HEAD.split(TILE).length !== 2) throw new Error('the head in FACE has another colour: change TILE');
+function robot(cx, bottom, w, hue, mood, faceOnly = false) {
+  const u = w / 42, at = `translate(${f(cx - 22 * u)} ${f(bottom - 37.5 * u)}) scale(${f(u)})`, face = dress(moodOf(mood), hue);
+  if (faceOnly) return `<g class="lit" data-o="${cx} ${f(bottom - 19 * u)}"><g transform="${at}">${face}</g></g>`;
+  return `<g transform="${at}">${EARS}${dress(HEAD, hue).replace(TILE, 'fill="url(#aHead)" stroke="#120a1a"/>' + SHINE)}${face}</g>`;
 }
 // the cup: H high including its base; its foot stands at cy
 function cup(cx, cy, H) {
@@ -83,8 +95,9 @@ const spark = (x, y, r, name = '') => `<g class="spark${name}" data-o="${x} ${y}
 const S = (kind, w, h, body) => `<svg class="art ${kind}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${body}</svg>`;
 const pot = (x, y, R) => stack(x - R * 2.3, y - 4, R, .4, R * .32, ['red', 'red', 'gold'], 3, { face: false }) + stack(x + R * 2.3, y - 4, R, .4, R * .32, ['gold', 'red', 'red', 'blue'], 6, { face: false }) + stack(x, y, R, .4, R * .32, ['blue', 'purple'], 2, { face: false });
 const players = list => [list.map(r => robot(...r)).join(''), list.map(r => robot(...r, true)).join('')];
-const five = (mid, s) => [[-s[0][0], s[0][1], s[0][2], '#5ee6ff', 'smile'], [s[0][0], s[0][1], s[0][2], '#ff7ab8', 'smile'], [-s[1][0], s[1][1], s[1][2], '#ffc94d', 'flat'], [s[1][0], s[1][1], s[1][2], '#8dff7a', 'grin'], [0, s[2][1], s[2][2], '#c79bff', 'smile']].map(r => [mid + r[0], ...r.slice(1)]);
-const [wideHeads, wideFaces] = players(five(200, [[130, 47, 42], [67, 34, 44], [0, 30, 45]])), [tallHeads, tallFaces] = players(five(120, [[91, 60, 34], [49, 42, 37], [0, 34, 39]]));
+// five of them behind the table (its middle, half width and half height): each head's lower edge is just behind the rail, as it is behind the name plate in the game
+const five = (mid, [ty, ta, tb], s) => [[-s[0][0], s[0][1], '#5ee6ff', 'idle'], [s[0][0], s[0][1], '#ff7ab8', 'idle'], [-s[1][0], s[1][1], '#ffc94d', 'think'], [s[1][0], s[1][1], '#8dff7a', 'happy'], [0, s[2][1], '#c79bff', 'idle']].map(([x, w, c, m]) => [mid + x, f(ty - tb * Math.sqrt(1 - (x / ta) ** 2) + w * .08), w, c, m]);
+const [wideHeads, wideFaces] = players(five(200, [84, 172, 35], [[130, 41], [67, 44], [0, 46]])), [tallHeads, tallFaces] = players(five(120, [100, 116, 38], [[90, 34], [47, 38], [0, 41]]));
 const ART = {
   cash: S('low', 400, 130, shadow(200, 116, 176, 13) + stack(58, 116, 28, .36, 9, ['blue', 'blue', 'blue'], 4) + stack(112, 118, 31, .36, 10, ['purple', 'blue', 'purple', 'purple', 'purple'], 1) + stack(342, 116, 28, .36, 9, ['gold', 'gold', 'gold'], 5, { s: 'd' }) + stack(288, 118, 31, .36, 10, ['red', 'red', 'gold', 'red', 'red'], 2, { s: 'h' }) + part('dealt', 200, 62, card(168, 62, 64, -13, 'A', 's') + card(230, 62, 64, 13, 'A', 'h')) + part('bob', 200, 100, coin(200, 100, 27, 'gold', 'd', 14, 4)) + spark(262, 22, 9)) +
     S('high', 240, 150, shadow(120, 137, 116, 13) + stack(36, 138, 33, .36, 10.5, ['purple', 'blue', 'purple', 'blue', 'blue', 'purple'], 1) + stack(204, 138, 33, .36, 10.5, ['red', 'red', 'gold', 'red', 'gold', 'red'], 2, { s: 'h' }) + part('dealt', 120, 68, card(85, 68, 74, -13, 'A', 's') + card(155, 68, 74, 13, 'A', 'h')) + part('bob', 120, 116, coin(120, 116, 31, 'gold', 'd', 14, 5)) + spark(191, 22, 10)),

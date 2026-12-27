@@ -787,6 +787,18 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await idle();
   });
 
+  await t('robots: the start screen draws the table\'s robots, the same head, screen, antenna and faces (node tools/art.mjs after a change)', async () => {
+    await open(355, 640);
+    const line = e => e.tagName + ' ' + ['d', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'width', 'height'].map(k => (e.getAttribute(k) || '').replace(/-?[\d.]+/g, n => +n)).join(',');
+    const av = seat(1).querySelector('.av'), want = s => [...av.querySelectorAll(s)].map(line);
+    const head = want('.bd > :not(.m):not(.pip)'); eq(head.length, 5, 'antenna, its light, head, screen and glow');
+    for (const [kind, art] of [['upright', q('[data-go=sng] .pic')], ['sideways', qa('[data-go=sng] .pic')[1]]]) {
+      const heads = [...art.querySelectorAll('svg:not(.shade) g')].map(g => [...g.children].map(line)).filter(g => g.includes(head[2])); eq(heads.length, 5, 'five robots, ' + kind);
+      heads.forEach((h, i) => ok(head.every(x => h.includes(x)), kind + ' robot ' + i + ' has the table\'s head'));
+      const faces = ['idle', 'think', 'happy'].map(m => [m, want('.m-' + m + ' *')]);
+      heads.forEach((h, i) => ok(faces.some(([, f]) => f.every(x => h.includes(x)) && h.length === f.length + head.length + 3), kind + ' robot ' + i + ' has one of the table\'s faces and only a shine and two ears more'));
+    }
+  });
   await t('robots: a screen for every computer player, skill dots match, faces follow what everyone can see', async () => {
     await open(355, 640);
     eq(qa('.seat .av').length, 5, 'five robot screens'); ok(!seat(0).querySelector('.av'), 'none for you');
