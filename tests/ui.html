@@ -536,7 +536,15 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const at = ms => { all.forEach(a => { a.currentTime = ms; }); return all.map(a => { const s = of(a); return s.transform + s.opacity; }).join(); };
     all.forEach(a => a.pause());
     const still = at(4000); for (let ms = 4100; ms < 10000; ms += 100) eq(at(ms), still, 'all still at ' + ms + ' ms'); ok(at(11000) !== still, 'then they move again');
-    const heart = rect(q('.m-sng .dealt path')), card = rect(qa('.m-sng .dealt rect')[1]); ok(inside(heart, card), 'the heart is on its card');
+    // every picture: one drawing at a time, whole on its card and clear of the words, in every shape of screen
+    for (const [w, h] of [[412, 915], [320, 568], [360, 640], [844, 390], [568, 320], [1280, 800]]) {
+      await open(w, h, fresh(), true, false);
+      for (const m of qa('.mode')) {
+        const pics = [...m.querySelectorAll('.pic')].filter(p => rect(p).width), at = m.dataset.go + ' at ' + w + 'x' + h; eq(pics.length, 1, 'one picture: ' + at);
+        ok(inside(rect(pics[0]), rect(m)), 'the picture is whole: ' + at); ok(rect(pics[0]).height >= 44, 'the picture is large enough to see: ' + at + ', ' + rect(pics[0]).height);
+        ok(rect(m.querySelector('b')).top >= rect(pics[0]).bottom - 1, 'the name is under the picture: ' + at); ok(inside(rect(m.querySelector('small')), rect(m)), 'the pill is on the card: ' + at);
+      }
+    }
     for (const [w, h] of [[412, 915], [1280, 800]]) {   // the Menu as a whole screen, and as a window over the games
       await open(w, h, fresh(), true, false); const now = () => W.document.getAnimations().filter(a => a.effect.target.closest('#home') && a.effect.getComputedTiming().iterations === Infinity);
       $('menuBtn').click(); await sleep(60); ok(now().length >= 14 && now().every(a => a.playState === 'paused'), 'paused under the Menu at ' + w);

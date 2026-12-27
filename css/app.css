@@ -308,7 +308,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 #home{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(12px,2.2dvh,20px);overflow:auto;padding:4px 2px 8px}
 .lcred{margin:-2px 0 2px;text-align:center;font:500 14px/1.3 Rubik;color:var(--dim)}
 .lcred b{font-weight:700;color:var(--gold2)}
-.mode{flex:1 1 0;max-height:210px;min-height:118px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(5px,1dvh,9px);padding:14px 18px;border-radius:20px;text-align:center;
+.mode{flex:1 1 0;max-height:210px;min-height:118px;display:grid;grid-template:minmax(0,1fr) auto auto auto/minmax(0,1fr);justify-items:center;gap:clamp(3px,.6dvh,6px);padding:9px 10px 11px;border-radius:20px;text-align:center;
   background:radial-gradient(120% 90% at 50% 0,var(--side2),var(--side) 70%);border:1px solid #f5c45166;box-shadow:0 4px 0 var(--deep),0 8px 22px #0008,inset 0 1px 0 #ffffff14;
   transition:transform .12s,box-shadow .2s,border-color .2s;animation:modein .45s cubic-bezier(.2,.9,.3,1.2) backwards}
 .mode:nth-of-type(2){animation-delay:.07s}.mode:nth-of-type(3){animation-delay:.14s}
@@ -317,8 +317,8 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 .mode:hover{border-color:var(--gold)}
 .mode:active{transform:translateY(3px);box-shadow:0 1px 0 var(--deep),0 4px 12px #0008}
 .mode b{font:400 clamp(18px,2.7dvh,23px)/1.05 Bungee,sans-serif;letter-spacing:.03em;color:var(--gold2)}
-.mode span{font:500 14px/1.3 Rubik;color:var(--dim);text-wrap:balance}
-.mode small{font:600 13px/1.3 Rubik;color:var(--tint);padding:3px 12px;border-radius:999px;background:#0004;border:1px solid #f5c45133}
+.mode span{font:500 13.5px/1.25 Rubik;color:#e6dbef;text-wrap:balance}
+.mode small{font:600 13px/1.3 Rubik;color:var(--tint);padding:3px 12px;border-radius:16px;text-wrap:balance;background:#0006;border:1px solid #f5c45133}
 .mode small:empty{display:none}
 .mode small.live{color:var(--win);border-color:color-mix(in srgb,var(--win) 50%,transparent)}
 #setup{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
@@ -345,40 +345,37 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 @media (min-width:900px) and (min-height:600px){.nm{line-height:15px}.stk{line-height:18px}.hero .nm{line-height:16px}.hero .stk{line-height:20px}}
 /* game cards on the games screen: each with its own art, a glow of its own colour, a light that sweeps across now and then */
 .mode{position:relative;overflow:hidden;isolation:isolate}
-.mode::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(70% 60% at 50% 30%,var(--mg),transparent 70%);opacity:.55}
-.m-cash{--mg:#e7a92c55}.m-sng{--mg:#2fa36e55}.m-mtt{--mg:#f5c45166}
+/* a calm light behind the picture, and a darker ground for the words */
+.mode::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 45%,#0005 64%),radial-gradient(55% 55% at 50% 30%,#ffffff33,transparent)}
 .mode::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;z-index:1;pointer-events:none;background:linear-gradient(100deg,transparent,#ffffff1c 45%,#ffffff2e 50%,#ffffff1c 55%,transparent);transform:skewX(-18deg);animation:sweep 9s ease-in-out infinite}
 .mode::after{animation-delay:1s}.m-sng::after{animation-delay:1.2s}.m-mtt::after{animation-delay:1.4s}
 @keyframes sweep{0%{transform:translateX(0) skewX(-18deg)}22%,100%{transform:translateX(475%) skewX(-18deg)}}   /* from 60% left of the card to 130%: 190% of the card, 475% of the light */
-/* a card is a third of the height left between the phone's bars; --rest is what its words and the rest of the page take of that */
-#home{--rest:198px}@media (min-width:600px){#home{--rest:177px}}
-.mode .art{width:auto;height:clamp(30px,min(20dvh - 92px,(100dvh - var(--safe-top) - var(--safe-bottom))/3 - var(--rest)),100px);aspect-ratio:3/2;overflow:visible}
+/* the picture takes the height the words leave, as large as fits; --w and --h are the size of its drawing */
+.mode .art{position:relative;z-index:-1;width:100%;height:100%;min-height:0;container-type:size;display:grid;place-items:center}.mode .high{display:none}
 /* a card's picture is a pile of layers (js/app.js makes them from the one drawing in the page): the shadow, everything that stays put,
    then each moving part on its own. Shadow and glow are painted once and never again; what moves only slides, turns, grows or fades,
    which the graphics chip does with a finished picture. A filter around or on a moving part made it blur the whole card every frame.
    All of it moves together for about three seconds and rests for six, when nothing is drawn at all; the light over the card (sweep) keeps the same time */
-.pic{position:relative;flex:none}.pic svg,.pic .mv{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.pic{position:relative;width:min(100cqw,100cqh*var(--w)/var(--h));aspect-ratio:var(--w)/var(--h)}.pic svg,.pic .mv{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .pic .shade{filter:url(#artShade)}
 .pic .mv{transform-origin:var(--ox) var(--oy);animation:9s ease-in-out var(--at,1s) infinite}
 .pic .bob{animation-name:bob}
-@keyframes bob{0%,29%,100%{transform:none}14.5%{transform:translateY(-4.69%) rotate(-4deg)}}   /* 3 of the drawing's 64 units */
-.art path.spark{transform-box:fill-box;transform-origin:center}
-.pic .spark,.pic .shade .spark{opacity:.2;transform:scale(.6)}
+@keyframes bob{0%,29%,100%{transform:none}14.5%{transform:translateY(-4%) rotate(-9deg)}}
+.pic .spark{opacity:.2;transform:scale(.6)}
 .pic .mv.spark{animation-name:twinkle}.m-mtt .spark.s2{--at:1.3s}
 /* the rest is one step: easing from .2 to .2 wavers in the last digits, and each waver drew the star again */
 @keyframes twinkle{0%,100%{opacity:.2;transform:scale(.6) rotate(0)}13.5%{opacity:1;transform:scale(1.1) rotate(45deg)}27%{opacity:.2;transform:scale(.6) rotate(0);animation-timing-function:steps(1,end)}}
-/* a lit seat: a copy with a glow, a little larger, comes up over the still one and goes again; the light runs once round the table */
+/* a lit face: a copy with a glow comes up over the still one and goes again; the light runs once round the table, as the turn does */
 .pic .lit{opacity:0;animation-name:lit;--at:calc(1s + var(--n)*.34s)}
-.pic .lit g{filter:drop-shadow(0 0 4px #ffe39a)}
-@keyframes lit{0%,10%,100%{opacity:0;transform:none}4%{opacity:1;transform:scale(1.18)}}
+.pic .lit g g{filter:brightness(1.25) drop-shadow(0 0 5px #fff)}
+@keyframes lit{0%,10%,100%{opacity:0;transform:none}4%{opacity:1;transform:scale(1.06)}}
 .pic .dealt{animation-name:artbob}
 @keyframes artbob{0%,30%,100%{transform:none}15%{transform:translateY(-2.34%)}}
 .pic .cup{animation-name:cup}
-@keyframes cup{0%,30%,100%{transform:none}15%{transform:translateY(-3.9%)}}
+@keyframes cup{0%,30%,100%{transform:none}15%{transform:translateY(-2.2%)}}
 .pic .shine{opacity:0}.pic .mv.shine{animation-name:shine}
 @keyframes shine{0%,16%,30%,100%{opacity:0}23%{opacity:1}}
-.art .tbl{opacity:.75}
-@media (prefers-reduced-motion:reduce){.mode::after,.art *{animation:none!important}.pic .spark,.pic .shade .spark{opacity:1;transform:none}.pic .shine{opacity:1}}
+@media (prefers-reduced-motion:reduce){.mode::after,.art *{animation:none!important}.pic .spark{opacity:1;transform:none}}
 /* nothing on the start screen moves under an open window (the Menu, a question) */
 html:has(dialog[open]) .mode::after,html:has(dialog[open]) .art *{animation-play-state:paused!important}
 /* the games screen ends in the same bar as the table, with your credit in it */
@@ -387,16 +384,10 @@ html:has(dialog[open]) .mode::after,html:has(dialog[open]) .art *{animation-play
 #homebar small{display:block;font:600 11px/1 Rubik;letter-spacing:.16em;text-transform:uppercase;color:color-mix(in srgb,var(--tint) 67%,transparent);margin-bottom:7px}
 #homebar b{display:block;font:400 clamp(15px,2.5dvh,20px)/1.1 Bungee,sans-serif;color:var(--gold2);white-space:nowrap}
 #app:not(.home) #homebar{display:none}
-/* each card's own background: scattered chips, a felt table, rays behind the trophy */
-.mode::before{opacity:1;background-repeat:no-repeat}
-.m-cash::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%23d23b52%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-dasharray%3D%225%206.3%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-dasharray%3D%222.5%203%22%2F%3E%3C%2Fsvg%3E") -14px 62% / 46px no-repeat,url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%232f6fd6%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-dasharray%3D%225%206.3%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-dasharray%3D%222.5%203%22%2F%3E%3C%2Fsvg%3E") calc(100% + 10px) 18% / 40px no-repeat,url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%23e7a92c%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-dasharray%3D%225%206.3%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-dasharray%3D%222.5%203%22%2F%3E%3C%2Fsvg%3E") 88% 108% / 30px no-repeat,url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%237a3fd0%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-dasharray%3D%225%206.3%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-dasharray%3D%222.5%203%22%2F%3E%3C%2Fsvg%3E") 8% -12px / 28px no-repeat,radial-gradient(70% 60% at 50% 30%,#e7a92c40,transparent 70%);opacity:.5}
-.m-sng::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20110%22%3E%3Cellipse%20cx%3D%22100%22%20cy%3D%2255%22%20rx%3D%2296%22%20ry%3D%2251%22%20fill%3D%22none%22%20stroke%3D%22%23f5c451%22%20stroke-width%3D%223%22%2F%3E%3Cellipse%20cx%3D%22100%22%20cy%3D%2255%22%20rx%3D%2286%22%20ry%3D%2243%22%20fill%3D%22%232fa36e%22%2F%3E%3Cellipse%20cx%3D%22100%22%20cy%3D%2255%22%20rx%3D%2270%22%20ry%3D%2230%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%221%22%20stroke-dasharray%3D%224%205%22%2F%3E%3C%2Fsvg%3E") 50% 46% / 150% auto no-repeat,radial-gradient(70% 70% at 50% 45%,#2fa36e40,transparent 70%);opacity:.22}
-.m-mtt::before{background:repeating-conic-gradient(from 0deg at 50% 22%,#f5c45130 0 6deg,transparent 6deg 18deg),radial-gradient(60% 55% at 50% 22%,#f5c45150,transparent 70%);-webkit-mask:radial-gradient(85% 80% at 50% 22%,#000 30%,transparent 75%);mask:radial-gradient(85% 80% at 50% 22%,#000 30%,transparent 75%);opacity:.8}
 /* each card on its own colour: warm wine for cash, green felt for the Sit & Go, deep blue for the tournament */
-.m-cash{background:radial-gradient(120% 90% at 50% 0,#6b2236,#3a1020 70%)}
-.m-sng{background:radial-gradient(120% 90% at 50% 0,#1f6446,#0e3324 70%)}
-.m-mtt{background:radial-gradient(120% 90% at 50% 0,#22397a,#101c45 70%)}
-.m-sng::before{opacity:.3}
+.m-cash{background:linear-gradient(160deg,#7a2740,#3a1020 75%)}
+.m-sng{background:linear-gradient(160deg,#1f6a4b,#0b2c1f 75%)}
+.m-mtt{background:linear-gradient(160deg,#2a4694,#0e1a40 75%)}
 /* card colour: its own choice, on top of whatever the table theme says */
 [data-card=purple]{--back:#4a1a66}[data-card=green]{--back:#0f4a31}[data-card=blue]{--back:#0d2852}[data-card=red]{--back:#6b1429}[data-card=grey]{--back:#2c313a}
 .themes.five{grid-template-columns:repeat(5,1fr);gap:6px}

@@ -13,10 +13,10 @@ function size(w, h) {
 }
 const shown = el => !!el.getClientRects().length && W.getComputedStyle(el).visibility !== 'hidden';
 const nameOf = el => el.id ? '#' + el.id : `"${el.textContent.trim().slice(0, 24)}"`;
-// the last line of a wrapped text holds one word
+// the last line of a wrapped text holds one word (letters in a drawing are no text)
 function lone(el) {
   const rows = new Map(), tw = W.document.createTreeWalker(el, 4), rg = W.document.createRange();
-  for (let n; (n = tw.nextNode());) for (const m of n.data.matchAll(/\S+/g)) {
+  for (let n; (n = tw.nextNode());) if (!n.parentElement.closest('svg')) for (const m of n.data.matchAll(/\S+/g)) {
     rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
     const r = rg.getClientRects()[0]; if (!r) continue;
     const k = Math.round(r.bottom / 5); const key = [...rows.keys()].find(x => Math.abs(x - k) <= 1) ?? k; rows.set(key, (rows.get(key) || 0) + 1);

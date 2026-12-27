@@ -1749,8 +1749,8 @@ document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () =
 // each card's drawing becomes a pile of layers (css/app.css, .pic): its shadow, the parts that stay put, and each moving part by itself.
 // data-o: the middle of a moving part in the drawing, the point it turns and grows around
 document.querySelectorAll('svg.art').forEach(art => {
-  const pic = document.createElement('div'), [, , W, H] = art.getAttribute('viewBox').split(' ').map(Number), empty = () => { const s = art.cloneNode(false); s.removeAttribute('class'); return s; };
-  pic.className = 'art pic'; pic.setAttribute('aria-hidden', 'true');
+  const box = document.createElement('div'), pic = document.createElement('div'), [, , W, H] = art.getAttribute('viewBox').split(' ').map(Number), empty = () => { const s = art.cloneNode(false); s.removeAttribute('class'); return s; };
+  box.className = art.getAttribute('class'); box.setAttribute('aria-hidden', 'true'); box.style.setProperty('--w', W); box.style.setProperty('--h', H); pic.className = 'pic'; box.append(pic);
   const layer = (part, name, into = pic) => {
     const mv = document.createElement('span'), s = empty(), [x, y] = part.dataset.o.split(' '), inner = [...part.querySelectorAll('.shine')];
     mv.className = 'mv ' + name; mv.style.setProperty('--ox', x / W * 100 + '%'); mv.style.setProperty('--oy', y / H * 100 + '%');
@@ -1758,14 +1758,14 @@ document.querySelectorAll('svg.art').forEach(art => {
     inner.forEach(e => layer(e, 'shine', mv));   // the light on the cup goes up and down with it
     return mv;
   };
-  const shade = art.cloneNode(true); shade.setAttribute('class', 'shade'); shade.querySelectorAll('defs').forEach(d => d.remove());
-  const still = art.cloneNode(true); still.removeAttribute('class'); still.querySelectorAll('.bob,.dealt,.cup,.spark').forEach(e => e.remove());
+  const shade = art.cloneNode(true); shade.setAttribute('class', 'shade'); shade.querySelectorAll('.spark,.lit,.shine').forEach(e => e.remove());
+  const still = art.cloneNode(true); still.removeAttribute('class'); still.querySelectorAll('.bob,.dealt,.cup,.spark,.lit').forEach(e => e.remove());
   pic.append(shade, still);
   let n = 0;
-  for (const part of art.querySelectorAll('.bob,.dealt,.cup,.spark,.seatd')) {
-    if (part.matches('.seatd')) layer(part, 'lit').style.setProperty('--n', n++); else layer(part, part.getAttribute('class'));
+  for (const part of art.querySelectorAll('.bob,.dealt,.cup,.spark,.lit')) {
+    const mv = layer(part, part.getAttribute('class')); if (part.matches('.lit')) mv.style.setProperty('--n', [0, 2, 4, 3, 1].indexOf(n++));   // round the table, from left to right
   }
-  art.replaceWith(pic);
+  art.replaceWith(box);
 });
 $('start').onclick = startGame;
 $('quit').onclick = askQuit;

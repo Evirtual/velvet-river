@@ -42,14 +42,14 @@
 @media (orientation:portrait) and (max-height:700px){
   #app{--gap:5px}
   #panel div,#homebar div{padding:9px 8px}#panel small,#homebar small{margin-bottom:9px}
-  #home{--rest:149px;gap:8px;padding:2px 2px 6px}.lhead{margin-top:2px}.mode{gap:4px}#homebar{margin-top:4px}
+  #home{gap:8px;padding:2px 2px 6px}.lhead{margin-top:2px}.mode{gap:3px;padding:6px 8px 7px}.mode span{font-size:12.5px;line-height:1.2}.mode small{padding:1px 10px}#homebar{margin-top:4px}
 }
 
 /* short and upright: a small phone, or one with the browser's own bars around the game */
 @media (orientation:portrait) and (max-height:620px){
   #msg{height:38px}#msg span{padding:4px 14px}
   .ctl{gap:5px}.act{height:44px}
-  .mode{padding:7px 10px;gap:4px;min-height:104px}.mode .art{height:30px}.mode b{font-size:17px}.mode span{font-size:12.5px;line-height:1.25}.mode small{font-size:12px;padding:2px 10px}
+  .mode{padding:5px 8px 6px;gap:2px;min-height:104px}.mode b{font-size:17px}.mode span{font-size:12px;line-height:1.2}.mode small{font-size:12px;padding:1px 10px}
 }
 @media (orientation:portrait) and (max-height:620px) and (max-width:330px){#msg{height:44px}}
 
@@ -68,7 +68,7 @@
   #home{display:grid;grid-template:auto minmax(0,1fr)/repeat(3,minmax(0,1fr));align-content:center;gap:clamp(6px,2vh,16px) 12px;padding:2px 2px 6px}
   #home .lhead{grid-column:1/-1;margin:0}
   .mode{max-height:260px;min-height:0;padding:8px 10px;align-self:center;height:100%}
-  .mode .art{height:clamp(28px,12vh,70px)}
+  .mode .low{display:none}.mode .high{display:grid}
   #homebar{margin-top:4px}#homebar div{display:flex;align-items:center;justify-content:center;gap:12px;padding:10px}#homebar small{margin:0}
 
   /* settings on the left, the button to play on the right */
