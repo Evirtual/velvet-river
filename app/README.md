@@ -3,7 +3,7 @@
 By the owner's decision this app is not published on Google Play. It is built and installed on a phone for testing, nothing more.
 
 The same game as the website, packed inside an app with Capacitor 8. There is one copy of the game: `build-www.mjs` copies it from the folder above.
-What differs in the app: its two fonts are inside, the phone's back button closes the Menu and then leaves, it draws behind the phone's bars, and it asks for no permissions, not even the internet.
+What differs in the app: its two fonts are inside, the phone's back button closes the Menu, then does what the arrow does, and leaves from the games, it draws behind the phone's bars, and it asks for no permissions, not even the internet.
 
 ## Build (Android Studio with the Android 16 SDK, Node 22 or newer)
 

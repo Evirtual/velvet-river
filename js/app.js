@@ -1862,6 +1862,26 @@ addEventListener('resize', () => { layout(); fitFinale(); });
 applyTheme();
 pump(false);
 go(inPlay() ? 'table' : 'home');   // the lobby first, unless a hand was left in play
+
+// Android's back (and the browser's) goes one step back: it closes the finish, the Menu or a question, else it does what the arrow does.
+// The page keeps one history entry of its own for as long as there is a step to go back to; on the start screen there is none, so back leaves the game.
+// After a step with more behind it (or one that is refused, mid-hand) it goes forward onto the same entry: Chrome skips entries made without a touch.
+{
+  const inside = () => view !== 'home' || !$('finale').hidden || !!document.querySelector('dialog[open]'), onEntry = () => !!(history.state && history.state.step);
+  let own = 0;   // the page itself is moving in the history: what arrives then is no press of back
+  const move = way => { clearTimeout(own); own = setTimeout(() => { own = 0; keep(); }, 1000); history[way](); };
+  const keep = () => { if (own) return; if (inside() && !onEntry()) history.pushState({ step: 1 }, ''); else if (!inside() && onEntry()) move('back'); };
+  const step = () => { const d = document.querySelector('dialog[open]'); if (d) d.close(); else if (!$('finale').hidden) $('finale').click(); else back(); };
+  addEventListener('popstate', () => {
+    if (own) { clearTimeout(own); own = 0; return keep(); }
+    if (onEntry()) return keep();   // the browser's forward
+    step(); if (inside()) move('forward');
+  });
+  const seen = new MutationObserver(keep);
+  seen.observe($('app'), { attributes: true, attributeFilter: ['class'] });
+  for (const e of [$('finale'), ...document.querySelectorAll('dialog')]) seen.observe(e, { attributes: true, attributeFilter: ['hidden', 'open'] });
+  keep();
+}
 document.fonts?.ready.then(() => layout());
 
 if (TEST) window.__vr = {

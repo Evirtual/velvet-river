@@ -12,12 +12,16 @@
   };
   window.appBars();
   // Back closes the Menu, then the finish screen, the way a tap does: while the prize counts up it only hurries it, and it stays up a
-  // moment after that, so pressing twice skips nothing. Anywhere else it leaves the app (the game is already saved)
+  // moment after that, so pressing twice skips nothing. Then it presses the header's arrow for as long as that shows: from the settings
+  // and the table to the games, and mid-hand it says what the arrow says. Only from the games it leaves the app (all is already saved).
+  // The app catches the press itself, so the page's own step for a browser's back (js/app.js) never counts it a second time
   window.appBack = () => {
     const dlg = document.querySelector('dialog[open]');
     if (dlg) { if (dlg.dispatchEvent(new Event('cancel', { cancelable: true }))) dlg.close(); return 'closed'; }
     const fin = document.getElementById('finale');
     if (fin && !fin.hidden) { fin.click(); return 'finish'; }
+    const arrow = document.getElementById('back');
+    if (arrow && arrow.getClientRects().length) { arrow.click(); return 'back'; }
     cap.nativePromise('App', 'minimizeApp', {}); return 'left';
   };
   cap.addListener('App', 'backButton', () => window.appBack());

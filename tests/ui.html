@@ -553,6 +553,36 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await open(412, 923);
   });
 
+  await t('Android back: one step at a time, as the arrow; nothing is folded or given up, nothing double, and only the start screen lets it out', async () => {
+    const H = () => W.history, held = () => !!(H().state && H().state.step), pressBack = async () => { H().back(); await sleep(150); await idle(); };
+    const settle = async () => { await sleep(150); await idle(); };
+    await open(412, 923, fresh(), false, false); await settle(); eq(held(), false, 'nothing to go back to on the start screen');
+    // settings, by back and by the arrow: neither leaves an entry behind
+    q('[data-go=cash]').click(); await settle(); eq(held(), true, 'settings hold one entry'); const len = H().length;
+    await pressBack(); eq(W.__vr.view, 'home', 'back from the settings'); eq(held(), false, 'and out from there');
+    q('[data-go=sng]').click(); await settle(); $('back').click(); await settle(); eq(W.__vr.view, 'home', 'the arrow'); eq(held(), false, 'the arrow leaves nothing behind');
+    // straight on after the arrow, before the history has caught up
+    q('[data-go=mtt]').click(); await settle(); $('back').click(); q('[data-go=cash]').click(); await settle(); eq(W.__vr.view, 'setup', 'opened again at once'); eq(held(), true, 'held again'); eq(H().length, len, 'still one entry');
+    // the Menu closes first, over the settings and over the start screen
+    $('menuBtn').click(); await settle(); await pressBack(); ok(!$('menu').open, 'the Menu closes'); eq(W.__vr.view, 'setup', 'the settings stay'); eq(held(), true, 'one more step');
+    await pressBack(); eq(W.__vr.view, 'home', 'then the settings close');
+    $('menuBtn').click(); await settle(); await pressBack(); ok(!$('menu').open, 'the Menu closes on the start screen'); eq(held(), false, 'nothing left');
+    $('menuBtn').click(); await settle(); $('menuClose').click(); await settle(); eq(held(), false, 'closed by its own button');
+    // mid-hand: back says what the arrow says, as often as you like
+    await open(412, 923); await dealWith(ACES(6)); await settle(); const mine = codes('.seat.hero .slot').join(), pot = txt('pot');
+    for (let i = 0; i < 3; i++) { await pressBack(); eq(W.__vr.view, 'table', 'still at the table'); ok(txt('msg').startsWith('Finish this hand first, then you can leave the table'), 'message: ' + txt('msg')); eq(held(), true, 'held after press ' + i); }
+    eq(codes('.seat.hero .slot').join(), mine, 'your cards'); eq(txt('pot'), pot, 'pot'); eq(W.__vr.S.table.hand.phase, 'betting', 'the hand goes on'); eq(W.__vr.S.table.hand.players[0].folded, false, 'not folded');
+    $('menuBtn').click(); await settle(); await pressBack(); ok(!$('menu').open && W.__vr.view === 'table', 'the Menu closes over the hand'); eq(W.__vr.S.table.hand.phase, 'betting', 'the hand still goes on');
+    await checkDown(); await settle(); await pressBack(); eq(W.__vr.view, 'home', 'after the hand it leaves the table'); eq(held(), false, 'one step from the table');
+    // the quit question: back is KEEP PLAYING
+    W.__vr.play('sng'); await idle(); for (let i = 0; i < 40 && W.__vr.S.sng.table.hand && W.__vr.S.sng.table.hand.phase === 'betting'; i++) await key('f');
+    await settle(); await pressBack(); eq(W.__vr.view, 'home', 'the Sit & Go waits'); q('[data-go=sng]').click(); await settle();
+    $('quit').click(); await settle(); ok($('quitDlg').open, 'the question is asked'); await pressBack(); ok(!$('quitDlg').open, 'the question closes'); eq(W.__vr.view, 'setup', 'on the settings'); eq(W.__vr.S.sng.state, 'running', 'nothing is given up');
+    // the finish screen closes like a tap
+    W.__vr.finish({ k: 'sng', place: 1, of: 6, prize: 30000, spent: 10000, paid: 2 }); await settle(); await pressBack(); ok($('finale').hidden, 'the finish closes'); eq(W.__vr.view, 'setup', 'what was under it stays'); eq(held(), true, 'one more step');
+    await pressBack(); eq(W.__vr.view, 'home', 'home'); eq(held(), false, 'nothing left at the end'); await open(412, 923);
+  });
+
   await t('reload mid-hand: same cards, same pot, your turn again, with a note', async () => {
     await open(412, 923);
     await dealWith(ACES(6));
@@ -1379,7 +1409,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     }
   });
 
-  await t('Android app: Back on the finish screen does what a tap does, twice in a row skips nothing, and only then does it leave', async () => {
+  await t('Android app: Back on the finish screen does what a tap does, twice in a row skips nothing; then it is the arrow, and only the games let it out', async () => {
     await open(412, 923, fresh(), true); const left = [];
     W.Capacitor = { isNativePlatform: () => true, nativePromise: (...a) => { left.push(a.join()); }, addListener() {} };
     await new Promise((r, e) => { const s = W.document.createElement('script'); s.src = 'app/native.js'; s.onload = r; s.onerror = () => e(new Error('app/native.js did not load')); W.document.head.append(s); });
@@ -1390,7 +1420,14 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     W.appBack(); ok(!$('finale').hidden, 'the full prize stays up a moment'); await sleep(800);
     W.appBack(); ok($('finale').hidden, 'then Back closes it'); eq(left.length, 0, 'still in the app');
     $('menuBtn').click(); await sleep(30); W.appBack(); ok(!$('menu').open, 'Back closes the Menu'); eq(left.length, 0, 'still in the app');
-    W.appBack(); eq(left.join(' '), 'App,minimizeApp,[object Object]', 'at the table Back leaves the app');
+    const held = () => !!(W.history.state && W.history.state.step), press = async () => { W.appBack(); await sleep(150); await idle(); };
+    await press(); eq(W.__vr.view, 'home', 'the table goes back to the games'); eq(left.length, 0, 'still in the app'); eq(held(), false, 'one press, one step, nothing left in the history');
+    q('[data-go=cash]').click(); await sleep(50); $('menuBtn').click(); await sleep(50); await press(); ok(!$('menu').open && W.__vr.view === 'setup', 'the Menu closes, the settings stay');
+    await press(); eq(W.__vr.view, 'home', 'the settings go back to the games'); eq(left.length, 0, 'still in the app');
+    W.__vr.fast = true; W.__vr.go('table'); await sleep(300); await idle(); await dealWith(ACES(6)); for (let i = 0; i < 2; i++) await press();
+    eq(W.__vr.view, 'table', 'mid-hand it stays'); ok(txt('msg').startsWith('Finish this hand first'), txt('msg')); eq(W.__vr.S.table.hand.players[0].folded, false, 'not folded'); eq(left.length, 0, 'still in the app');
+    await checkDown(); await press(); eq(W.__vr.view, 'home', 'after the hand'); eq(left.length, 0, 'still in the app');
+    await press(); eq(left.join(' '), 'App,minimizeApp,[object Object]', 'only from the games Back leaves the app');
   });
 
   await t('the sound engine sleeps after 8 quiet seconds, and a touch or the next sound wakes it', async () => {
