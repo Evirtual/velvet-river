@@ -1409,6 +1409,22 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     }
   });
 
+  await t('Menu: the version is the last thing on every tab, whole, centred and clear of everything, on every shape of screen', async () => {
+    for (const [w, h] of [[412, 923], [320, 568], [844, 390], [568, 320], [1280, 800]]) {
+      await open(w, h, fresh()); $('menuBtn').click(); await sleep(60); const sh = $('menu').querySelector('.sheet'), v = q('#menu .ver'), n = $('ver');
+      for (let k = 0; !n.textContent; k++) { ok(k < 60, 'the version is never said'); await sleep(50); }
+      for (const text of [n.textContent, 'Version 1.0.8 \u00b7 27 Dec 2026']) for (const b of qa('.mtab')) {
+        n.textContent = text; b.click(); sh.scrollTop = 1e6; await sleep(0); const at = b.dataset.tab + ' at ' + w + 'x' + h, r = rect(v), t = rect(n), box = rect($('menu')), panel = rect($('tab-' + b.dataset.tab));
+        ok(shown(v) && t.height > 0 && inside(r, box), 'whole at the end of ' + at); ok(r.top >= panel.bottom, 'under everything else: ' + at); ok(Math.abs((t.left + t.right) / 2 - (box.left + box.right) / 2) <= 9, 'centred: ' + at + ' ' + ((t.left + t.right) / 2 - (box.left + box.right) / 2));
+        const fade = parseFloat(W.getComputedStyle($('menu'), '::after').height) || 0; ok(r.bottom <= box.bottom - fade, 'above the fade at the bottom: ' + at);
+        for (const y of [r.top + 3, r.bottom - 3]) ok(v.contains(W.document.elementFromPoint((t.left + t.right) / 2, y)), 'nothing over it: ' + at);
+        ok(parseFloat(W.getComputedStyle(n).fontSize) >= 12, 'large enough to read');
+        if (sh.scrollHeight > sh.clientHeight + 200) { sh.scrollTop = 0; ok(rect(v).top >= rect(sh).bottom - 1, 'it scrolls with the tab: ' + at); }
+      }
+      $('menuClose').click();
+    }
+  });
+
   await t('Android app: Back on the finish screen does what a tap does, twice in a row skips nothing; then it is the arrow, and only the games let it out', async () => {
     await open(412, 923, fresh(), true); const left = [];
     W.Capacitor = { isNativePlatform: () => true, nativePromise: (...a) => { left.push(a.join()); }, addListener() {} };
