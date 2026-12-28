@@ -64,10 +64,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 #pot:empty{visibility:hidden}
 /* Sit & Go level: in the line kept under the pot for side pots, so it never covers cards or seats.
    Side pots, when there are any, take the line for that hand. */
-#level{height:14px;overflow-x:clip;font:600 11px/14px Rubik;color:var(--gold2);white-space:nowrap;text-align:center;opacity:.9}
+#level{display:grid;align-content:center;height:14px;overflow-x:clip;font:600 11px/1 Rubik;color:var(--gold2);white-space:nowrap;text-align:center;opacity:.9}
 #level:empty,#sidepots:not(:empty)+#level{display:none}
 #sidepots:empty:has(+#level:not(:empty)){display:none}
-#sidepots{height:14px;font:600 11px/14px Rubik;color:var(--tint);white-space:nowrap;text-align:center}
+#sidepots{display:grid;align-content:center;height:14px;font:600 11px/1 Rubik;color:var(--tint);white-space:nowrap;text-align:center}
 #board{display:flex;gap:calc(var(--bc)*.08)}
 .bslot{position:relative;width:var(--bc);height:calc(var(--bc)*1.4);border-radius:calc(var(--bc)*.09);border:1.5px dashed #ffffff40;background:#00000018;--w:var(--bc)}
 
@@ -110,7 +110,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 .nm{display:block;font:600 11px/1.15 Rubik;margin-bottom:3px;letter-spacing:.02em;color:var(--tint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stk{display:block;font:700 12.5px/1.2 Rubik;color:var(--gold2);white-space:nowrap}
 .hero .nm{font-size:12px}.hero .stk{font-size:14px}
-.tag{position:relative;z-index:2;margin-top:3px;max-width:calc(100% + 16px);height:18px;padding:0 7px;border-radius:9px;font:600 11px/18px Rubik;white-space:nowrap;overflow:hidden;
+/* the text of a fixed-height label is centred by the grid, not by a line height in px: Android's text size setting (85% on some phones)
+   scales a line height in px too, but not the label, and the text then sits too high or too low */
+.tag{display:grid;align-content:center;position:relative;z-index:2;margin-top:3px;max-width:calc(100% + 16px);height:18px;padding:0 7px;border-radius:9px;font:600 11px/1 Rubik;white-space:nowrap;overflow:hidden;
   background:#000a;color:var(--ink);visibility:hidden}
 .tag.on{visibility:visible}
 .tag.win{background:var(--win);color:#062014}.tag.allin{background:var(--lose);color:#2a0606}.tag.fold{color:var(--dim)}
@@ -281,7 +283,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
   #msg{font-size:16px;height:40px}
   #toast b{font-size:19px}#toast span{font-size:17px}
   .nm{font-size:13px}.stk{font-size:15px}.hero .nm{font-size:14px}.hero .stk{font-size:17px}
-  .tag{height:22px;font-size:13px;line-height:22px;border-radius:11px}
+  .tag{height:22px;font-size:13px;border-radius:11px}
   .plate{padding:4px 8px 6px}
 }
 /* Menu tabs: one short page each instead of one long scroll */
@@ -432,7 +434,7 @@ html:has(dialog[open]) .mode::after,html:has(dialog[open]) .art *{animation-play
 /* setup option icons: each draws its meaning (more chips for a bigger buy-in, a faster clock for faster blinds, more seats round the table);
    the picked one comes alive, and a pick pops */
 .sbody .theme{gap:4px}
-.sbody .theme b{height:30px;line-height:30px}
+.sbody .theme b{display:grid;align-content:center;height:30px;line-height:1}
 .oi{width:50px;height:40px;overflow:visible;transition:transform .2s,opacity .2s}
 .theme:not([aria-pressed=true]) .oi{opacity:.7;transform:scale(.9)}
 .theme[aria-pressed=true] .oi{transform:scale(1.08)}

@@ -1537,6 +1537,61 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(i.naturalWidth + 'x' + i.naturalHeight, og('image:width') + 'x' + og('image:height'), 'picture size as the tags say'); eq(i.naturalWidth + 'x' + i.naturalHeight, '1200x630', 'picture size');
   });
 
+  // Android's text size setting multiplies every font size and every line height in px, but no box
+  const scaleText = k => {
+    const go = rules => { for (const r of rules) {
+      const s = r.style;
+      if (s) {
+        const raw = !s.getPropertyValue('font-size') && s.getPropertyValue('font').match(/^(\d+ )(.+)\/(\S+) (\D.*)$/);   // a font with a var() in it is kept as it was written
+        if (raw) s.setProperty('font', `${raw[1]}calc((${raw[2]}) * ${k})/${/px/.test(raw[3]) ? `calc(${raw[3]} * ${k})` : raw[3]} ${raw[4]}`);
+        else for (const p of ['font-size', 'line-height']) { const v = s.getPropertyValue(p); if (/px|v[wh]|var\(/.test(v)) s.setProperty(p, `calc((${v}) * ${k})`, s.getPropertyPriority(p)); }
+      }
+      if (r.cssRules) go(r.cssRules);
+    } };
+    for (const s of W.document.styleSheets) { let r; try { r = s.cssRules; } catch { continue; } go(r); }   // (not the font service's own sheet)
+  };
+  // how far the middle of the capitals and digits is below the middle of a label (above it: less than 0)
+  const pen = document.createElement('canvas').getContext('2d');
+  const offMiddle = (el, box = el) => {
+    const n = [...el.childNodes].find(c => c.nodeType === 3 && c.data.trim()), d = W.document, cs = W.getComputedStyle(el), g = d.createElement('canvas').getContext('2d') || pen;
+    g.font = `${cs.fontWeight} 200px ${cs.fontFamily}`;
+    const cap = g.measureText('H').actualBoundingBoxAscent / 200 * parseFloat(cs.fontSize) * (el.currentCSSZoom || 1);
+    const line = d.createElement('span'), foot = d.createElement('i'); line.style.cssText = 'all:unset'; foot.style.cssText = 'all:unset;display:inline-block;width:0;height:0';
+    n.replaceWith(line); line.append(foot, n); const base = rect(foot).bottom; line.replaceWith(n);   // an empty inline block stands on the baseline
+    const r = rect(box); return base - cap / 2 - (r.top + r.bottom) / 2;
+  };
+  for (const [w, h] of [[280, 653], [412, 883], [412, 919], [844, 390], [1366, 768]]) await t(`labels ${w}x${h}: the text is in the middle of its label, also with the phone's text at 85% or 130%`, async () => {
+    const big = w > 1000, faults = [];
+    for (const k of big ? [1] : [1, .85, 1.3]) {
+      await open(w, h, fresh()); if (k !== 1) scaleText(k);
+      W.dispatchEvent(new W.Event('resize')); await idle();
+      let n = 0;
+      // the small labels are placed to a fraction of a pixel; other text starts on a whole pixel of the screen, which a phone has 2-3 times as many of as this page
+      const look = (els, most, inner = e => e) => { for (const el of els) { const words = W.document.createRange(); words.selectNodeContents(el); if (!el.checkVisibility({ visibilityProperty: true }) || new Set([...words.getClientRects()].map(r => Math.round(r.top))).size > 1) continue; n++;   // (one line only)
+        const o = offMiddle(inner(el), el); if (!(Math.abs(o) <= most)) faults.push(`${k * 100}% "${el.textContent.trim()}" ${o.toFixed(2)}px`); } };
+      const loose = big ? .5 : 1.1;
+      await dealWith(null);
+      const TAGS = [['Won 13,000.00', 'win'], ['Pair of Eights', ''], ['Fold', 'fold'], ['All-in', 'allin'], ['Raise to 1,250.00', ''], ['Out \u00b7 5th', 'fold']];
+      for (const tight of [false, true]) {
+        $('table').classList.toggle('tight', tight);
+        for (const size of ['', '8px']) {   // as the script shrinks a text that does not fit
+          qa('.tag').forEach((e, i) => { e.textContent = TAGS[i][0]; e.className = ('tag on ' + TAGS[i][1]).trim(); e.style.fontSize = size; });
+          eq(qa('.tag.on').length, 6, 'labels'); look(qa('.tag.on'), .5);
+          $('sidepots').textContent = ''; $('level').textContent = 'Level 7 \u00b7 3 hands left'; $('level').style.fontSize = $('sidepots').style.fontSize = size; look([$('level')], .5);
+          $('sidepots').textContent = 'Main 300.00 \u00b7 Side 200.00'; look([$('sidepots')], .5);
+        }
+        look(qa('.mk i'), loose); look([$('pot')], .5);
+      }
+      look(qa('.pre'), loose); $('msg').firstElementChild.style.fontSize = ''; $('msg').firstElementChild.textContent = 'Tomas wins 130.00'; look([$('msg').firstElementChild], loose);
+      $('menuBtn').click(); await idle(); look(qa('.mtab'), loose);
+      const x = rect($('menuClose')), row = offMiddle($('menuTitle')) + mid({ left: rect($('menuTitle')).top, right: rect($('menuTitle')).bottom }) - (x.top + x.bottom) / 2; if (w < 600) { n++; if (Math.abs(row) > 1.1) faults.push(`${k * 100}% Menu title ${row.toFixed(2)}px from its X`); }
+      $('menuClose').click(); W.__vr.go('home'); await idle(); look(qa('.mode small'), loose);
+      W.__vr.go('setup', 'cash'); await idle(); for (const b of qa('.sbody .theme b')) look([b], 1.1);
+      ok(n > 40, 'only ' + n + ' labels were measured');
+    }
+    ok(!faults.length, faults.length + ' off: ' + faults.slice(0, 12).join('; '));
+  });
+
   if (!ONLY || 'size'.startsWith(ONLY.slice(0, 4))) await sizeTests();
 
   restore();

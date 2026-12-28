@@ -11,7 +11,7 @@
 @media (max-width:600px) and (orientation:portrait){
   #menu{--sx:20px;--head:calc(var(--safe-top) + 49px);inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0}
   #menu .sheet{height:100%;max-height:none;padding:0 var(--sx) calc(56px + var(--bar-bottom))}
-  #menu h2{position:sticky;top:0;z-index:2;height:var(--head);margin:0 calc(-1*var(--sx));padding:var(--safe-top) var(--sx) 0;line-height:40px;background:var(--rail)}
+  #menu h2{position:sticky;top:0;z-index:2;height:var(--head);margin:0 calc(-1*var(--sx));padding:var(--safe-top) var(--sx) 9px;display:grid;align-content:center;line-height:1;background:var(--rail)}
   #menu .close{position:fixed;z-index:3;top:var(--safe-top);right:calc(var(--sx) - 8px);margin:0}
   #menu .mtabs{top:var(--head);margin-bottom:14px;margin-left:calc(-1*var(--sx));margin-right:calc(-1*var(--sx))}
   #menu::after{content:"";position:absolute;z-index:2;left:0;right:0;bottom:0;height:calc(44px + var(--bar-bottom));pointer-events:none;background:linear-gradient(transparent,var(--nav))}
@@ -21,9 +21,9 @@
 /* seats with less room (a low or very narrow table; set by layout()): a thinner plate, and the tag hangs on its lower edge */
 #table.tight .plate{padding:3px 4px 4px}
 #table.tight .nm{margin-bottom:0}
-#table.tight .tag{margin-top:-5px;height:15px;font-size:10px;line-height:15px;padding:0 6px}
+#table.tight .tag{margin-top:-5px;height:15px;font-size:10px;padding:0 6px}
 #table.tight .mk i{width:16px;height:16px;font-size:7.5px}
-#table.tight #level,#table.tight #sidepots{height:12px;font-size:10px;line-height:12px}
+#table.tight #level,#table.tight #sidepots{height:12px;font-size:10px}
 #table.tight #center{gap:3px}
 #table.tight #board{margin-top:calc(var(--bc)*.12 + 3px)}
 
@@ -108,8 +108,20 @@
   dialog{max-width:calc(560px*var(--k))}.sheet{max-height:calc((100dvh - 2*var(--pop) - 4px)/var(--k))}
   .nm{font-size:calc(13px*var(--k));line-height:calc(15px*var(--k))}.stk{font-size:calc(15px*var(--k));line-height:calc(18px*var(--k))}
   .hero .nm{font-size:calc(14px*var(--k));line-height:calc(16px*var(--k))}.hero .stk{font-size:calc(17px*var(--k));line-height:calc(20px*var(--k))}
-  .tag{height:calc(22px*var(--k));font-size:calc(13px*var(--k));line-height:calc(22px*var(--k))}
+  .tag{height:calc(22px*var(--k));font-size:calc(13px*var(--k))}
   .mk i{width:calc(20px*var(--k));height:calc(20px*var(--k));font-size:calc(9px*var(--k))}
-  #level,#sidepots{height:calc(14px*var(--k));font-size:calc(12px*var(--k));line-height:calc(14px*var(--k))}
+  #level,#sidepots{height:calc(14px*var(--k));font-size:calc(12px*var(--k))}
   #toast b{font-size:calc(19px*var(--k))}#toast span{font-size:calc(17px*var(--k))}
 }
+
+/* small labels: measured from the capitals, so their middle is the label's middle at any text size */
+@supports (text-box:trim-both cap alphabetic){.tag,#level,#sidepots,#pot{display:block;align-content:center;text-box:trim-both cap alphabetic}}
+/* a computer screen has whole pixels only, and rounding a font's height to them left the text of pills and buttons up to 1px too high.
+   Measured from the capitals they keep their size (the em in the paddings is what the trim takes off) and the text its middle */
+@media (min-width:900px) and (min-height:600px){@supports (text-box:trim-both cap alphabetic){
+  .deal,.side,.mtab,#menu .jumps button,#menu .applink,.mode small,#menu .state,#msg span{text-box:trim-both cap alphabetic}
+  #menu .applink{display:block;align-content:center}
+  .mode small{padding-top:calc(3px + .3em);padding-bottom:calc(3px + .3em)}
+  #menu .state{padding-top:calc(5px + .2em);padding-bottom:calc(5px + .2em)}
+  #msg span{padding-top:calc(5px + .275em);padding-bottom:calc(5px + .275em)}
+}}
