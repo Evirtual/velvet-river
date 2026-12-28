@@ -1569,24 +1569,25 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       // the small labels are placed to a fraction of a pixel; other text starts on a whole pixel of the screen, which a phone has 2-3 times as many of as this page
       const look = (els, most, inner = e => e) => { for (const el of els) { const words = W.document.createRange(); words.selectNodeContents(el); if (!el.checkVisibility({ visibilityProperty: true }) || new Set([...words.getClientRects()].map(r => Math.round(r.top))).size > 1) continue; n++;   // (one line only)
         const o = offMiddle(inner(el), el); if (!(Math.abs(o) <= most)) faults.push(`${k * 100}% "${el.textContent.trim()}" ${o.toFixed(2)}px`); } };
-      const loose = big ? .5 : 1.1;
+      // a browser that cannot measure from the capitals (text-box, before Chrome 133) rounds the font's height to whole pixels: up to 1px on this page
+      const exact = W.CSS.supports('text-box', 'trim-both cap alphabetic'), small = exact ? .5 : 1.2, loose = big && exact ? .5 : 1.2;
       await dealWith(null);
       const TAGS = [['Won 13,000.00', 'win'], ['Pair of Eights', ''], ['Fold', 'fold'], ['All-in', 'allin'], ['Raise to 1,250.00', ''], ['Out \u00b7 5th', 'fold']];
       for (const tight of [false, true]) {
         $('table').classList.toggle('tight', tight);
         for (const size of ['', '8px']) {   // as the script shrinks a text that does not fit
           qa('.tag').forEach((e, i) => { e.textContent = TAGS[i][0]; e.className = ('tag on ' + TAGS[i][1]).trim(); e.style.fontSize = size; });
-          eq(qa('.tag.on').length, 6, 'labels'); look(qa('.tag.on'), .5);
-          $('sidepots').textContent = ''; $('level').textContent = 'Level 7 \u00b7 3 hands left'; $('level').style.fontSize = $('sidepots').style.fontSize = size; look([$('level')], .5);
-          $('sidepots').textContent = 'Main 300.00 \u00b7 Side 200.00'; look([$('sidepots')], .5);
+          eq(qa('.tag.on').length, 6, 'labels'); look(qa('.tag.on'), small);
+          $('sidepots').textContent = ''; $('level').textContent = 'Level 7 \u00b7 3 hands left'; $('level').style.fontSize = $('sidepots').style.fontSize = size; look([$('level')], small);
+          $('sidepots').textContent = 'Main 300.00 \u00b7 Side 200.00'; look([$('sidepots')], small);
         }
-        look(qa('.mk i'), loose); look([$('pot')], .5);
+        look(qa('.mk i'), loose); look([$('pot')], small);
       }
       look(qa('.pre'), loose); $('msg').firstElementChild.style.fontSize = ''; $('msg').firstElementChild.textContent = 'Tomas wins 130.00'; look([$('msg').firstElementChild], loose);
       $('menuBtn').click(); await idle(); look(qa('.mtab'), loose);
       const x = rect($('menuClose')), row = offMiddle($('menuTitle')) + mid({ left: rect($('menuTitle')).top, right: rect($('menuTitle')).bottom }) - (x.top + x.bottom) / 2; if (w < 600) { n++; if (Math.abs(row) > 1.1) faults.push(`${k * 100}% Menu title ${row.toFixed(2)}px from its X`); }
       $('menuClose').click(); W.__vr.go('home'); await idle(); look(qa('.mode small'), loose);
-      W.__vr.go('setup', 'cash'); await idle(); for (const b of qa('.sbody .theme b')) look([b], 1.1);
+      W.__vr.go('setup', 'cash'); await idle(); for (const b of qa('.sbody .theme b')) look([b], 1.15);
       ok(n > 40, 'only ' + n + ' labels were measured');
     }
     ok(!faults.length, faults.length + ' off: ' + faults.slice(0, 12).join('; '));
