@@ -224,6 +224,11 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await open(412, 923);
   });
 
+  // the pop-up with the game or the blinds: never over a finished hand or an open board card
+  const popped = () => $('toast').classList.contains('on') ? $('toast').textContent : '';
+  const game = () => S()[S().mode];
+  // deals, and gives the text that popped up at that moment (on a busy computer the rest of the deal can take longer than the pop-up stays)
+  const dealPop = async rig => { W.__vr.rig(rig); W.__vr.script([]); const t0 = performance.now(); $('deal').click(); const p = popped(); await idle(); dealPop.ms = performance.now() - t0; return p; };
   await t('first visit: 6 seats, 5,000.00 credit, opponents with 1,000.00, Deal button', async () => {
     eq(qa('.seat').length, 6, 'seats');
     eq(seat(0).querySelector('.stk').textContent, '5,000.00', 'your stack');
@@ -908,15 +913,15 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     while (hand().phase === 'betting') await key('f');
     await idle();
     S().sng.hands = 40;                       // 8 hands a level: hand 41 is level 6, 100.00 / 200.00, ante 25.00
-    await dealWith(ACES(6));
+    const up = await dealPop(ACES(6));
     const antes = hand().log.filter(e => e.type === 'ante');
     eq(antes.length, 6, 'every player posts an ante');
     ok(antes.every(e => e.amount === 2500), 'ante 25.00');
     eq(txt('vRes'), `${(() => { const ss = S().sng.table.seats, me = ss[0].stack; return 1 + ss.filter((x, i) => i && !x.out && x.stack > me).length; })()} / 6`, 'your place by chips, of the 6 still in');
     ok(/Blinds up: level 6, 100\.00 \/ 200\.00, ante 25\.00/.test(txt('msg')), 'level change announced: ' + txt('msg'));
     checkLayout('sit & go betting');
+    ok(/^Level 6Blinds 100\.00 \/ 200\.00 \u00b7 ante 25\.00/.test(up), 'level 6 pops up: ' + up);
     await checkDown();
-    ok($('toast').classList.contains('on') && /Level 6Blinds 100\.00 \/ 200\.00 \u00b7 ante 25\.00/.test($('toast').textContent), 'level 6 pops up: ' + $('toast').textContent);
     ok(/Blinds up in 7 hands .* 6 of 6 left .* pool 600\.00/.test(txt('dealAsk')), 'deal line: ' + txt('dealAsk'));
     await mode('cash');
     eq(txt('lCredit'), 'Credit', 'cash panel');
@@ -1591,6 +1596,109 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       ok(n > 40, 'only ' + n + ' labels were measured');
     }
     ok(!faults.length, faults.length + ' off: ' + faults.slice(0, 12).join('; '));
+  });
+
+  // one finished hand, the last of level `from` (0: the first)
+  const lastOfLevel = async (m, size, from = 0, end = checkDown) => {
+    if (m === 'mtt') S().mttSize = size; else S().sngSize = size;
+    await mode(m); await dealWith({ button: 0 });
+    game().hands = (from + 1) * (game().per || 8);
+    await end();
+    eq(hand().phase, 'done', 'the hand is over'); eq(game().state, 'running', 'still in');
+  };
+  const foldOut = async () => { while (hand().phase === 'betting') await key('f'); };
+  // looks at every frame: is the pop-up seen while a board card is face up?
+  const watch = () => { const w = W, seen = { bad: 0, top: 0, first: '' }; let on = true;
+    (function look() { if (!on || w !== W) return; const o = +w.getComputedStyle($('toast')).opacity; seen.top = Math.max(seen.top, o);
+      if (o > .02 && q('#board .slot:not(.down)')) { seen.bad++; seen.first ||= `${$('toast').textContent} at ${o}`; } w.requestAnimationFrame(look); })();
+    seen.stop = () => { on = false; }; return seen; };
+
+  for (const [m, size] of [['sng', 6], ['mtt', 9]]) await t(`blinds up, ${m}: not over the finished hand; after the deal for 2.7 s; gone before the flop`, async () => {
+    await open(412, 860);
+    const seen = watch();
+    await lastOfLevel(m, size);
+    eq(hand().board.length, 5, 'five cards are open'); eq(popped(), '', 'nothing over them');
+    $('menuBtn').click(); await idle(); $('menuClose').click(); await idle(); eq(popped(), '', 'nor when the Menu closes');
+    $('back').click(); await idle(); W.__vr.go('table'); await idle(); eq(popped(), '', 'nor back from the games screen');
+    W.document.dispatchEvent(new W.Event('visibilitychange')); await idle(); eq(popped(), '', 'nor when the page is seen again');
+    const b = m === 'mtt' ? W.__vr.MTT.level(1) : [1500, 3000], text = `Level 2Blinds ${(b[0] / 100).toFixed(2)} / ${(b[1] / 100).toFixed(2)}`;
+    $('deal').click(); const t0 = performance.now();
+    eq(popped(), text, 'with the deal'); await idle();
+    ok(/Blinds up: level 2/.test(txt('msg')), 'with its line below: ' + txt('msg')); eq(hand().board.length, 0, 'no board yet');
+    await sleep(2350 - (performance.now() - t0)); eq(popped(), text, 'still there after 2.3 s');
+    await sleep(3000 - (performance.now() - t0)); eq(popped(), '', 'gone after 3 s');
+    await checkDown(); eq(popped(), '', 'one hand later nothing is new'); eq(await dealPop(null), '', 'nor at the next deal');
+    // a quick hand: the flop comes while it shows
+    game().hands = 2 * (game().per || 8); await checkDown();
+    { const p = await dealPop({ button: 0 }); ok(/^Level 3/.test(p), 'level 3: ' + p); }
+    while (hand().phase === 'betting' && !hand().board.length) await key('c');
+    ok(hand().board.length >= 3, 'the flop'); eq(popped(), '', 'gone with the flop');
+    seen.stop(); eq(seen.bad, 0, 'frames with the pop-up over open cards, first ' + seen.first);
+  });
+
+  await t('blinds up: hands without a flop, one level after the other, up to the last', async () => {
+    for (const m of ['sng', 'mtt']) {
+      await open(412, 860); await lastOfLevel(m, 6, 0, foldOut); await idle(); game().table.seats.forEach(s => { s.stack = 1e11; });
+      eq(popped(), '', m + ': not over a finished hand');
+      const top = m === 'mtt' ? W.__vr.MTT.LEVELS.length - 1 : 11, per = game().per || 8;
+      for (const k of [1, 2, 5, top]) {
+        game().hands = k * per; const p = await dealPop({ button: 0 }), ante = m === 'mtt' ? W.__vr.MTT.level(k)[2] : k >= 5;
+        ok(p.startsWith(`Level ${k + 1}Blinds `), `${m} level ${k + 1}: ${p}`); eq(/ \u00b7 ante [\d,.]+$/.test(p), !!ante, `${m} level ${k + 1}, ante: ${p}`);
+        W.__vr.S[m].table.seats.forEach(s => { s.stack = 1e11; });
+        W.__vr.script(['fold', 'fold', 'fold', 'fold', 'fold']); await foldOut(); await idle();
+        eq(hand().phase, 'done', 'over'); eq(popped(), '', 'gone when the hand is over');
+      }
+      eq(await dealPop(null), '', 'the last level is not said twice');
+    }
+  });
+
+  await t('blinds up: all-in before the flop, dealt at the normal speed: the message is gone before a card turns', async () => {
+    await open(412, 860); await lastOfLevel('sng', 2);
+    const holes = { 0: ['AS', 'AH'], 1: ['JS', 'JH'] };
+    W.__vr.rig({ button: 0, holes, board: BOARD }); W.__vr.script(['call']);
+    W.__vr.fast = false; const seen = watch();
+    $('deal').click(); await sleep(350); ok(/^Level 2/.test(popped()), 'shown: ' + popped());
+    while (W.__vr.busy) await sleep(20);
+    ok(/^Level 2/.test(popped()), 'still there on your turn'); await sleep(200);
+    W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: '4', bubbles: true })); W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'r', bubbles: true }));
+    for (let k = 0; k < 400 && !(hand().phase === 'done' && !W.__vr.busy); k++) await sleep(20);
+    seen.stop(); eq(hand().board.length, 5, 'the whole board'); ok(seen.top > .9, 'it was seen: ' + seen.top); eq(seen.bad, 0, 'frames over open cards, first ' + seen.first);
+    W.__vr.fast = true; await idle();
+  });
+
+  await t('the pop-up for a new game, stakes or a saved hand never lies on open cards', async () => {
+    await open(412, 860); await dealWith({ button: 0 });
+    while (!hand().board.length) await key('c');
+    const saved = JSON.stringify(S()); await open(412, 860, saved);
+    ok(hand().board.length >= 3 && hand().phase === 'betting', 'a hand in play, opened again'); eq(popped(), '', 'nothing over its cards');
+    await checkDown(); eq(popped(), '', 'nor when it is over');
+    await setup('cash'); q('.stakeopt[data-stake="mid"]').click(); await idle(); W.__vr.go('table'); await idle();
+    const open5 = hand() && hand().board.length; eq(popped(), open5 ? '' : 'Cash game \u00b7 6-maxBlinds 5.00 / 10.00', 'new stakes, cards open: ' + open5);
+    await dealWith({ button: 0 }); ok(/5\.00 \/ 10\.00$/.test($('toast').textContent), 'said by the deal at the latest'); await checkDown();
+    await mode('sng'); eq(popped(), 'Sit & Go \u00b7 6 playersBuy-in 100.00 \u00b7 no rebuys \u00b7 blinds up every 8 hands', 'an empty table says its game at once');
+    await mode('cash'); eq(popped(), '', 'back at the finished hand: nothing over it');
+    eq(await dealPop({ button: 0 }), 'Cash game \u00b7 6-maxBlinds 5.00 / 10.00', 'it comes with the deal');
+  });
+
+  for (const [w, h] of [[280, 653], [355, 640], [412, 860], [568, 320], [844, 390], [1366, 768]]) await t(`blinds up ${w}x${h}: clear of the players and markers beside it, 2, 6 and 9 seats, both games, also with large text`, async () => {
+    const faults = []; let sets = 0;
+    for (const [m, size, k] of [['sng', 2, 1], ['sng', 6, 1], ['sng', 9, 1.3], ['mtt', 6, 1.3], ['mtt', 9, 1]]) {
+      await open(w, h);
+      if (k !== 1 && w < 1000) { scaleText(k); for (const e of $('toast').children) Object.defineProperty(e.style, 'fontSize', { set(v) { if (++sets > 5000) throw new Error('the text never fits'); this.setProperty('font-size', v && parseFloat(v) * k + 'px'); } }); }   // a size set by the script is scaled too
+      await lastOfLevel(m, size, 0, foldOut);
+      for (const lv of [m === 'mtt' ? W.__vr.MTT.LEVELS.length - 1 : 11, 5, 1]) {
+        let text = '', slow = 0;
+        if (lv > 5) { game().table.seats.forEach(s => { s.stack = 1e11; }); game().hands = lv * (game().per || 8); text = await dealPop({ button: 0 }); if (text && !popped()) { slow = dealPop.ms; $('toast').classList.add('on'); } }
+        else { game().hands = lv * (game().per || 8) + 1; W.__vr.go('table'); text = popped(); await idle(); }   // the same deal at a lower level
+        const el = $('toast'), at = `${m} ${size} seats, text ${k * 100}%, "${text}"`; if (!text) { faults.push('not shown: ' + at); continue; }
+        if (slow && slow < 2500) faults.push(`gone after ${Math.round(slow)} ms: ${at}`);
+        const r = rect(el), small = Math.min(...[...el.children].map(e => parseFloat(W.getComputedStyle(e).fontSize)));
+        for (const e of qa('.seat .plate, .seat .tag.on, .mk i')) if (overlap(r, rect(e))) faults.push(`touches ${e.className || e.parentElement.className} "${e.textContent.trim()}": ${at}`);
+        if (small < 9) faults.push(`${small}px text: ${at}`);
+        if (Math.abs(mid(r) - mid(rect($('board')))) > 1) faults.push('not in the middle: ' + at);
+      }
+    }
+    ok(!faults.length, faults.length + ': ' + faults.slice(0, 6).join(' | '));
   });
 
   if (!ONLY || 'size'.startsWith(ONLY.slice(0, 4))) await sizeTests();

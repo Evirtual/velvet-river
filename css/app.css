@@ -40,7 +40,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
   transition:opacity .3s,transform .35s cubic-bezier(.2,.9,.3,1.3)}
 #toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #toast b{font:400 15px/1 Bungee,sans-serif;letter-spacing:.04em;color:var(--gold2)}
-#toast span{font:600 14px/1.2 Rubik;color:var(--ink)}
+#toast span{font:600 14px/1.2 Rubik;color:var(--ink);text-align:center}
+#toast i{font-style:normal}#toast.two i{display:block}#toast.two .dot{display:none}
 .now{margin:-4px 0 6px;padding:8px 12px;border-radius:12px;border:1px solid #f5c45155;color:var(--gold2);font-weight:600}
 .icon{width:44px;height:40px;border-radius:12px;display:grid;place-items:center;background:#ffffff10;border:1px solid #f5c45155;color:var(--gold)}
 .icon svg{width:22px;height:22px}

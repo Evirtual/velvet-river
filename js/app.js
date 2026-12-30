@@ -958,7 +958,7 @@ function renderControls() {
   let levelTag = '';
   if (m && m.state === 'running') {
     const k = betting ? mLevelNow(m) : mLevel(m), b = mBlinds(k), left = mLeft(m), last = k === MTT.LEVELS.length - 1;
-    info = [`Tournament${dot}Level ${k + 1}`, `Blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`];
+    info = [(k ? '' : `Tournament${dot}`) + `Level ${k + 1}`, `Blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`];
     const leftHere = (k + 1) * m.per - m.hands + (betting ? 1 : 0), nextIn = last ? 0 : (mLevel(m) + 1) * m.per - m.hands;
     levelTag = `Level ${k + 1}${dot}` + (last ? 'final level' : leftHere <= 1 ? 'last hand at these blinds' : `${leftHere} hands left at these blinds`);
     $('dealAsk').textContent = `${nextIn ? `Blinds up in ${nextIn} hand${nextIn > 1 ? 's' : ''}${dot}` : ''}${num(left)} of ${num(m.entries)} left${dot}`
@@ -976,7 +976,7 @@ function renderControls() {
     // the level that is playing now, or (between hands) the one the next hand uses
     const k = h && h.phase === 'betting' ? Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / perOf(g))) : levelNo(g);
     const b = blindsAt(k), left = t.seats.filter(E.canPlay).length;
-    info = [`Sit & Go${dot}Level ${k + 1}`, `Blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`];
+    info = [(k ? '' : `Sit & Go${dot}`) + `Level ${k + 1}`, `Blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`];
     const nextIn = levelNo(g) < SNG.levels.length - 1 ? perOf(g) - g.hands % perOf(g) : 0;
     // the level tag under the board stays while you play: hands left at this level, counting the one being played
     const last = k === SNG.levels.length - 1, leftHere = (k + 1) * perOf(g) - g.hands + (h && h.phase === 'betting' ? 1 : 0);
@@ -1021,7 +1021,8 @@ function renderControls() {
   if ($('menu').open) renderMenu();
   fitAll();
 }
-// the game and blinds pop up when they change (first visit, new game, stakes, table, blind level), then fade
+// the game and blinds pop up when they change (first visit, new game, stakes, table, blind level), then fade. Never over a finished hand or open
+// board cards: what changes then waits for the next deal, so higher blinds are shown together with their sound
 let gameInfo = null, shownInfo = '', toastTimer = null;
 // not while the page is still loading or out of sight (an installed app's splash screen covers the first moments)
 const onScreen = () => document.visibilityState === 'visible' && document.readyState === 'complete';
@@ -1040,13 +1041,38 @@ function popWhenSeen() {
 function popGame() {
   if (!gameInfo || $('menu').open || view !== 'table') return;          // shown once the Menu closes, at the table
   if (!onScreen()) return popWhenSeen();
-  const key = gameInfo.join('|');
+  const key = [S.mode, ...gameInfo].join('|');
   if (key === shownInfo) return;
+  if (!toastRoom()) { shownInfo = ''; return; }                          // renderControls asks again at the next deal
   shownInfo = key;
-  const el = $('toast');
+  const el = $('toast'), level = /^Level /.test(gameInfo[0]), [blinds, ante] = gameInfo[1].split(' \u00b7 ante ');
   el.firstElementChild.textContent = gameInfo[0]; el.lastElementChild.textContent = gameInfo[1];
-  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 4200);
+  if (ante) el.lastElementChild.innerHTML = `<i>${blinds}</i><i class="dot"> \u00b7 </i><i>ante ${ante}</i>`;
+  el.style.transitionDuration = '';
+  el.classList.remove('on', 'two'); fitToast(el, level); void el.offsetWidth; el.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), level ? 2700 : 4200);
+}
+// before the first deal, and in a hand until its first board card
+const toastRoom = () => { const h = H(); return !h || (h.phase === 'betting' && !h.board.length); };
+function hideToast(atOnce) {
+  const el = $('toast');
+  clearTimeout(toastTimer); el.style.transitionDuration = atOnce ? '0s' : '.15s'; el.classList.remove('on');   // gone before a card that flies in turns over (340 ms)
+}
+// higher blinds: a little narrower than the five cards, so clear of the seats beside them. The ante goes on a line of its own first, then the text gets smaller,
+// and at 9px the amounts get short (2.5M)
+function fitToast(el, level) {
+  const [b, s] = el.children, size = e => parseFloat(getComputedStyle(e).fontSize), room = $('board').offsetWidth - 8, over = () => el.offsetWidth > room;
+  b.style.fontSize = s.style.fontSize = '';
+  if (!level || !over()) return;
+  el.classList.add('two');
+  const big = [size(b), size(s)];
+  b.style.fontSize = '100px'; const scale = size(b) / 100; b.style.fontSize = '';   // Android's text size setting also scales a size set here: that is taken off again
+  const smaller = () => {
+    const fs = [...big];
+    while (over()) { const k = b.offsetWidth > s.offsetWidth ? 0 : 1; if (fs[k] < 9.5) break; fs[k] -= .5; el.children[k].style.fontSize = fs[k] / scale + 'px'; }
+  };
+  smaller();
+  if (over()) { b.style.fontSize = s.style.fontSize = ''; for (const i of s.querySelectorAll('i')) i.textContent = brief(i.textContent); smaller(); }   // nine seats on the smallest phone, blinds in the millions
 }
 function renderMute() {
   const b = $('muteBtn');
@@ -1069,6 +1095,7 @@ function think() {
 function pump(anim = true) { hold(() => draw(anim)); }
 function draw(anim) {
   clearTimeout(timer); timer = null;
+  if (!toastRoom()) hideToast(!anim || fast || RM.matches);
   const d = renderTable(anim);
   busy = true;
   refreshSeats(); renderControls(); message();
