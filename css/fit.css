@@ -137,6 +137,8 @@
 
 /* small labels: measured from the capitals, so their middle is the label's middle at any text size */
 @supports (text-box:trim-both cap alphabetic){.tag,#level,#sidepots,#pot{display:block;align-content:center;text-box:trim-both cap alphabetic}.mk i{display:block;align-content:center;text-align:center;text-box:trim-both cap alphabetic}}
+/* browsers without that (Chrome before 133) round the font's height to whole pixels, which left D, SB and BB up to 1.3px too high: the font's own line height keeps that below half a pixel */
+@supports not (text-box:trim-both cap alphabetic){.mk i{line-height:normal}}
 /* a computer screen has whole pixels only, and rounding a font's height to them left the text of pills and buttons up to 1px too high.
    Measured from the capitals they keep their size (the em in the paddings is what the trim takes off) and the text its middle */
 @media (min-width:900px) and (min-height:600px){@supports (text-box:trim-both cap alphabetic){

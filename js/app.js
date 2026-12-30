@@ -431,7 +431,14 @@ function layout() {
   if (!was) st.setProperty('--cy', cy + 'px');
   // the pot's name as wide as it will be: from its letters, so nothing has to be measured again
   const h0 = H(), half0 = Math.max(bc, (fmt(h0 ? E.potTotal(h0) : 0).length + 4) * (bc * 0.27 + 3) * 0.3 * TZ + 14), half = w < 380 ? Math.ceil(half0 / 4) * 4 : Math.ceil(half0 / 12) * 12, pw = pileW(bc);   // in steps, so the bets keep their places while the pot grows
-  const from = was || cy, to = centreBoard(cy, cy - from, up ? pileH(bc) : 0, half);
+  const from = was || cy, middle = () => centreBoard(cy, cy - from, up ? pileH(bc) : 0, half);
+  let to = middle();
+  // no room for 8px both over the pot and under the board: the seats beside you that hold the board up go down by what is missing, as far as they can
+  if (potLack > 0.5) {
+    let moved = false;
+    spots.forEach(([, a], i) => { const y = a === 'below' ? Math.min(h - 2 - sH / 2, ys[i] + Math.ceil(potLack)) : ys[i]; if (y > ys[i]) { ys[i] = y; boxes[i].style.top = y + 'px'; moved = true; } });
+    if (moved) to = middle();
+  }
   // the game's pop-up pills sit level with the board's cards, not with the pot and cards together
   const t = tb.getBoundingClientRect(), at = e => { const b = e.getBoundingClientRect(); return { l: b.left - t.left, r: b.right - t.left, t: b.top - t.top + to - from, b: b.bottom - t.top + to - from }; };
   const board = at($('board')), pot = at($('pot'));
@@ -534,8 +541,10 @@ function placeBets(o) {
 // any seat it reaches across.
 // `off` is how far the board still has to go to `cy`; returns where its middle should be
 // `pile`: how high the chips stand above the pot
+let potLack = 0;   // how many px the pot is short of those 8, where the seats below leave no room for both
 function centreBoard(cy, off, pile = 0, half = 0) {
   const tb = $('table'), seats = [...$('seats').children].slice(1).filter(s => s.offsetParent);
+  potLack = 0;
   if (!seats.length) return cy;
   const t0 = tb.getBoundingClientRect().top, R = e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top - t0, b: r.bottom - t0 }; };
   const bd = R($('board')), pt = R($('pot')); for (const a of [bd, pt]) { a.t += off; a.b += off; }
@@ -551,6 +560,7 @@ function centreBoard(cy, off, pile = 0, half = 0) {
   shift = Math.max(shift, potRoof + 8 - pt.t);
   // nor may the board come closer than 8px to the seats below
   shift = Math.min(shift, below - 8 - bd.b);
+  potLack = Math.max(0, potRoof + 8 - pt.t - shift);
   return Math.abs(shift) < 0.5 ? cy : +(cy + shift).toFixed(2);
 }
 
