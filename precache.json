@@ -11,6 +11,7 @@
  "css/fit.css",
  "css/safe-zone.css",
  "js/app.js",
+ "js/chips.js",
  "js/engine.js",
  "js/mtt.js",
  "js/version.js",

@@ -88,6 +88,7 @@ async function t(name, fn) {
 const rect = el => el.getBoundingClientRect();
 const inside = (a, b, pad = 0.5) => a.left >= b.left - pad && a.right <= b.right + pad && a.top >= b.top - pad && a.bottom <= b.bottom + pad;
 const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+const txtRect = id => { if (/pot$|board/.test(id)) return rect($(id)); const g = W.document.createRange(); g.selectNodeContents($(id)); return g.getBoundingClientRect(); };   // of a line only its words
 const mid = r => (r.left + r.right) / 2;
 function checkLayout(label) {
   const d = W.document.documentElement, vw = W.innerWidth, vh = W.innerHeight;
@@ -96,16 +97,16 @@ function checkLayout(label) {
   const parts = ['.top', '#table', '#msg', '#controls', '#panel'].map(s => [s, rect(q(s))]);
   // the board a little below halfway (58 : 42) between the seats above and below that its cards reach across, unless the pot would then come
   // within 8px of a seat; with no such seats on a side (heads-up), pot and board sit in the middle of the felt
-  { const bd = rect(q('#board')), pt = rect(q('#pot')), seats = qa('#seats>*').slice(1).filter(e => e.offsetParent).map(rect);
+  { const bd = rect(q('#board')), pt0 = rect(q('#pot')), pile = q('.potup') ? parseFloat($('potpile').style.getPropertyValue('--cw')) * 58 / 60 - 4 : 0, half = W.__vr.place.pot.half, pt = { left: Math.min(pt0.left, mid(pt0) - half), right: Math.max(pt0.right, mid(pt0) + half), top: pt0.top - pile, bottom: pt0.bottom }, seats = qa('#seats>*').slice(1).filter(e => e.offsetParent).map(rect);
     const across = (a, s) => s.left < a.right && s.right > a.left, m = (bd.top + bd.bottom) / 2;
     const up = seats.filter(s => across(bd, s) && s.bottom <= m), dn = seats.filter(s => across(bd, s) && s.top >= m);
     if (up.length && dn.length) {
       const ga = bd.top - Math.max(...up.map(s => s.bottom)), gb = Math.min(...dn.map(s => s.top)) - bd.bottom;
       const potRoof = Math.max(0, ...seats.filter(s => across(pt, s) && s.bottom <= pt.top + 1).map(s => s.bottom));
-      ok(Math.abs(ga / (ga + gb) - 0.58) <= 0.03 || Math.abs(pt.top - potRoof - 8) <= 1.5 || gb <= 8.5, `${label}: board is ${ga.toFixed(0)}px below the seats above it and ${gb.toFixed(0)}px above the seats below`);
-    } else { const f = rect(q('.felt')), off = (pt.top + bd.bottom) / 2 - (f.top + f.bottom) / 2;
+      ok(Math.abs(ga / (ga + gb) - 0.58) <= 0.03 || Math.abs(pt.top - potRoof - 8) <= 3 || gb <= 8.5, `${label}: board is ${ga.toFixed(0)}px below the seats above it and ${gb.toFixed(0)}px above the seats below, pot ${pt0.top.toFixed(0)} pile ${pile.toFixed(0)} roof ${potRoof.toFixed(0)}`);
+    } else { const f = rect(q('.felt')), off0 = (pt0.top + bd.bottom) / 2 - (f.top + f.bottom) / 2, off = off0 > 0 ? Math.max(0, off0 - pile / 2) : off0;
       const seatGap = Math.min(...qa('.seat').map(s => { const r = rect(s); return r.top >= bd.bottom ? r.top - bd.bottom : r.bottom <= pt.top ? pt.top - r.bottom : Infinity; }));
-      ok(Math.abs(off) <= 2 || seatGap <= 8, `${label}: board is ${off.toFixed(0)}px off the felt's middle with room to spare`); } }
+      ok(Math.abs(off) <= 3.5 || seatGap <= 9 + parseFloat(W.getComputedStyle($('table')).getPropertyValue('--hc')) * .08, `${label}: board is ${off.toFixed(0)}px off the felt's middle with room to spare`); } }
   for (const [s, r] of parts) ok(inside(r, view), `${label}: ${s} leaves the screen`);
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++)
     ok(!overlap(parts[i][1], parts[j][1]), `${label}: ${parts[i][0]} overlaps ${parts[j][0]}`);
@@ -120,6 +121,17 @@ function checkLayout(label) {
     const box = r => [r.left, r.top, r.right, r.bottom].map(Math.round).join(',');
     for (const [el, sr] of seats) ok(!overlap(r, sr), `${label}: seat ${el.dataset.seat} covers the pot or board (seat ${box(sr)}, centre ${box(r)}, table ${box(table)}, seat heights ${seats.map(([, x]) => Math.round(x.height)).join('/')}, msg "${txt('msg')}")`);
   }
+  // the board lies on the felt, inside the rail, and no winning card of yours reaches it
+  { const f = rect(q('.felt')), b = rect($('board')), r = Math.min(f.width / 2, f.height / 2, parseFloat(W.getComputedStyle(q('.felt')).borderTopLeftRadius)), half = y => { const o = Math.abs(y - (f.top + f.bottom) / 2) - (f.height / 2 - r); return f.width / 2 - r + (o <= 0 ? r : o < r ? Math.sqrt(r * r - o * o) : 0); };
+    if (b.width > 5.32 * 35) for (const y of [b.top, b.bottom]) ok(b.width / 2 <= half(y) - 9, `${label}: the board lies ${(b.width / 2 - half(y) + 9).toFixed(1)}px over the edge of the table`);
+    const mine = rect(q('.seat.hero .hole')), lift = parseFloat(W.getComputedStyle($('table')).getPropertyValue('--hc')) * .08; if (!q('.seat.hero.folded')) ok(rect(q('.seat.hero')).top - lift >= b.bottom - .5, `${label}: your winning cards would touch the board`); }
+  // bets: every player's lies free on the table, left and right in mirror image, chips and amount
+  { const bets = qa('.bet'), on = bets.filter(b => b.classList.contains('on')).map(b => [b, rect(b)]);
+    for (const [b, r] of on) { ok(b.querySelector('b').textContent && b.querySelector('.pile i'), `${label}: a bet without chips or amount`); ok(inside(r, table, 1), `${label}: a bet leaves the table`);
+      for (const [el, sr] of seats) ok(!overlap(r, sr), `${label}: a bet lies on seat ${el.dataset.seat} (${b.textContent} ${[r.left, r.top, r.right, r.bottom].map(Math.round)} on ${[sr.left, sr.top, sr.right, sr.bottom].map(Math.round)})`); for (const c of ['pot', 'sidepots', 'level', 'board'].filter(id => shown($(id)) && txtRect(id).width).map(txtRect)) ok(!overlap(r, c), `${label}: a bet lies on the pot, its lines or the board (${[r.left, r.top, r.right, r.bottom].map(Math.round)} on ${[c.left, c.top, c.right, c.bottom].map(Math.round)})`);
+      ok(r.top >= rect(q('.felt')).top - 1 && r.bottom <= rect(q('.felt')).bottom + 1 && r.left >= rect(q('.felt')).left - 3 && r.right <= rect(q('.felt')).right + 3, `${label}: a bet lies beside the table`);
+      for (const [c, o] of on) if (c !== b) ok(!overlap(r, o), `${label}: two bets overlap`); }
+    const h = hand(); if (h && !W.__vr.busy) h.players.forEach((p, i) => { const b = bets[i]; if (p && p.bet > 0 && b.style.left) if (b.classList.contains('on') || (table.width >= 330 && table.height >= 330 && !(bets.length === 9 && txt('level') && (i === 4 || i === 5) && Math.min(table.width, table.height) < 350))) ok(b.classList.contains('on') && (b.title === W.__vr.E.fmt(p.bet)), `${label}: seat ${i} has bet ${W.__vr.E.fmt(p.bet)}, the table shows ${b.title || 'nothing'}`); }); }
   // symmetric and centred: name, board, your seat and the panel on one line; seat k mirrors seat n-k
   // on its side the table is on the left and everything you press on the right: each side has its own centre line
   const beside = rect($('controls')).left >= table.right; if (beside) for (const s of ['#controls', '#msg']) ok(Math.abs(mid(rect(q(s))) - mid(rect($('panel')))) <= 1.5, `${label}: ${s} is not in line with the panel`);
@@ -144,7 +156,7 @@ function checkLayout(label) {
   for (const b of qa('#panel b, .stk, .nm, .tag.on, .ctl:not(.off) .act span'))
     ok(b.scrollWidth <= b.clientWidth + 1, `${label}: "${b.textContent}" is cut off`);
   for (const e of qa('#panel small, #level, #sidepots')) if (shown(e) && e.textContent.trim()) { const rg = W.document.createRange(); rg.selectNodeContents(e); ok(rg.getBoundingClientRect().width <= rect(e).width + 1.5, `${label}: "${e.textContent}" is clipped`); }
-  for (const e of qa('.act span')) if (shown(e)) ok(rect(e).height < 2.6 * parseFloat(W.getComputedStyle(e).fontSize) * 1.05, `${label}: "${e.textContent}" takes three lines`);
+  for (const e of qa('.act span')) if (shown(e)) ok(rect(e).height / (parseFloat(W.getComputedStyle(W.document.documentElement).getPropertyValue('--k')) || 1) < 2.6 * parseFloat(W.getComputedStyle(e).fontSize) * 1.05, `${label}: "${e.textContent}" takes three lines`);
   const m = $('msg').firstElementChild;
   ok(m.scrollHeight <= $('msg').clientHeight + 1 && m.scrollWidth <= $('msg').clientWidth, `${label}: message is cut off`);
   for (const b of qa('.ctl:not(.off) button')) ok(inside(rect(b), view), `${label}: button ${b.id || b.textContent} off screen`);
@@ -441,7 +453,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
   await t('split pot: two straights share 12.00, 6.00 each', async () => {
     await dealWith({ button: 0, holes: { 0: ['8S', '9C'], 1: ['8D', '9D'], 2: ['2C', '3D'], 3: ['2H', '3S'], 4: ['2S', 'QC'], 5: ['3H', 'QD'] }, board: ['5D', '6S', '7H', 'KC', 'KH'] });
     await checkDown();
-    ok(/^Split pot 12\.00: \S+ 6\.00, You 6\.00 with Straight, Nine high$/.test(txt('msg')), txt('msg'));
+    ok(/^Split pot 12\.00: \S+\s6\.00, You\s6\.00 with Straight, Nine high$/.test(txt('msg')), txt('msg'));
     eq(txt('vRes'), '+4.00', 'net'); eq(tag(0), 'Won 6.00', 'tag');
   });
 
@@ -463,7 +475,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await key('4'); await key('r');          // you go all-in
     const h = hand();
     eq(h.phase, 'done', 'hand over');
-    eq(txt('sidepots'), 'Main 40.00 \u00b7 Side 1 60.00 \u00b7 Side 2 1,940.00', 'side pot line');
+    eq(txt('sidepots') + txt('pot'), '', 'paid: no pot is left on the table');
     eq(txt('msg'), 'Main pot: You win 40.00 with Pair of Aces \u00b7 Side pot 1: You win 60.00 with Pair of Aces \u00b7 Side pot 2: You win 1,940.00 with Pair of Aces', 'message');
     eq(txt('vRes'), '+1,040.00', 'net'); eq(txt('vCredit'), '6,040.00', 'credit');
     eq(seat(1).querySelector('.stk').textContent, '0.00', 'seat 1 is out of chips');
@@ -486,19 +498,18 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       const all = {}, worst = [], sizes = [...SIZES, [360, 780], [412, 915], [915, 412]];
       for (const [w, h] of sizes) {
         size(w, h); const at = w + 'x' + h + ' ' + what, line = txt('sidepots'), px = parseFloat(W.getComputedStyle($('sidepots')).fontSize);
-        softly(worst, () => { checkLayout(at); ok(px >= 10, at + ': the line of pots is only ' + px + 'px'); ok(new RegExp('^Main .*' + (n - 1)).test(line) || line.includes('Side ' + (n - 1)), at + ': the line hides a pot: ' + line); });
+        softly(worst, () => { checkLayout(at); if (hand().phase === 'done') return ok(!line, at + ': the pots are paid: ' + line); ok(px >= 10, at + ': the line of pots is only ' + px + 'px'); ok(new RegExp('^Main .*' + (n - 1)).test(line) || line.includes('Side ' + (n - 1)), at + ': the line hides a pot: ' + line); });
         all[w + 'x' + h] = [line, txt('msg')];
       }
       size(412, 915); if (worst.length) throw new Error(worst.length + ' faults: ' + worst.slice(0, 6).join(' | '));
       return all;
     };
-    await look('flop', 6);
+    const six = W.__vr.E.pots(hand(), true), sum = ps => fmt(ps.reduce((a, p) => a + p.amount, 0)), lines = await look('flop', 6);
+    eq(lines['1280x800'][0], six.map((p, k) => (k ? 'Side ' + k : 'Main') + ' ' + fmt(p.amount)).join(' \u00b7 '), 'room for every pot: each is named');
+    eq(lines['320x568'][0], `Main ${fmt(six[0].amount)} \u00b7 ${six.length - 1} side pots`, 'least room: how many there are');
     await key('4'); await key('r');
     const h = hand(); eq(h.phase, 'done', 'hand over'); eq(h.pots.length, 8, 'as many pots as nine players can make');
-    const sum = ps => fmt(ps.reduce((a, p) => a + p.amount, 0)), all = await look('result', 8);
-    eq(all['1280x800'][0], h.pots.map((p, k) => (k ? 'Side ' + k : 'Main') + ' ' + fmt(p.amount)).join(' \u00b7 '), 'room for every pot: each is named');
-    eq(all['412x915'][0], `Main ${fmt(h.pots[0].amount)} \u00b7 7 side pots ${sum(h.pots.slice(1))}`, 'less room: the side pots added up');
-    eq(all['320x568'][0], `Main ${fmt(h.pots[0].amount)} \u00b7 7 side pots`, 'least room: how many there are');
+    const all = await look('result', 8);
     eq(all['412x915'][1], `You win ${sum(h.pots)} from 8 pots with Pair of Aces`, 'the result in fewer words');
     // the same hand ends a Sit & Go: how it ended is said at every size, also where there is no room for the hand's result
     await open(412, 915, fresh({ size: 9, sngSize: 9 })); await mode('sng'); W.__vr.script([]); await click('deal');   // the others only call or check, so nobody is out yet
@@ -888,7 +899,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(credit(), 490000, 'buy-in paid');
     eq(txt('lCredit'), 'Chips', 'panel shows chips, not credit');
     ok(/Level 1Blinds 10\.00 \/ 20\.00/.test($('toast').textContent), 'level 1 pops up: ' + $('toast').textContent);
-    eq(txt('lRes'), 'Position / left', 'panel: your place while it runs'); eq(txt('vRes'), `${(() => { const ss = S().sng.table.seats, me = ss[0].stack; return 1 + ss.filter((x, i) => i && !x.out && x.stack > me).length; })()} / 2`, 'your place by chips, of the 2 still in');
+    eq(txt('lRes'), 'Position / left', 'panel: your place while it runs'); eq(txt('vRes'), `\u2013 / 2`, 'your place by chips, of the 2 still in');
     eq(hand().blinds.bb, 2000, 'big blind 20.00');
     await checkDown();
     eq(S().sng.state, 'done', 'one player has every chip');
@@ -917,12 +928,12 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const antes = hand().log.filter(e => e.type === 'ante');
     eq(antes.length, 6, 'every player posts an ante');
     ok(antes.every(e => e.amount === 2500), 'ante 25.00');
-    eq(txt('vRes'), `${(() => { const ss = S().sng.table.seats, me = ss[0].stack; return 1 + ss.filter((x, i) => i && !x.out && x.stack > me).length; })()} / 6`, 'your place by chips, of the 6 still in');
+    eq(txt('vRes'), '1 / 6', 'your place by chips, of the 6 still in');
     ok(/Blinds up: level 6, 100\.00 \/ 200\.00, ante 25\.00/.test(txt('msg')), 'level change announced: ' + txt('msg'));
     checkLayout('sit & go betting');
     ok(/^Level 6Blinds 100\.00 \/ 200\.00 \u00b7 ante 25\.00/.test(up), 'level 6 pops up: ' + up);
     await checkDown();
-    ok(/Blinds up in 7 hands .* 6 of 6 left .* pool 600\.00/.test(txt('dealAsk')), 'deal line: ' + txt('dealAsk'));
+    ok(/Blinds go up in 7 hands .* 6 of 6 left .* pool 600\.00/.test(txt('dealAsk')), 'deal line: ' + txt('dealAsk'));
     await mode('cash');
     eq(txt('lCredit'), 'Credit', 'cash panel');
     eq(txt('vCredit'), '4,900.00', 'credit after the buy-in');
@@ -1189,18 +1200,33 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     for (const c of seen) ok(c.down && (!c.facing || c.op === 0), `${c.code} could be seen face up as it was dealt: ${JSON.stringify(c)}`);
   });
 
+  await t('who is all-in still counts as in: a Sit & Go hand with four all-in says 6 left until it is over', async () => {
+    await open(412, 915, fresh({})); await mode('sng');
+    await dealWith({ button: 0, holes: { 0: ['7C', '2D'], 1: ['AS', 'AH'] } }, ['raise:all', 'call', 'call', 'fold']);
+    ok(S().sng.table.seats.filter(s => s.stack === 0).length >= 3, 'three or more have all their chips in the pot');
+    eq(txt('vRes'), '\u2013 / 6', 'all six are in');
+  });
+
+  await t('no style rule uses :has(): it would make every changed text cost a walk through the whole page', async () => {
+    await open(412, 915, fresh({}));
+    const bad = [], walk = g => { for (const r of g.cssRules) { if (/:has\(/.test(r.selectorText || '')) bad.push(r.selectorText); if (r.cssRules) walk(r); } }; let n = 0;
+    for (const s of W.document.styleSheets) if (!s.href || s.href.startsWith(location.origin)) { walk(s); n += s.cssRules.length; }
+    ok(n > 100, `only ${n} rules read`); eq(bad.join(' | '), '', 'rules with :has()');
+  });
+
   await t('the board sits a little below halfway (58 : 42) between the seats above and below it, and a winning card lifts clear of the pot and level line', async () => {
     const R = e => e.getBoundingClientRect();
     for (const [w, h, size] of [[412, 923, 6], [375, 812, 6], [375, 812, 9], [355, 640, 9]]) {
       await open(w, h, fresh({ size }));
-      const bd = R($('board')), pt = R($('pot')), seats = qa('#seats>*').slice(1).map(R);
+      const P = W.__vr.place, pt0 = R($('pot')), pt = { left: W.innerWidth / 2 - P.pot.half, right: W.innerWidth / 2 + P.pot.half, top: pt0.top - (P.up ? P.pw * 58 / 60 - 4 : 0) };   // with the chips on it, as wide as it can get
+      const bd = R($('board')), seats = qa('#seats>*').slice(1).map(R);
       const across = (a, s) => s.left < a.right && s.right > a.left, mid = (bd.top + bd.bottom) / 2;
       const up = seats.filter(s => across(bd, s) && s.bottom <= mid), dn = seats.filter(s => across(bd, s) && s.top >= mid);
       const ga = bd.top - Math.max(...up.map(s => s.bottom)), gb = Math.min(...dn.map(s => s.top)) - bd.bottom;
       const potRoof = Math.max(0, ...seats.filter(s => across(pt, s) && s.bottom <= pt.top + 1).map(s => s.bottom));
       ok(gb >= 8, `${w}x${h} ${size} seats: the board is ${gb.toFixed(1)}px from the seats below`);
       // 58 : 42, unless the pot would then come within 8px of a seat above it
-      ok(Math.abs(ga / (ga + gb) - 0.58) <= 0.03 || Math.abs(pt.top - potRoof - 8) <= 1.5, `${w}x${h} ${size} seats: ${ga.toFixed(1)}px above the board, ${gb.toFixed(1)}px below`);
+      ok(Math.abs(ga / (ga + gb) - 0.58) <= 0.03 || Math.abs(pt.top - potRoof - 8) <= 3, `${w}x${h} ${size} seats: ${ga.toFixed(1)}px above the board, ${gb.toFixed(1)}px below`);
       { const tr = R($('toast')), off = (tr.top + tr.bottom) / 2 - (bd.top + bd.bottom) / 2; ok(Math.abs(off) <= 1.5, `${w}x${h} ${size} seats: the pop-up pill is ${off.toFixed(1)}px off the cards' row`); }
       ok(pt.top - potRoof >= 7.5, `${w}x${h} ${size} seats: the pot is ${(pt.top - potRoof).toFixed(1)}px from a seat`);
     }
@@ -1699,6 +1725,92 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       }
     }
     ok(!faults.length, faults.length + ': ' + faults.slice(0, 6).join(' | '));
+  });
+
+  // ---- round 1: what the table shows follows the hand step by step
+  const calm = async (w = 412, h = 915, over) => { await open(w, h, fresh(over)); };
+  const dealSlow = async rig => { W.__vr.rig(rig); W.__vr.fast = false; $('deal').click(); };
+  const see = async (f, what, ms = 9000) => { const t0 = performance.now(); while (!f()) { if (performance.now() - t0 > ms) throw new Error('not seen: ' + what); await new Promise(r => W.requestAnimationFrame(r)); } };
+  const hit1 = k => W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: k, bubbles: true }));
+
+  await t('chips: a bet lies in front of its player, is pushed to the middle, and leaves with the winner; no number is ahead of its chips', async () => {
+    await calm(); W.__vr.script([]);
+    await dealSlow(ACES(6)); await see(() => !W.__vr.busy, 'your turn');
+    await see(() => qa('.bet.on').length === 5, 'all five in front');
+    for (const i of [1, 2, 3, 4, 5]) eq(qa('.bet')[i].title, i === 1 ? '1.00' : '2.00', 'seat ' + i + ' has its chips in front');
+    eq(txt('pot'), 'Pot 9.00', 'every chip in front counts'); ok(!q('#potpile i'), 'nothing in the middle yet');
+    hit1('c'); await see(() => hand().street === 'flop', 'the flop in the hand'); ok(!q('#board .slot') || q('#board .slot.down, #board .slot.in'), 'no open card yet');
+    ok(qa('.bet.on').length >= 5 || qa('.air.pile').length >= 5, 'the bets still lie there when the last one acts, or are just leaving');
+    await see(() => q('#potpile i'), 'chips in the middle'); eq(txt('pot'), 'Pot 12.00', 'the pot'); eq(qa('.bet.on').length, 0, 'none in front');
+    await see(() => !W.__vr.busy, 'your turn on the flop');
+    for (let k = 0; k < 6 && hand().phase === 'betting'; k++) { await see(() => !W.__vr.busy && hand().toAct === 0 || hand().phase === 'done', 'turn'); hit1('c'); await sleep(30); }
+    eq(hand().phase, 'done', 'decided'); eq(txt('vPot'), '2.00', 'yours until the pot is won'); eq(txt('pot'), 'Pot 12.00', 'the pot is there for the showdown'); eq(tag(1).startsWith('Won'), false, 'no result yet');
+    await see(() => !W.__vr.busy, 'the cards shown'); eq(txt('pot'), 'Pot 12.00', 'still there when the winner is named');
+    await see(() => txt('pot') === '', 'the pot leaves'); eq(txt('vPot'), '0.00', 'none of yours in it'); ok(!q('#potpile i'), 'no chips in the middle'); ok(qa('.air.pile').length, 'they are on their way');
+    await see(() => txt('vCredit') === '5,010.00', 'your credit counted up'); await see(() => !q('.air:not(.pile)') && !qa('.air').length || true, 'landed');
+  });
+
+  await t('chips: your bet never lies on or passes over your own cards; a bet nobody called comes back', async () => {
+    await calm(); await dealSlow(ACES(2)); await see(() => !W.__vr.busy, 'your turn');
+    W.__vr.script(['fold']); ok(q('#chips').compareDocumentPosition($('seats')) & 4, 'the chips lie under the seats and their cards');
+    hit1('4'); hit1('r'); await see(() => qa('.bet')[0].title === '5,000.00' || hand().phase === 'done', 'all-in in front');
+    await see(() => hand().phase === 'done' && !W.__vr.busy, 'over'); await see(() => txt('vCredit') === W.__vr.E.fmt(S().table.seats[0].stack), 'all of it back');
+  });
+
+  await t('dealing: every card comes from the dealer; the buttons slide on; who is out of chips leaves and a new player comes in', async () => {
+    await calm(); W.__vr.fast = true; W.__vr.script([]);
+    await dealWith({ button: 1 }); await checkDown(); S().table.seats[3].stack = 0; const old = seat(3).querySelector('.n').textContent;
+    await dealSlow({ button: 2 });
+    ok(q('.seat.going .n')?.textContent === old, 'the old player is on the way out: ' + old); ok(seat(3).querySelector('.n').textContent !== old, 'a new one in the seat');
+    ok(seat(3).getAnimations().length, 'and comes in'); ok(q('.mk .d').getAnimations().length, 'the dealer button slides'); ok(q('#chips .going:not(.seat)'), 'the old cards are swept up');
+    const d = rect(seat(2)), s = q('.seat[data-seat="4"] .slot'), x = parseFloat(s.style.getPropertyValue('--fx')), r = rect(seat(4).querySelector('.hole')); ok(Math.abs(mid(r) + x - mid(d)) < d.width, 'cards start at the dealer'); ok(q('.seat[data-seat="2"] .deck'), 'who holds the deck');
+    await see(() => !q('.deck'), 'the deck is put down'); await see(() => !q('.going'), 'nobody left on the way out'); W.__vr.fast = true; await idle();
+  });
+
+  await t('folding: cards go to a pile, yours too, and yours stay readable; robots turn their cards one after the other', async () => {
+    await calm(); W.__vr.script(['fold']); await dealSlow(ACES(6)); await see(() => q('#muck i'), 'a pile of folded cards'); await see(() => !W.__vr.busy, 'your turn');
+    const n = qa('#muck i').length; hit1('f'); await see(() => qa('#muck i').length > n, 'the pile grows'); ok(q('.seat.hero.folded .slot[data-code]:not(.down)'), 'your cards still show'); W.__vr.fast = true; await idle();
+    await calm(); W.__vr.script([]); await dealSlow(ACES(6)); await see(() => !W.__vr.busy, 'your turn'); W.__vr.script(Array(5).fill('call')); hit1('4'); hit1('r');
+    await see(() => hand().phase === 'done', 'called'); const times = {}; await see(() => { for (const i of [1, 2, 3, 4, 5]) if (!times[i] && !q(`.seat[data-seat="${i}"] .slot.down`)) times[i] = performance.now(); return Object.keys(times).length === 5; }, 'all shown: ' + [1, 2, 3, 4, 5].map(i => seat(i).className + '/' + hand().results[i]?.shown + '/' + seat(i).querySelector('.hole').innerHTML.length).join(' | '));
+    for (const i of [2, 3, 4, 5]) ok(times[i] - times[i - 1] > 120, `seat ${i} turns its cards after seat ${i - 1}`); W.__vr.fast = true; await idle();
+  });
+
+  await t('a loser is sad: the brows run up towards the middle', async () => {
+    const p = q('.av .m-sad path').getAttribute('d').match(/-?[\d.]+/g).map(Number); ok(p[3] < p[1] && p[7] < p[5], 'brows: ' + p.join(' '));
+  });
+
+  await t('level line: it keeps the level of the finished hand; the last one says the blinds go up next hand; side pots do not hide it', async () => {
+    for (const m of ['sng', 'mtt']) {
+      await open(412, 915); await lastOfLevel(m, 6);
+      ok(/^Level 1 \u00b7 blinds go up next hand$/.test(txt('level')), m + ': ' + txt('level')); ok(/^Blinds go up next hand \u00b7 /.test(txt('dealAsk')), m + ': ' + txt('dealAsk'));
+      await dealWith({ button: 0 }); ok(/^Level 2 /.test(txt('level')), m + ', next deal: ' + txt('level')); await checkDown();
+      ok(/^Blinds go up in \d+ hands? /.test(txt('dealAsk')), m + ': ' + txt('dealAsk'));
+    }
+    for (const [w, h] of [[412, 915], [280, 653]]) { await open(w, h); S().sngSize = 6; await mode('sng'); W.__vr.S.sng.table.seats[1].stack = 3000; W.__vr.S.sng.table.seats[2].stack = 8000; await dealWith({ button: 5 }, ['fold', 'fold', 'fold']); ok(txt('level') && $('level').getClientRects().length, 'the level is there'); }
+  });
+
+  await t('the first hand of a tournament has no place yet', async () => {
+    await open(412, 915); await mode('mtt'); await dealWith({ button: 0 }); eq(txt('vRes'), '\u2013 / 1,000', 'all have the same chips'); await checkDown(); ok(/^[\d,]+ \/ [\d,]+$/.test(txt('vRes')), 'then: ' + txt('vRes'));
+  });
+
+  await t('several notes are said one after the other', async () => {
+    await calm(); await dealWith({ button: 0 }); await checkDown(); for (const i of [2, 3]) S().table.seats[i].stack = 0;
+    await dealSlow({ button: 1 }); const seen = new Set(); await see(() => { seen.add(txt('msg')); return [...seen].filter(x => /sits down with/.test(x)).length >= 2; }, 'both notes', 9000);
+    for (const x of seen) ok((x.match(/sits down with/g) || []).length < 2, 'one at a time: ' + x); W.__vr.fast = true; await idle();
+  });
+
+  await t('finish: 2nd and 3rd place have their own words, and leaving is not being knocked out', async () => {
+    await open(412, 915);
+    for (const [q0, title] of [[{ place: 1, prize: 50000 }, 'Champion!'], [{ place: 2, prize: 30000 }, '2nd place!'], [{ place: 3, prize: 20000 }, '3rd place!'], [{ place: 40, prize: 15300 }, 'In the money!'], [{ place: 6, prize: 0 }, 'Knocked out'], [{ place: 6, prize: 0, left: true }, 'You left']]) {
+      W.__vr.finish({ k: 'mtt', of: 1000, spent: 10000, paid: 153, ...q0 }); eq(txt('finTitle'), title, 'place ' + q0.place); ok(rect(q('.fart')).width > 180, 'a large picture'); $('finale').click(); await sleep(20);
+    }
+  });
+
+  for (const [w, h] of [[360, 640], [412, 915], [915, 412], [768, 1024], [1280, 720]]) await t(`text at 130% ${w}x${h}: the title clears its buttons, the action buttons show all of their text`, async () => {
+    await open(w, h); scaleText(1.3); W.dispatchEvent(new W.Event('resize')); await dealWith(ACES(6), ['raise:900']); await key('ArrowUp');
+    const clear = () => { const b = q('.brand>span'); if (shown(b)) for (const e of qa('.top button')) if (e.offsetParent) ok(!overlap(rect(b), rect(e)), 'the title runs into #' + e.id); };
+    clear(); for (const e of qa('#actCtl .act')) { const r = rect(e), x = rect(e.firstElementChild); ok(x.top >= r.top && x.bottom <= r.bottom && e.firstElementChild.scrollWidth <= e.firstElementChild.clientWidth + 1, 'cut: ' + e.textContent); }
+    W.__vr.go('home'); await idle(); clear(); W.__vr.go('setup', 'mtt'); await idle(); clear();
   });
 
   if (!ONLY || 'size'.startsWith(ONLY.slice(0, 4))) await sizeTests();

@@ -86,11 +86,15 @@ const mLevel = g => mCap(Math.floor(g.hands / g.per));                     // th
 const mLevelNow = g => mCap(Math.floor(Math.max(0, g.hands - 1) / g.per)); // the level of the hand just dealt
 const mLeft = g => g.field.st.length + g.table.seats.filter(E.canPlay).length;
 const mPaid = g => MTT.paidCount(g.entries);
+// what the table shows during a hand: who is all-in is still in it, and the chips in the pot still count for the player who bet them, until the hand is over
+const midHand = t => t.hand && t.hand.phase === 'betting' ? t.hand : null;
+const chipsOf = (t, i) => { const h = midHand(t), p = h && h.players[i]; return t.seats[i].stack + (p ? p.total : 0); };
+const leftNow = g => { const h = midHand(g.table); return (g.field ? g.field.st.length : 0) + g.table.seats.filter((s, i) => !s.out && (s.stack > 0 || (h && h.players[i]) || (g.offer && !i))).length; };
 function mRank(g) {
-  const me = g.table.seats[0].stack;
+  const me = chipsOf(g.table, 0);
   let r = 1;
   for (const x of g.field.st) if (x > me) r++;
-  g.table.seats.forEach((st, i) => { if (i && E.canPlay(st) && st.stack > me) r++; });
+  g.table.seats.forEach((st, i) => { if (i && !st.out && chipsOf(g.table, i) > me) r++; });
   return r;
 }
 function newMtt() {
@@ -279,7 +283,7 @@ const FACE = `<svg class="bd" viewBox="0 0 44 38">
   <g class="m m-idle"><path class="f" d="M17 23.2Q22 26 27 23.2"/></g>
   <g class="m m-think"><path class="f" d="M18 24H26"/></g>
   <g class="m m-happy"><path class="f" d="M12.3 17.5Q15 13.8 17.7 17.5M26.3 17.5Q29 13.8 31.7 17.5"/><path class="f fill" d="M15.5 21.5Q22 29 28.5 21.5Z"/></g>
-  <g class="m m-sad"><path class="f" d="M12.5 15.2L17.5 17.4M31.5 15.2L26.5 17.4"/><path class="f" d="M17 26Q22 22 27 26"/></g>
+  <g class="m m-sad"><path class="f" d="M12.3 17.6L17.7 14.8M31.7 17.6L26.3 14.8"/><path class="f" d="M17 26Q22 22 27 26"/></g>
   <g class="m m-meh"><path class="f" d="M12.5 17H17.5M26.5 17H31.5"/><path class="f" d="M18.5 24.5H25.5"/></g>
   <g class="m m-shock"><circle class="f" cx="15" cy="16.3" r="3.1"/><circle class="f" cx="29" cy="16.3" r="3.1"/><ellipse class="f" cx="22" cy="24.4" rx="2.2" ry="2.6"/></g>
   <g class="m m-bold"><path class="f" d="M12 13.6L17.6 15.2M32 13.6L26.4 15.2"/><path class="f" d="M17 23.6Q22.5 26.2 27.5 22.2"/></g>
@@ -336,8 +340,16 @@ const SPOTS = {
        6: [[50, 'hero'], [15, 'below'], [15, 'above'], [50, 'top'], [85, 'above'], [85, 'below']],
        9: [[50, 'hero'], [26, 'bottom'], [9, 'mid'], [17, 'above'], [37, 'top'], [63, 'top'], [83, 'above'], [91, 'mid'], [74, 'bottom']] }
 };
-const SIDEWAYS = matchMedia('(orientation: landscape) and (max-height: 680px)');   // as in css/fit.css: the table left, the buttons right of it
+const SIDEWAYS = matchMedia('(orientation: landscape) and (max-height: 959px)');   // as in css/fit.css: the table left, the buttons right of it
+const SPOT_CACHE = new Map();
+let PLACE = null;   // where things are on the table, in px from its corner: seats, bets, the pot's chips, the folded cards
+let TZ = 1;         // the phone's own text size setting (Android: 1.3 is 130%). It multiplies every font size, also one set here
+function readTextSize() {
+  const z = parseFloat(getComputedStyle($('tz')).fontSize) / 100 || 1;
+  if (z !== TZ) { TZ = z; document.documentElement.style.setProperty('--tz', z); }
+}
 function layout() {
+  readTextSize();
   fitNow();   // the buttons' texts first: they decide how high the table is
   const tb = $('table'), w = tb.clientWidth, h = tb.clientHeight, n = T().seats.length;
   if (!w || !h) return;
@@ -347,12 +359,13 @@ function layout() {
   const portrait = h > w * 0.9 && !(SIDEWAYS.matches && h < 360), spots = SPOTS[portrait ? 'p' : 'l'][n];
   const st = tb.style;
   // a low table is limited by its height, but its seats still need the width a stack of 19,900.00 can be read at
-  const sw = Math.round(tight ? clamp(w * (n === 9 ? 0.19 : 0.25), 48, 72) : clamp(Math.min(w * (n === 9 ? (portrait ? 0.19 : 0.12) : portrait ? 0.25 : 0.14), h * 0.24), 62, 128 * big));
-  const sc = Math.round(clamp(Math.min(sw * 0.38, h * (portrait ? 0.06 : 0.085)), 20, 46 * big));
-  const hc = Math.round(clamp(Math.min(w * 0.16, h * 0.14), 38, 84 * big));
+  const sw = Math.round(tight ? clamp(w * (n === 9 ? 0.19 : 0.25), 48, 72) : clamp(Math.min(w * (n === 9 ? (portrait ? 0.19 : 0.12) : portrait ? 0.25 : 0.14), h * 0.24), 62, 132 * big));
+  const sc = Math.round(clamp(Math.min(sw * 0.38, h * (portrait ? 0.06 : 0.085)), 20, 48 * big));
+  const hc = Math.round(clamp(Math.min(w * 0.16, h * 0.14), 38, 96 * big));
+  const pf = tight ? 1 : clamp(sw / 100, 1, 1.6);   // larger seats have larger letters
   // a changed variable restyles the whole table: written only when it is another value
   const put = (k, v) => { if (st.getPropertyValue(k) !== v) st.setProperty(k, v); };
-  put('--sw', sw + 'px'); put('--sc', sc + 'px'); put('--hc', hc + 'px');
+  put('--sw', sw + 'px'); put('--sc', sc + 'px'); put('--hc', hc + 'px'); put('--pf', pf.toFixed(2));
   const boxes = [...$('seats').children];
   if (!boxes.length) return;
   // the tallest seat sets the room: an empty seat (one that is out of a tournament) is shorter than the rest
@@ -362,62 +375,163 @@ function layout() {
   const others = boxes.slice(1), sH = Math.max(...others.map(b => b.offsetHeight)), sW = Math.max(...others.map(b => b.offsetWidth)), hH = boxes[0].offsetHeight;
   // a winning card lifts by an eighth of its width: the top seats leave room for it inside the table
   const T0 = 2 + Math.ceil(sc * 0.13);
-  const topB = T0 + sH, heroT = h - 2 - hH;
+  // your own winning cards rise too (css: .hero .slot.hi): the board keeps that much room above them
+  const topB = T0 + sH, heroT = h - 2 - hH - Math.ceil(hc * 0.08);
   // the pot and board sit in the middle of the felt (whose rail runs through the seats), so the table looks the
   // same above and below; they only move off-centre when that is the only way to keep clear of the seats
   const feltMid = (T0 + sH * 0.45 + h - hH * 0.45) / 2;
   const centreFor = bh => clamp(feltMid, topB + 4 + bh / 2, heroT - 4 - bh / 2);
-  let cy = (topB + heroT) / 2;
-  const blockH = bc => bc * 1.4 + (bc * 0.36 + 6) + (tight ? 12 + 6 + 3 : 14 * big + 10 + 6) + bc * 0.12;   // pot, side pots, board and the gaps, and room for a winning card to lift
   const xOf = px => clamp(px / 100 * w, sW / 2 + 2, w - sW / 2 - 2);
-  // the felt runs under the seats, so they sit on its rail
-  const side = Math.min(...spots.map(([px], i) => i ? xOf(px) : w / 2)), fx = n === 2 ? w * 0.1 : side * 0.85;
-  let bc = Math.round(Math.min(w * 0.15, h * 0.15, 80 * big)), ys;
-  for (; bc > 26; bc--) {
-    const bh = blockH(bc); cy = centreFor(bh); const bt = cy - bh / 2, bb = cy + bh / 2;
-    if (bt < topB + 4 || bb > heroT + (n === 2 ? 0 : 0) - 4) continue;
-    ys = spots.map(([, a]) => a === 'hero' ? h - 2 - hH / 2 : a === 'top' ? T0 + sH / 2 : a === 'bottom' ? h - 2 - sH / 2 : a === 'mid' ? cy
+  // the felt runs under the seats, so they sit on its rail; on an upright phone it is wide, so the board lies inside the rail
+  const side = Math.min(...spots.map(([px], i) => i ? xOf(px) : w / 2)), fx = Math.round(n === 2 ? w * (portrait ? 0.03 : 0.1) : side * (portrait ? 0.36 : 0.85));
+  const ft = Math.round(T0 + sH * 0.45), fb = h - Math.round(hH * 0.45), RAIL = 12;
+  const fr = n === 9 && portrait && h < 460 ? 64 : 999;   // nine players on a small phone: squarer corners, so there is felt for everyone's chips
+  put('--fr', fr + 'px');
+  // half the width of the felt, y px from the top of the table
+  const feltHalf = y => { const W = w - 2 * fx, r = Math.min(W / 2, (fb - ft) / 2, fr), over = Math.abs(y - (ft + fb) / 2) - ((fb - ft) / 2 - r); return W / 2 - r + (over <= 0 ? r : over < r ? Math.sqrt(r * r - over * over) : 0); };
+  const line = tight ? 12 : 14 * pf, gap = tight ? 3 : 5, tour = sngMode() || mttMode();
+  // the pot's chips stand above the pot's name; side pots and the blind level have a line each. On a table without room for that, the board
+  // keeps its size instead: the chips stand beside the pot, and the two lines take turns in one place
+  const pileW = bc => clamp(bc * 0.42, 13, 40 * big), pileH = bc => pileW(bc) * CHIPS.height(4) - 4;
+  function solve(up, two) {
+    const blockH = bc => bc * 1.4 + (bc * 0.36 + 6) + line + gap * 2 + (tight ? 3 : 6) + bc * 0.12 + (two ? line + gap : 0) + (up ? pileH(bc) : 0);   // pot, lines, board and the gaps, and room for a winning card to lift
+    let bc = Math.round(Math.min(w * 0.15, h * 0.15, 104 * big)), ys = null, cy = (topB + heroT) / 2;
+    const place = (bt, bb) => spots.map(([, a]) => a === 'hero' ? h - 2 - hH / 2 : a === 'top' ? T0 + sH / 2 : a === 'bottom' ? h - 2 - sH / 2 : a === 'mid' ? cy
       : a === 'above' ? Math.max(T0 + sH / 2, bt - 6 - sH / 2) : Math.min(h - 2 - sH / 2, bb + 6 + sH / 2));
-    // seats that end up level with the board limit how wide it can be
-    let room = SIDEWAYS.matches ? w - 2 * fx - 20 : w - 4;   // on its side the table can be narrow for its height: the board stays inside the rail
-    spots.forEach(([px, a], i) => {
-      if (a === 'hero') return;
-      if (ys[i] + sH / 2 < bt - 4 || ys[i] - sH / 2 > bb + 4) return;
-      const x = xOf(px), edge = x > w / 2 ? x - sW / 2 - w / 2 : w / 2 - (x + sW / 2);
-      room = Math.min(room, 2 * edge - (tight ? 6 : 12));
-    });
-    if (5 * bc + 4 * bc * 0.08 <= room) break;
+    for (; bc > 26; bc--) {
+      const bh = blockH(bc); cy = centreFor(bh); const bt = cy - bh / 2, bb = cy + bh / 2;
+      if (bt < topB + 4 || bb > heroT - 4) continue;
+      ys = place(bt, bb);
+      // the cards lie on the felt, inside the rail, corners too (not on the very smallest screens: there they would be too small to read)
+      let room = bc > 34 ? 2 * (Math.min(feltHalf(bb), feltHalf(bb - bc * 1.4)) - RAIL) : w - 4;
+      // seats that end up level with the board limit how wide it can be
+      spots.forEach(([px, a], i) => {
+        if (a === 'hero') return;
+        if (ys[i] + sH / 2 < bt - 4 || ys[i] - sH / 2 > bb + 4) return;
+        const x = xOf(px), edge = x > w / 2 ? x - sW / 2 - w / 2 : w / 2 - (x + sW / 2);
+        room = Math.min(room, 2 * edge - (tight ? 6 : 12));
+      });
+      if (5 * bc + 4 * bc * 0.08 <= room) break;
+    }
+    if (!ys || bc <= 26) { bc = 26; const bh = blockH(bc); cy = topB + 4 + bh / 2 <= heroT - 4 - bh / 2 ? centreFor(bh) : (topB + heroT) / 2; ys = place(cy - bh / 2, cy + bh / 2); }
+    return { bc, cy, ys, up, two };
   }
-  if (!ys || bc <= 26) {
-    bc = 26; const bh = blockH(bc); cy = topB + 4 + bh / 2 <= heroT - 4 - bh / 2 ? centreFor(bh) : (topB + heroT) / 2; const bt = cy - bh / 2, bb = cy + bh / 2;
-    ys = spots.map(([, a]) => a === 'hero' ? h - 2 - hH / 2 : a === 'top' ? T0 + sH / 2 : a === 'bottom' ? h - 2 - sH / 2 : a === 'mid' ? cy
-      : a === 'above' ? Math.max(T0 + sH / 2, bt - 6 - sH / 2) : Math.min(h - 2 - sH / 2, bb + 6 + sH / 2));
-  }
+  const least = solve(false, false), fits = [[true, tour], [false, tour], [true, false]].map(o => solve(...o)).find(r => r.bc >= least.bc - 1) || least;
+  const { bc, cy, ys, up } = fits, two = fits.two || !tour;
+  tb.classList.toggle('potup', up); tb.classList.toggle('turns', !two);
   boxes.forEach((el, i) => {
     const x = spots[i][1] === 'hero' ? w / 2 : xOf(spots[i][0]);
     el.style.left = x + 'px'; el.style.top = ys[i] + 'px';
   });
   put('--bc', bc + 'px');
-  put('--fi', `${Math.round(T0 + sH * 0.45)}px ${Math.round(fx)}px ${Math.round(hH * 0.45)}px`);
+  put('--fi', `${ft}px ${fx}px ${h - fb}px`);
   // the board is measured where it is now, and moved once
   const was = parseFloat(st.getPropertyValue('--cy')) || 0;
   if (!was) st.setProperty('--cy', cy + 'px');
-  const from = was || cy, to = centreBoard(cy, cy - from);
+  // the pot's name as wide as it will be: from its letters, so nothing has to be measured again
+  const h0 = H(), half0 = Math.max(bc, (fmt(h0 ? E.potTotal(h0) : 0).length + 4) * (bc * 0.27 + 3) * 0.3 * TZ + 14), half = w < 380 ? Math.ceil(half0 / 4) * 4 : Math.ceil(half0 / 12) * 12, pw = pileW(bc);   // in steps, so the bets keep their places while the pot grows
+  const from = was || cy, to = centreBoard(cy, cy - from, up ? pileH(bc) : 0, half);
   // the game's pop-up pills sit level with the board's cards, not with the pot and cards together
-  { const t = tb.getBoundingClientRect().top, b = $('board').getBoundingClientRect(); put('--by', +((b.top + b.bottom) / 2 - t + to - from).toFixed(2) + 'px'); }
+  const t = tb.getBoundingClientRect(), at = e => { const b = e.getBoundingClientRect(); return { l: b.left - t.left, r: b.right - t.left, t: b.top - t.top + to - from, b: b.bottom - t.top + to - from }; };
+  const board = at($('board')), pot = at($('pot'));
+  put('--by', +((board.t + board.b) / 2).toFixed(2) + 'px'); put('--th', Math.floor(2 * (heroT - (board.t + board.b) / 2) - 8) + 'px');
   put('--cy', to + 'px');
+  const key = [w, h, n, bc, to, sw, sc, hc, ys.join(), up, tight, half, TZ].join('|');
+  if (!PLACE || PLACE.key !== key) {
+    PLACE = { key, w, h, up, pw, tight, pf, sH, sW };
+    PLACE.seats = boxes.map((el, i) => { const p = el.children[i ? 2 : 1]; return { x: i ? xOf(spots[i][0]) : w / 2, y: ys[i], top: ys[i] - (i ? sH : hH) / 2, plate: ys[i] - el.offsetHeight / 2 + p.offsetTop + p.offsetHeight / 2 }; });
+    PLACE.pot = { y: up ? pot.t + 2 : pot.b, half, top: up ? pot.t - pileH(bc) : pot.t };
+    const old = SPOT_CACHE.get(key);
+    if (old) Object.assign(PLACE, old);
+    else placeBets({ half: half + (up ? 0 : pw + 4), board, pot, feltHalf, ft, fb, RAIL, heroHalf: Math.max(sW * 0.625, hc * 0.9), hH, bc });
+    if (SPOT_CACHE.size > 30) SPOT_CACHE.clear();
+    { const { bet, cw, tw, muck, mw } = PLACE; SPOT_CACHE.set(key, { bet, cw, tw, muck, mw }); }
+    layBets();
+  }
+  { const el = $('toast'), key = [bc, tb.style.getPropertyValue('--th'), TZ].join(); if (el.classList.contains('on') && el.dataset.fit !== key) { el.dataset.fit = key; fitToast(el, /^Level /.test(el.textContent)); } }
   fitAll();   // last: how much room the blinds line has depends on where it ends up
+}
+// A place on the felt for each player's bet and for the folded cards: the nearest free spot between the player and the middle, clear of every
+// seat, the board, the pot and each other. Places left and right mirror each other. Looked for only when the table changes size or shape
+let around = null, step = 0;   // steps away from a point, the nearest first
+function placeBets(o) {
+  const small = PLACE.w < 380 && PLACE.seats.length === 9, by = small ? 2 : 3;
+  if (step !== by) { step = by; around = []; for (let y = -180; y <= 180; y += by) for (let x = -180; x <= 180; x += by) { const d = Math.hypot(x, y); if (d <= 180) around.push([x, y, d]); } around.sort((a, b) => a[2] - b[2]); }
+  const { w, h, seats, sW, sH, pf } = PLACE, n = seats.length, cx = w / 2, cyB = (o.board.t + o.board.b) / 2, sc = parseFloat($('table').style.getPropertyValue('--sc'));
+  const lineW = sngMode() || mttMode() ? 108 * pf * TZ * (PLACE.tight ? .9 : 1) : o.bc * 2.1;
+  const box = (l, t, r, b) => ({ l, t, r, b }), blocks = seats.map((s, i) => i ? box(s.x - sW / 2 - (small ? 2 : 6), s.y - sH / 2 - 2, s.x + sW / 2 + (small ? 2 : 6), s.y + sH / 2 + 1) : box(cx - o.heroHalf - 8, h - 2 - o.hH - 6, cx + o.heroHalf + 8, h));
+  blocks.push(box(o.board.l - 3, o.board.t - o.bc * 0.12 - 2, o.board.r + 3, o.board.b + 3), box(cx - o.half - 3, PLACE.pot.top - 2, cx + o.half + 3, o.pot.b + 2),
+    box(cx - lineW, o.pot.b, cx + lineW, o.board.t));   // under the pot: the line with the side pots or the level
+  const free = (x, y, W, H2) => { const l = x - W / 2, r = x + W / 2, t = y - H2 / 2, b = y + H2 / 2; return l > 1 && r < w - 1 && t > 1 && b < h - 1 && !blocks.some(k => k.l < r && k.r > l && k.t < b && k.b > t); };
+  // the free place nearest to (ix, iy). pair: its mirror image has to be free too, and it stays on its own side
+  function find(ix, iy, W, H2, pair, reach, lean = 0, rail = 26) {
+    let best = null, low = Infinity;
+    for (const [ox, oy, far] of around) {   // from near to far: the first ones found are the best
+      if (far >= low || far > reach) break;
+      const x = ix + ox, y = iy + oy; if ((pair && x + W / 2 > cx - 1) || y - H2 / 2 < o.ft - 30 || y + H2 / 2 > o.fb + 30) continue;
+      const half = o.feltHalf(y), out = Math.abs(x - cx) + W / 2, inner = out <= half - o.RAIL && y - H2 / 2 > o.ft + o.RAIL && y + H2 / 2 < o.fb - o.RAIL, d = far + (inner ? 0 : rail) + (lean ? (x - cx) * lean > 0 ? 0 : 3 : 0);
+      if (d >= low || (!inner && (out > half + 2 || y - H2 / 2 < o.ft || y + H2 / 2 > o.fb)) || !free(x, y, W, H2) || (pair && !free(w - x, y, W, H2))) continue;   // never off the table
+      best = { x, y, inner }; low = d;
+    }
+    return best;
+  }
+  const letter = 10 * pf * TZ, base = clamp(sc * 0.5, 11, 26);
+  const sizes = [];
+  for (const k of [1.6, 1.3, 1, .8]) for (const tw of [46, 36, 27]) {
+    if (small && (k > 1 || (k === 1 && tw > 36))) continue;   // no use trying
+    if ((k === 1.6 && tw < 46) || (k === 1.3 && tw < 36) || (k === .8 && tw > 36)) continue;
+    const cw = Math.round(base * k * 2) / 2, t = tw * pf * TZ, tall = cw * CHIPS.height(4);
+    // the amount under the chips, or beside them where the room is low
+    sizes.push({ k, cw, tw: t, shapes: [[Math.max(cw * 2 + 2, t), tall + letter + 1, false], [cw * 2 + 4 + t, Math.max(tall, letter), true]] });
+  }
+  // Players on the left and right share their places in mirror image, so only the left is worked out: every free spot there, and then who gets which.
+  // Whoever chooses first can take the only place another one has, so every order is tried and the one with the shortest ways wins
+  const orders = (function all(a) { return a.length < 2 ? [a] : a.flatMap((x, k) => all([...a.slice(0, k), ...a.slice(k + 1)]).map(r => [x, ...r])); })(Array.from({ length: Math.ceil(n / 2) - 1 }, (_, k) => k + 1));
+  const solid = blocks.length, reach = Math.round(sH * 1.1 + 20); let got = null;
+  for (const z of sizes) {
+    blocks.length = solid; const bet = Array(n).fill(null); let cost = 45 * sizes.indexOf(z);   // smaller chips count as a longer way
+    if (got && cost >= got.cost) break;
+    const ideal = (i, [W, H2]) => { const s = seats[i], dx = cx - s.x, dy = cyB - s.plate, k = Math.min(Math.abs(dx) > 1 ? (sW / 2 + W / 2 + 6) / Math.abs(dx) : 9, Math.abs(dy) > 1 ? (sH / 2 + H2 / 2 + 4) / Math.abs(dy) : 9, 1);
+      // from a corner seat inwards and past the plate, not beside it: there it would be next to somebody else
+      if (n > 2 && Math.abs(dx) > sW * .6 && Math.abs(dy) > sH * .6) return [Math.round(s.x + Math.sign(dx) * (sW / 2 + W * .3)), Math.round(s.y + Math.sign(dy) * (sH / 2 + H2 * .4))];
+      return [Math.round(s.x + dx * k), Math.round(s.plate + dy * k)]; };
+    const put = (j, x, y, [W, H2, row]) => { bet[j] = { x, y, row }; blocks.push(box(x - W / 2 - 2, y - H2 / 2 - 2, x + W / 2 + 2, y + H2 / 2 + 2)); };
+    for (const [i, lean] of n % 2 === 0 ? [[n / 2, 1], [0, -1]] : [[0, -1]]) { let done = false; for (const sh of z.shapes) { const [ix, iy] = ideal(i, sh), p = find(ix, iy, sh[0], sh[1], false, reach, lean); if (p) { put(i, p.x, p.y, sh); cost += Math.hypot(p.x - ix, p.y - iy) + (p.inner ? 0 : 26); done = true; break; } } if (!done) cost += 1e4; }
+    if (n > 2) {
+      const by = small ? 2 : 3, at = orders[0].reduce((l, i) => (l[i] = [], l), []);
+      for (const sh of z.shapes) {
+        const [W, H2, row] = sh, want = orders[0].map(i => [i, ...ideal(i, sh)]);
+        for (let y = Math.ceil(o.ft + H2 / 2); y + H2 / 2 <= o.fb; y += by) { const half = o.feltHalf(y), dry = y - H2 / 2 > o.ft + o.RAIL && y + H2 / 2 < o.fb - o.RAIL;
+          for (let x = Math.ceil(cx - half - 2 + W / 2); x + W / 2 <= cx - 1; x += by) if (free(x, y, W, H2) && free(w - x, y, W, H2)) for (const [i, ix, iy] of want) { const d = Math.hypot(x - ix, y - iy) + (dry && cx - x + W / 2 <= half - o.RAIL ? 0 : 26) + (row ? 12 : 0); if (d < reach + 26) at[i].push([x, y, d, sh]); } }
+      }
+      for (const l of at) if (l) l.sort((a, b) => a[2] - b[2]);
+      let best = null;
+      for (const order of orders) {
+        const took = []; let sum = 0;
+        for (const i of order) { const p = at[i].find(p => took.every(q => Math.abs(p[0] - q[0]) >= (p[3][0] + q[3][0]) / 2 + 2 || Math.abs(p[1] - q[1]) >= (p[3][1] + q[3][1]) / 2 + 2)); if (p) { took.push(p); sum += p[2] * p[2] / 30; } else { took.push([-1e4, -1e4, 0, [0, 0]]); sum += 1e4; } }
+        if (!best || sum < best.sum) best = { sum, took: order.map((i, k) => [i, took[k]]) };
+      }
+      cost += best.sum;
+      for (const [i, p] of best.took) if (p[0] > 0) { put(i, p[0], p[1], p[3]); put(n - i, w - p[0], p[1], p[3]); }
+    }
+    if (!got || cost < got.cost) got = { bet, cost, ...z, blocks: blocks.slice() };
+  }
+  blocks.length = 0; blocks.push(...got.blocks);
+  const mw = Math.round(sc * 0.8), m = find(cx - o.half - mw, (o.pot.t + o.pot.b) / 2, mw + 6, mw * 1.4 + 6, false, Math.round(sH * 1.6), -1, 90);
+  Object.assign(PLACE, { bet: got.bet, cw: got.cw, tw: got.tw, muck: m, mw });
 }
 // The board's cards sit a little below halfway between the seats above them and the seats below them (the free room
 // splits 58 : 42, so the pot and level line above have room and the table looks balanced) (only seats the cards
 // reach across count), so they never hug the heads below while there is room above. The pot stays 8px clear of
 // any seat it reaches across.
 // `off` is how far the board still has to go to `cy`; returns where its middle should be
-function centreBoard(cy, off) {
+// `pile`: how high the chips stand above the pot
+function centreBoard(cy, off, pile = 0, half = 0) {
   const tb = $('table'), seats = [...$('seats').children].slice(1).filter(s => s.offsetParent);
   if (!seats.length) return cy;
   const t0 = tb.getBoundingClientRect().top, R = e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top - t0, b: r.bottom - t0 }; };
   const bd = R($('board')), pt = R($('pot')); for (const a of [bd, pt]) { a.t += off; a.b += off; }
+  pt.t -= pile; { const m = (pt.l + pt.r) / 2; pt.l = Math.min(pt.l, m - half); pt.r = Math.max(pt.r, m + half); }   // as wide as it can get, so the board stays put while the pot grows
   const mid = (bd.t + bd.b) / 2, across = (a, s) => s.l < a.r && s.r > a.l;
   const rs = seats.map(R), up = rs.filter(s => across(bd, s) && s.b <= mid), dn = rs.filter(s => across(bd, s) && s.t >= mid);
   if (!up.length || !dn.length) return cy;
@@ -436,71 +550,211 @@ function centreBoard(cy, off) {
 // Decoration only: the state is already settled when these run, and a timer cleans up each one even if the
 // page runs animations late. None of it runs with reduced motion or in the tests' fast mode.
 const motion = () => !RM.matches && !fast;
-const mid = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-function sprite(cls, x, y, w, h) {
-  const e = document.createElement('i');
-  e.className = cls;
-  e.style.left = x + 'px'; e.style.top = y + 'px';
-  if (w) { e.style.width = w + 'px'; e.style.height = h + 'px'; }
-  $('fx').append(e);
+// What the table shows now. The state is settled the moment somebody acts; what you see follows it one step at a time: chips slide in front
+// of the player, are pushed to the middle when the round is over, and go to the winner at the end. Every number about chips on the
+// table (bets, pot, side pots) is written from here, when the chips are there. Without motion it is the state at once (settleChips)
+let seen = { no: -1, log: 0, back: 0, street: '', bets: [], pot: 0, sides: [], due: [] };
+let paying = false;    // the pot is on its way to the winners
+let ride = 0;          // chips in the air belong to this number: settleChips takes them all out of the air
+const potShown = () => seen.pot + (seen.air || 0) + seen.bets.reduce((a, b) => a + b, 0);
+const later = (ms, fn) => { const r = ride; setTimeout(() => { if (r === ride) fn(); }, ms); };
+// a player's chips as the screen has them: not yet what is being won, nor what is on its way back
+function shownStack(i) {
+  const t = T(), h = t.hand, p = h && h.players[i], due = (seen.no === (h ? h.no : 0) && seen.due[i]) || 0;
+  if (!revealing || !p || !h.results || !h.results[i]) return t.seats[i].stack - due;
+  return (h.startStacks ? h.startStacks[i] - p.total : t.seats[i].stack - h.results[i].won) - due;
+}
+function settleChips() {
+  const h = H(), n = T().seats.length, over = h && h.phase === 'done';
+  ride++; for (const e of $('chips').querySelectorAll('.air')) e.remove();
+  const bets = Array.from({ length: n }, (_, i) => h && h.players[i] && !over ? h.players[i].bet : 0), total = !h || (over && !revealing) ? 0 : E.potTotal(h);
+  seen = { no: h ? h.no : 0, log: h ? h.log.length : 0, back: h ? h.refunds.length : 0, street: h ? h.street : '', over, bets, pot: total - bets.reduce((a, b) => a + b, 0),
+    sides: !h || (over && !revealing) ? [] : over ? h.pots : E.pots(h, true), due: Array(n).fill(0), folded: h ? h.players.filter(p => p && p.folded).length : 0 };
+  if (h && h.phase === 'betting' || revealing) layMuck(seen.folded * 2); else layMuck(0);
+  layBets();
+}
+// the bets and the pot's chips, where layout() found room for them
+function layBets() {
+  if (!PLACE || !PLACE.bet) return;
+  const box = $('bets'), { bet, cw, tw, muck } = PLACE, n = T().seats.length, st = $('chips').style;
+  while (box.children.length > n) box.lastChild.remove();
+  while (box.children.length < n) { const d = document.createElement('div'); d.className = 'bet'; d.innerHTML = '<span class="pile"></span><b></b>'; box.append(d); }
+  if (st.getPropertyValue('--cw') !== cw + 'px') st.setProperty('--cw', cw + 'px');
+  for (let i = 0; i < n; i++) {
+    const d = box.children[i], p = bet[i], a = seen.bets[i] || 0;
+    d.classList.toggle('on', a > 0 && !!p); d.classList.toggle('row', !!p && p.row);
+    if (p) { d.style.left = p.x + 'px'; d.style.top = p.y + 'px'; }
+    CHIPS.draw(d.firstChild, p ? a : 0, 2, 4);
+    const full = a > 0 ? fmt(a) : '', wide = s => [...s].reduce((a, c) => a + (/[.,]/.test(c) ? 2.8 : /[MBK]/.test(c) ? 8 : 6.2), 0) * PLACE.pf * TZ, long = s => wide(s) > tw + 2, whole = full.replace(/\.00$/, ''), s = !long(full) ? full : long(whole) ? brief(full).replace(/\.00$/, '') : whole;   // no room: 200.00 as 200
+    const b = d.lastChild, small = long(s) ? `calc(10px * var(--pf, 1) * ${(tw / wide(s)).toFixed(2)})` : '';
+    if (b.textContent !== s) b.textContent = s;
+    if (b.dataset.fs !== small) b.style.fontSize = b.dataset.fs = small;
+    d.title = full;
+  }
+  const m = $('muck'); if (muck) { m.style.left = muck.x + 'px'; m.style.top = muck.y + 'px'; m.style.setProperty('--w', PLACE.mw + 'px'); }
+  layPot();
+}
+function layPot() {
+  const el = $('potpile'), { pw, up, pot, w } = PLACE;
+  CHIPS.draw(el, seen.pot, up ? 3 : 2, 4);
+  if (el.style.getPropertyValue('--cw') !== pw + 'px') el.style.setProperty('--cw', pw + 'px');
+  const k = el.children.length;
+  [...el.children].forEach((c, i) => { c.style.left = (up ? w / 2 + (i - (k - 1) / 2) * (pw + 1) : w / 2 + (i % 2 ? 1 : -1) * (pot.half + 3 + pw / 2)) + 'px'; c.style.top = pot.y + 'px'; });
+}
+// the pot's name and the line of side pots
+function drawPot() {
+  const el = $('pot'), total = H() ? potShown() : 0, s = total > 0 ? 'Pot ' + fmt(total) : '';
+  if (el.textContent !== s) el.textContent = s;
+  setPots(total > 0 ? seen.sides : []);
+  if (PLACE && PLACE.bet) layBets();
+}
+// a stack of chips made for one trip
+function pile(amount, cw) {
+  const e = document.createElement('span'); e.className = 'pile'; e.style.setProperty('--cw', cw + 'px'); CHIPS.draw(e, amount, 2, 4);
   return e;
 }
-function fly(e, dx, dy, opts, endScale = 1, fade = true) {
-  const a = e.animate([
-    { transform: 'translate(-50%,-50%) scale(.7)', opacity: 0 },
-    { opacity: 1, offset: .15 },
-    { transform: `translate(-50%,-50%) translate(${dx}px,${dy}px) scale(${endScale})`, opacity: fade ? 0 : 1 }
-  ], { easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both', ...opts });
-  const gone = () => e.remove();
-  a.onfinish = gone;
-  setTimeout(gone, (opts.delay || 0) + opts.duration + 250);
+// moves a thing over the table along points [x, y, size, turn] and takes it away at the end. own: it is not one of the chips settleChips lands
+function slide(e, pts, ms, delay = 0, then = null, own = false) {
+  // what sets off later is not there yet
+  if (delay) { const go = () => slide(e, pts, ms, 0, then, own); if (own) setTimeout(go, delay); else later(delay, go); return; }
+  e.classList.add(own ? 'going' : 'air'); $('chips').append(e);
+  e.animate(pts.map(([x, y, k = 1, turn = 0]) => ({ transform: `translate(${x}px,${y}px) translate(-50%,-50%) scale(${k}) rotate(${turn}deg)` })), { duration: ms, easing: 'cubic-bezier(.35,.1,.25,1)', fill: 'both' });
+  const end = () => { e.remove(); if (then) then(); };
+  if (own) setTimeout(end, ms); else later(ms, end);
 }
-const chipCount = c => c < 500 ? 1 : c < 2000 ? 2 : c < 10000 ? 3 : c < 50000 ? 4 : 5;
-// chips from a seat into the pot, or (out) from the pot to a seat
-function chips(i, amount, out = false, delay = 0) {
-  if (!motion() || amount <= 0) return;
-  const plate = seatNode(i).querySelector('.plate'), pot = $('pot');
-  const [sx, sy] = mid(plate), [px, py] = mid(pot);
-  const [x0, y0, x1, y1] = out ? [px, py, sx, sy] : [sx, sy, px, py];
-  const n = chipCount(amount);
-  for (let k = 0; k < n; k++) {
-    const j = (k - (n - 1) / 2) * 6;
-    fly(sprite('chipfx', x0 + j, y0), x1 - x0 - j, y1 - y0, { duration: out ? 560 : 420, delay: delay + k * 55 });
+const PUSH = 340, GATHER = 400;   // ms: chips in front of a player, bets to the middle
+const potAt = () => [PLACE.w / 2, PLACE.up ? PLACE.pot.y - PLACE.pw * .5 : PLACE.pot.y - 8];
+const betAt = i => { const p = PLACE.bet[i]; return p ? [p.x, p.y - (p.row ? 0 : 5)] : potAt(); };
+const plateAt = i => [PLACE.seats[i].x, PLACE.seats[i].plate];
+// brings the chips in line with the state, step by step; returns how long until the middle has them all, when a betting round ended (else 0).
+// from: when the first may move
+function chipsFollow(anim, from = 0) {
+  const h = H();
+  if (paying) return 0;
+  if (!anim || !motion() || !h || !PLACE || !PLACE.bet || (seen.no !== h.no && h.log.some(e => !/^(ante|sb|bb)$/.test(e.type)))) { settleChips(); return 0; }
+  if (seen.no !== h.no) {
+    ride++; for (const e of $('chips').querySelectorAll('.air')) e.remove();
+    seen = { no: h.no, log: 0, back: 0, street: 'preflop', over: false, bets: h.players.map(() => 0), pot: 0, sides: [], due: h.players.map(() => 0), folded: 0 };
+    layMuck(0);
   }
-  setTimeout(() => { if (!out) bump(pot); }, delay + 420);
+  let at = from, land = from, blinds = 0;
+  for (const e of h.log.slice(seen.log)) {
+    if (e.type === 'fold') { muck(e.seat); continue; }
+    if (!(e.amount > 0)) continue;
+    const i = e.seat, ante = e.type === 'ante', d = e.type === 'sb' || e.type === 'bb' ? at + 120 * ++blinds : at;
+    slide(pile(e.amount, PLACE.cw), [[...plateAt(i), .9], ante ? potAt() : betAt(i)], PUSH, d, () => { if (ante) seen.pot += e.amount; else seen.bets[i] += e.amount; drawPot(); bump(ante ? $('pot') : $('bets').children[i]); });
+    land = Math.max(land, d + PUSH);
+  }
+  seen.log = h.log.length;
+  const over = h.phase === 'done', closed = h.street !== seen.street || (over && !seen.over);
+  seen.street = h.street; seen.over = over;
+  if (!closed) return 0;
+  // the round is over: a bet nobody called goes back to its player, the rest is pushed to the middle
+  const back = h.refunds.slice(seen.back); seen.back = h.refunds.length;
+  for (const r of back) seen.due[r.seat] += r.amount;
+  if (land === from && !seen.bets.some(b => b > 0)) { seen.sides = over ? h.pots : E.pots(h, true); return 0; }
+  if (land > from) land += 60;
+  later(land, () => {
+    for (const r of back) {
+      seen.bets[r.seat] -= r.amount;
+      slide(pile(r.amount, PLACE.cw), [betAt(r.seat), [...plateAt(r.seat), .9]], GATHER, 0, () => { seen.due[r.seat] = 0; writeStack(r.seat); });
+    }
+    const go = seen.bets.map((b, i) => [b, i]).filter(([b]) => b > 0), all = go.reduce((a, [b]) => a + b, 0);
+    if (go.length) play('chip', .35);
+    seen.bets = seen.bets.map(() => 0); seen.air = all;
+    go.forEach(([b, i]) => slide(pile(b, PLACE.cw), [betAt(i), [...potAt(), PLACE.pw / PLACE.cw]], GATHER, 0));
+    layBets();
+    later(GATHER, () => { seen.pot += all; seen.air = 0; seen.sides = over ? h.pots : E.pots(h, true); drawPot(); if (all) bump($('pot')); });
+  });
+  return land + GATHER;
+}
+function writeStack(i) {
+  const e = seatNode(i).querySelector('.stk'), s = fmt(shownStack(i));
+  if (e.dataset.cu) return;
+  e.textContent = e.dataset.full = s; fitVal(e);
+  if (i === 0) { const v = $('vCredit'); v.textContent = v.dataset.full = s; fitVal(v); }
 }
 function bump(el) {
-  el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
-  setTimeout(() => el.classList.remove('bump'), 400);
-}
-// a fold: the cards slide towards the middle and are gone
-function muck(i) {
-  if (!motion() || i === 0) return;
-  const [px, py] = mid($('pot'));
-  for (const s of seatNode(i).querySelectorAll('.hole .slot')) {
-    const r = s.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-    fly(sprite('cardfx', x, y, r.width, r.height), (px - x) * .55, (py - y) * .55, { duration: 380 }, .6);
-  }
-}
-// what just happened at seat i, shown as motion
-function actionMotion() {
-  const h = H(), e = h && h.log[h.log.length - 1];
-  if (!e) return;
-  if (e.type === 'fold') muck(e.seat);
-  else if (e.amount > 0) chips(e.seat, e.amount);
-}
-// the pot goes to the winners, and their stacks count up to the new total
-function payoutMotion(h) {
   if (!motion()) return;
-  h.pots.forEach((p, k) => p.winners.forEach(w => chips(w, p.shares[w], true, 250 + k * 300)));
-  h.results.forEach((r, i) => {
-    if (!r || r.won <= 0) return;
-    countUp(seatNode(i).querySelector('.stk'), T().seats[i].stack - r.won, T().seats[i].stack, 600);
-    if (i === 0) countUp($('vCredit'), T().seats[0].stack - r.won, T().seats[0].stack, 600);
+  const pot = el.id === 'pot', e = pot ? el : el.firstElementChild; if (!e) return;   // (an animation of its own starts again without the page being laid out in between)
+  e.animate(pot ? [{ transform: 'none' }, { transform: 'scale(1.14)', boxShadow: '0 0 18px #f5c45199', offset: .45 }, { transform: 'none' }] : [{ transform: 'none' }, { transform: 'scale(1.06,.9)', offset: .4 }, { transform: 'none' }], { duration: pot ? 350 : 300, easing: 'ease-out' });
+}
+// ---- cards that leave: folded ones go to a pile beside the pot (or, where there is no room for one, behind the dealer's plate)
+const here = r => { const t = $('table').getBoundingClientRect(); return [r.left - t.left + r.width / 2, r.top - t.top + r.height / 2]; };
+const muckAt = () => PLACE.muck ? [PLACE.muck.x, PLACE.muck.y] : plateAt(H() ? H().button : 0);
+function layMuck(n) {
+  const m = $('muck'), k = PLACE && PLACE.muck ? Math.min(5, Math.ceil(n / 2)) : 0;
+  while (m.children.length > k) m.lastChild.remove();
+  while (m.children.length < k) { const i = document.createElement('i'), j = m.children.length; i.style.transform = `translate(${[0, 1.5, -1, .5, -1.5][j]}px,${-j * 1.2}px) rotate(${[-8, 9, -3, 14, -13][j]}deg)`; m.append(i); }
+}
+function muck(i) {
+  if (!motion() || !PLACE || !PLACE.bet) return;
+  const to = muckAt();
+  // you put down your cards: they stay readable, pale and a little lower; what goes to the pile are their backs
+  if (i === 0) seatNode(0).querySelector('.hole').animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-7%)', opacity: 1, offset: .3 }, {}], { duration: 420, easing: 'ease-in-out' });
+  [...seatNode(i).querySelectorAll('.hole .slot')].forEach((s, k) => {
+    const r = s.getBoundingClientRect(), e = document.createElement('i'); e.className = 'cardfx'; e.style.width = r.width + 'px'; e.style.height = r.height + 'px';
+    slide(e, [here(r), [...to, PLACE.mw / r.width, k ? 172 : -188]], 420, k * 50 + (i ? 0 : 120), k ? () => { seen.folded++; layMuck(seen.folded * 2); } : null);
   });
 }
+// a new hand: every card still on the table goes to the new dealer, who deals from there. Called before the state changes; gives back the second half
+function takeCards() {
+  if (!motion() || !PLACE || !PLACE.bet || $('seats').children.length !== PLACE.seats.length) return null;
+  const out = [];
+  for (const s of document.querySelectorAll('#board .slot, .seat:not(.folded) .hole .slot, .seat.hero.folded .hole .slot')) {
+    const r = s.getBoundingClientRect(), c = s.cloneNode(true); if (!r.width) continue;
+    c.className = 'slot' + (s.classList.contains('down') ? ' down' : '') + (s.classList.contains('red') ? ' red' : '') + (s.classList.contains('court') ? ' court' : ''); c.removeAttribute('role'); c.removeAttribute('aria-label');
+    c.style.setProperty('--w', r.width + 'px'); c.style.setProperty('--i', 0); out.push([c, here(r), r.width]);
+  }
+  for (const s of $('muck').children) { const r = s.getBoundingClientRect(), c = document.createElement('i'); c.className = 'cardfx'; c.style.width = PLACE.mw + 'px'; c.style.height = PLACE.mw * 1.4 + 'px'; out.push([c, here(r), PLACE.mw]); }
+  if (!out.length) return null;
+  return button => { const to = plateAt(button); for (const [e, p, w] of out) slide(e, [p, [...to, PLACE.mw / w, 90]], 260, 0, null, true); };
+}
+// ---- players come and go
+const outward = i => { const s = PLACE.seats[i], k = s.x < PLACE.w * .4 ? -1 : s.x > PLACE.w * .6 ? 1 : 0; return [k * PLACE.sW * 1.3, k ? 0 : -PLACE.sH * 1.1]; };
+// someone out of chips goes, away from the table; faceOnly: the plate stays and says which place they took
+function leave(i, faceOnly) {
+  if (!motion() || !PLACE || !PLACE.seats[i]) return;
+  const c = seatNode(i).cloneNode(true), [dx, dy] = outward(i); c.removeAttribute('data-seat'); c.classList.add('going'); c.classList.remove('gone'); if (faceOnly) c.classList.add('faceonly');
+  c.querySelector('.hole').replaceChildren(); c.querySelector('.tag').remove(); c.querySelector('.mk').remove(); $('chips').append(c);
+  c.animate([{ transform: 'translate(-50%,-50%)', opacity: 1 }, { opacity: 1, offset: .5 }, { transform: `translate(-50%,-50%) translate(${dx}px,${dy}px)`, opacity: 0 }], { duration: 460, easing: 'cubic-bezier(.5,0,.8,.6)', fill: 'both' });
+  setTimeout(() => c.remove(), 480);
+}
+function arrive(i) {
+  if (!motion() || !PLACE || !PLACE.seats[i]) return;
+  const [dx, dy] = outward(i);
+  seatNode(i).animate([{ transform: `translate(-50%,-50%) translate(${dx}px,${dy}px)`, opacity: 0 }, { opacity: 1, offset: .5 }, { transform: 'translate(-50%,-50%)', opacity: 1 }], { duration: 440, delay: 260, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'backwards' });
+}
+let dealLead = 0;   // how long the table needs before the first card: cards swept up, a player gone and a new one seated
+// ---- the end of a hand: the pot goes in front of the winners, who then take it in; their stacks count up as it arrives
+function payoutMotion(h) {
+  if (!motion() || !PLACE || !PLACE.bet) { paying = false; settleChips(); drawPot(); return 0; }
+  let end = 0;
+  const first = [];
+  h.pots.forEach((p, k) => { const at = 200 + k * 420, last = k === h.pots.length - 1;
+    later(at, () => {
+      seen.pot = Math.max(0, seen.pot - p.amount); seen.sides = last ? [] : h.pots.slice(k + 1); play('chip', .4);
+      if (last) { paying = false; $('vPot').textContent = $('vPot').dataset.full = fmt(0); }
+      p.winners.forEach(w => slide(pile(p.shares[w], PLACE.pw), [potAt(), betAt(w), betAt(w), plateAt(w)], 1150, 0));
+      drawPot();
+    });
+    p.winners.forEach(w => { if (first[w] == null) first[w] = at; }); end = at + 1150; });
+  h.results.forEach((r, i) => {
+    if (!r || r.won <= 0) return;
+    const to = T().seats[i].stack, from = to - r.won, at = first[i] + 760;
+    countUp(seatNode(i).querySelector('.stk'), from, to, at);
+    if (i === 0) countUp($('vCredit'), from, to, at);
+  });
+  // who buys back in gets chips from outside
+  if (sngMode()) for (const o of S.sng.lastRebuy) { const [dx, dy] = outward(o.seat), [x, y] = plateAt(o.seat);
+    slide(pile(SNG.chips, PLACE.pw), [[x + dx, y + dy], [x, y]], 520, end); countUp(seatNode(o.seat).querySelector('.stk'), 0, SNG.chips, end + 420); }
+  return end;
+}
+// a number that counts: the letters change, the text itself stays. A new text each time (textContent) made the browser go through the page's
+// style rules for every number, the largest part of the work on the finish screen
+function setNum(el, s) { const t = el.firstChild; if (t && t.nodeType === 3 && el.childNodes.length === 1) { if (t.data !== s) t.data = s; } else el.textContent = s; }
 function countUp(el, from, to, delay) {
-  const token = String(Math.random()), put = c => { const s = el.dataset.now = fmt(c); el.textContent = el.dataset.brief ? brief(s) : s; };
+  const token = String(Math.random()), put = c => { const s = el.dataset.now = fmt(c); setNum(el, el.dataset.brief ? brief(s) : s); };
   el.dataset.cu = token;
   const steps = 14;
   for (let k = 0; k <= steps; k++) setTimeout(() => {
@@ -516,7 +770,8 @@ function popTag(tag) {
 }
 
 // Bring the table in line with the state. New cards are dealt one after another; returns how long that takes in ms.
-function renderTable(anim) {
+// `later`: the chips are already following (or landed): they are left alone
+function renderTable(anim, later = false) {
   const t = T(), h = t.hand, sp = anim && !RM.matches && !fast;
   buildSeats();
   const no = h ? h.no : 0, n = t.seats.length;
@@ -530,7 +785,7 @@ function renderTable(anim) {
     codes.forEach((code, k) => {
       const s = box.children[k];
       if (!s) { const ns = slotEl(code, k); box.append(ns); holeNew.push({ s: ns, k, i }); }
-      else if (s.dataset.code !== code) { if (s.dataset.code === '' && code) flips.push({ s, code }); else { const ns = slotEl(code, k); s.replaceWith(ns); } }
+      else if (s.dataset.code !== code) { if (s.dataset.code === '' && code) flips.push({ s, code, i }); else { const ns = slotEl(code, k); s.replaceWith(ns); } }
     });
     while (box.children.length > codes.length) box.lastChild.remove();
   });
@@ -546,15 +801,24 @@ function renderTable(anim) {
   // order: hole cards round by round from the left of the button, then hands turned up, then the board street by street
   const from = i => h ? (i - h.button - 1 + n) % n : i;
   holeNew.sort((a, b) => a.k - b.k || from(a.i) - from(b.i));
-  let tm = 0;
-  const tbR = $('table').getBoundingClientRect(), ox = tbR.left + tbR.width / 2, oy = tbR.top + tbR.height * 0.4;
+  const fresh = holeNew.length > 0, chipsIn = later ? 0 : chipsFollow(anim, fresh ? dealLead : 0);
+  let tm = fresh && sp ? dealLead : 0; dealLead = 0;
+  // cards come from the dealer: the deck rises behind the dealer's plate while cards are given out
+  const dealer = h ? seatNode(h.button) : null, tbR = $('table').getBoundingClientRect(), D = PLACE && h ? PLACE.seats[h.button] : { x: 0, top: 0 }, dw = parseFloat($('table').style.getPropertyValue('--sc'));
+  const ox = tbR.left + D.x, oy = tbR.top + D.top + dw * .5, holdDeck = (at, until) => {
+    if (!sp || !dealer) return;
+    const e = document.createElement('i'), ms = until - at + 240; e.className = 'deck'; dealer.append(e);
+    e.animate([{ transform: 'translate(-50%,45%)' }, { transform: 'translate(-50%,0)', offset: 120 / ms }, { transform: 'translate(-50%,0)', offset: 1 - 120 / ms }, { transform: 'translate(-50%,45%)' }], { duration: ms, delay: Math.max(0, at - 120), fill: 'both' });
+    setTimeout(() => e.remove(), Math.max(0, at - 120) + ms);
+  };
   let flipEnd = 0;
   // faceUp: the card lands face down and turns over (your cards, the board)
+  const at0 = new Map(sp ? [...holeNew, ...flips].map(o => [o.s, o.s.getBoundingClientRect()]) : []);   // all places read at once, then all cards sent
   const dealIn = (s, gap, faceUp) => {
     if (!sp) return;
-    const r = s.getBoundingClientRect();
+    const r = at0.get(s) || s.getBoundingClientRect();
     s.style.setProperty('--fx', (ox - r.left - r.width / 2) + 'px'); s.style.setProperty('--fy', (oy - r.top - r.height / 2) + 'px');
-    s.style.setProperty('--d', tm + 'ms');
+    s.style.setProperty('--d', tm + 'ms'); s.style.setProperty('--fs', (dw / r.width).toFixed(3));
     s.classList.add('in');
     setTimeout(cardSound, tm + 120);
     setTimeout(() => s.classList.remove('in'), tm + 450);   // even if the page runs animations late
@@ -568,25 +832,31 @@ function renderTable(anim) {
     }
     tm += gap;
   };
-  for (const o of holeNew) dealIn(o.s, holeNew.length > 4 ? 70 : 110, o.i === 0);
+  { const at = tm; for (const o of holeNew) dealIn(o.s, holeNew.length > 4 ? 70 : 110, o.i === 0); if (holeNew.length) holdDeck(at, tm); }
+  if (sp) tm = Math.max(tm, chipsIn);   // the bets are in the middle first
   if (flips.length) {
-    if (sp) { tm += 150; const at = tm; setTimeout(() => { for (const f of flips) flip(f.s, f.code); play('card2', .6); }, at); tm += 520; }
-    else for (const f of flips) flip(f.s, f.code);
+    // the showdown goes round the table from the left of the button, one player after the other
+    if (sp) {
+      const order = [...new Set(flips.map(f => f.i))].sort((a, b) => from(a) - from(b)), step = Math.min(340, 1500 / order.length); tm += 150;
+      order.forEach((i, k) => setTimeout(() => { for (const f of flips) if (f.i === i) flip(f.s, f.code); play(k % 2 ? 'card1' : 'card2', .6); }, tm + k * step));
+      tm += step * (order.length - 1) + 520;
+    } else for (const f of flips) flip(f.s, f.code);
   }
-  let street = -1;
+  let street = -1, lifted = -1;
   for (const o of boardNew) {
     const g = o.k < 3 ? 0 : o.k;          // flop, turn, river
     if (street >= 0 && g !== street && sp) tm += 650;   // an all-in run-out: a beat between streets
     street = g;
+    if (g !== lifted) { lifted = g; holdDeck(tm, tm + (g ? 140 : 420)); }
     dealIn(o.s, 140, true);
   }
-  return sp ? Math.max(flipEnd, tm + (boardNew.length || holeNew.length || flips.length ? 260 : 0)) : 0;
+  return sp ? Math.max(flipEnd, chipsIn, tm + (boardNew.length || holeNew.length || flips.length ? 260 : 0)) : 0;
 }
 
 const SHORT = n => n ? n.split(',')[0] : '';
 function refreshSeats() {
   if (holding && dueAll) dueTags = true;
-  const tags = [];
+  const tags = [], moved = markRects();
   const t = T(), h = t.hand, done = h && h.phase === 'done', final = done && !revealing;
   t.seats.forEach((seat, i) => {
     const el = seatNode(i), p = h && h.players[i], r = final && h.results[i];
@@ -595,10 +865,10 @@ function refreshSeats() {
     if (seat.bot) { const lv = document.createElement('span'), on = (E.SKILLS[seat.skill] || E.SKILLS.regular).pips; lv.className = 'lv'; lv.setAttribute('aria-hidden', 'true'); lv.style.setProperty('--hue', hueOf(seat.name)); lv.innerHTML = [1, 2, 3].map(k => `<i${k <= on ? ' class="on"' : ''}></i>`).join(''); nm.append(lv); }
     el.title = seat.bot ? `${seat.name}: ${(E.STYLES[seat.style] || E.STYLES.solid).label} player, ${(E.SKILLS[seat.skill] || E.SKILLS.regular).label}` : 'You';
     if (i) paintFace(i);
-    const won = done && h.results[i] ? h.results[i].won : 0;
     const stk = el.querySelector('.stk');
     delete stk.dataset.cu;
-    stk.textContent = stk.dataset.full = fmt(seat.stack - (revealing ? won : 0));
+    stk.textContent = stk.dataset.full = fmt(shownStack(i));
+    el.classList.toggle('gone', !!(i && seat.out && h && !p));
     el.classList.toggle('toact', !!(h && h.phase === 'betting' && h.toAct === i));
     el.classList.toggle('folded', !!(p && p.folded));
     el.classList.toggle('away', !p && !!h);
@@ -620,8 +890,9 @@ function refreshSeats() {
     if (btn === i) marks.push('<i class="d" title="Dealer button">D</i>');
     if (h && h.sb === i) marks.push('<i class="sb" title="Small blind">SB</i>');
     if (h && h.bb === i) marks.push('<i class="bb" title="Big blind">BB</i>');
-    el.querySelector('.mk').innerHTML = marks.join('');
+    const mk = el.querySelector('.mk'), html = marks.join(''); if (mk._html !== html) mk.innerHTML = mk._html = html;
   });
+  if (moved) slideMarks(moved);
   tags.forEach(fitVal);
   // showdown: light up the five cards that won the main pot; the rest of those hands and the board dim
   const lit = new Set(), winners = new Set();
@@ -633,13 +904,23 @@ function refreshSeats() {
   };
   for (const s of $('board').querySelectorAll('.slot')) mark(s, true);
   t.seats.forEach((_, i) => { for (const s of seatNode(i).querySelectorAll('.hole .slot')) mark(s, winners.has(i)); });
-  // pot
-  if (h) {
-    const total = done ? h.pots.reduce((a, p) => a + p.amount, 0) : E.potTotal(h);
-    $('pot').textContent = (done && !revealing ? 'Pot ' : 'Pot ') + fmt(total);
-    const ps = done ? h.pots : E.pots(h, true);
-    setPots(ps);
-  } else { $('pot').textContent = ''; setPots([]); }
+  drawPot();
+}
+// the dealer button and the blind buttons are handed on: with a new hand they slide to the next seats
+let marksNo = -1;
+function markRects() {
+  const h = H(), no = h ? h.no : 0; if (no === marksNo) return null;
+  marksNo = no; if (!h || !motion()) return null;
+  const out = {}; for (const e of document.querySelectorAll('.mk i')) out[e.className] = here(e.getBoundingClientRect());
+  return out;
+}
+function slideMarks(from) {
+  for (const [e, b] of [...document.querySelectorAll('.mk i')].map(e => [e, here(e.getBoundingClientRect())])) {
+    const a = from[e.className] || [PLACE.w / 2, PLACE.h / 2], seat = e.closest('.seat');
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 2) continue;
+    seat.style.zIndex = 3; setTimeout(() => { seat.style.zIndex = ''; }, 540);
+    e.animate([{ transform: `translate(${a[0] - b[0]}px,${a[1] - b[1]}px)` }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' });
+  }
 }
 
 // ---------- text ----------
@@ -675,6 +956,7 @@ function hold(fn) { holding++; try { return fn(); } finally { if (holding === 1)
 function fitNow() {
   if (!dueAll && !dueMsg && !dueTags && !due.size) return;
   const h = holding, all = dueAll, tags = dueTags, bs = [...due]; holding = 0; dueAll = dueMsg = dueTags = false; due.clear();
+  fitMany(bs.filter(b => b.isConnected && b.id !== 'sidepots'));
   for (const b of bs) if (b.isConnected) b.id === 'sidepots' ? fitPots() : fitVal(b);
   if (all) fitAll(); else fitMsg();
   // the seats were written again after that: their all-in tags show the amount again
@@ -684,12 +966,14 @@ function fitNow() {
 }
 // the largest size, in half pixels down from the one in the style sheet, at which the text fits: a guess first, then its neighbours
 function shrink(b, base, min, most, over, ratio) {
-  const N = Math.min(most, Math.max(0, Math.ceil((base - min) * 2))), set = n => { b.style.fontSize = base - n / 2 + 'px'; };
+  const N = Math.min(most, Math.max(0, Math.ceil((base - min) * 2))), set = n => { b.style.fontSize = (base - n / 2) / TZ + 'px'; };
   if (!N || !over()) return;
   let n = clamp(Math.ceil((base - base * ratio()) * 2), 1, N); set(n);
   if (over()) { while (n < N) { set(++n); if (!over()) break; } }
   else while (n > 1) { set(n - 1); if (over()) { set(n); break; } n--; }
 }
+// an open window stops the pictures behind it (a class, not :has(): see app.css)
+for (const d of document.querySelectorAll('dialog')) new MutationObserver(() => document.documentElement.classList.toggle('dlg', !!document.querySelector('dialog[open]'))).observe(d, { attributes: true, attributeFilter: ['open'] });
 function fitMsg() {
   if (holding) { dueMsg = true; return; }
   const m = $('msg'), s = m.firstElementChild, key = fitKey(s) + '|' + m.className;
@@ -699,7 +983,7 @@ function fitMsg() {
     s.textContent = text; s.style.fontSize = '';
     let fs = parseFloat(getComputedStyle(s).fontSize), k = 0;
     const min = text === msgTexts[msgTexts.length - 1] ? 9 : 10;
-    while (over() && fs > min && k++ < 40) { fs -= .5; s.style.fontSize = fs + 'px'; }   // (it wraps, so no guess)
+    while (over() && fs > min && k++ < 40) { fs -= .5; s.style.fontSize = fs / TZ + 'px'; }   // (it wraps, so no guess)
     if (!over()) break;
   }
   fitted(s, key);
@@ -713,7 +997,8 @@ function fitVal(b) {
   if (holding) { due.add(b); return; }
   const key = fitKey(b);
   if (isFitted(b, key)) return;
-  const over = () => b.scrollWidth > b.clientWidth + .5, size = min => { b.style.fontSize = ''; shrink(b, parseFloat(getComputedStyle(b).fontSize), min, 60, over, () => b.clientWidth / b.scrollWidth); };
+  const actBox = b.parentElement.matches('.act') ? b.parentElement : null;
+  const over = () => b.scrollWidth > b.clientWidth + .5 || (!!actBox && b.offsetHeight > actBox.clientHeight - 6), size = min => { b.style.fontSize = ''; shrink(b, parseFloat(getComputedStyle(b).fontSize), min, 60, over, () => Math.min(b.clientWidth / b.scrollWidth, actBox ? (actBox.clientHeight - 6) / b.offsetHeight : 1)); };
   // an amount that may be said in few letters (dataset.full: the whole text) keeps all its digits while they can be read
   const full = b.textContent !== 'All-in' && b.dataset.full, few = full ? brief(full) : full;
   if (full && few !== full) {
@@ -755,6 +1040,14 @@ function fitPots() {
     if (!over()) break;
   }
 }
+// most texts fit at their full size: all of those are measured in one go (all written first, then all read), so the browser lays out the page once,
+// not once for each. What does not fit is left for fitVal
+function fitMany(list) {
+  const todo = list.filter(b => !b.dataset.brief && !b.dataset.cu && !(b.dataset.full && brief(b.dataset.full) !== b.dataset.full)).map(b => [b, fitKey(b)]).filter(([b, k]) => !isFitted(b, k));
+  for (const [b] of todo) { b.style.fontSize = ''; if (b.parentElement.matches('.act')) b.style.whiteSpace = ''; }
+  const fit = todo.filter(([b]) => b.scrollWidth <= b.clientWidth + .5 && (!b.parentElement.matches('.act') || b.offsetHeight <= b.parentElement.clientHeight - 6));
+  for (const [b, k] of fit) fitted(b, k);
+}
 function fitAll() {
   if (holding) { dueAll = true; dueTags = false; return; }
   for (const id of ['vCredit', 'vPot', 'vRes']) fitVal($(id));
@@ -762,14 +1055,15 @@ function fitAll() {
   { const l = $('lRes'); if (/^(Position|Place) \/ left$/.test(l.textContent)) l.textContent = l.clientWidth < 80 ? 'Place / left' : 'Position / left'; }
   // an all-in tag with no room for the amount says just "All-in"
   for (const b of document.querySelectorAll('.tag.allin')) if (b.textContent !== b.dataset.full && !isFitted(b, fitKey(b))) b.textContent = b.dataset.full;
-  for (const b of document.querySelectorAll('.stk, .nm, .tag.on, .act span')) fitVal(b);
+  const texts = [...document.querySelectorAll('.stk, .nm, .tag.on, .act span')]; fitMany(texts);
+  for (const b of texts) fitVal(b);
   for (const b of document.querySelectorAll('.tag.allin')) if (b.scrollWidth > b.clientWidth + .5 && /^All-in /.test(b.textContent)) { b.textContent = 'All-in'; fitVal(b); }
   // the three labels share one size, the smallest that fits
   const labs = [...document.querySelectorAll('#panel small')];
   if (!labs.every(l => isFitted(l, fitKey(l)))) {
     for (const l of labs) { FITTED.delete(l); fitVal(l); }
     const ls = Math.min(...labs.map(l => parseFloat(getComputedStyle(l).fontSize)));
-    for (const l of labs) { l.style.fontSize = ls + 'px'; fitted(l, fitKey(l)); }
+    for (const l of labs) { l.style.fontSize = ls / TZ + 'px'; fitted(l, fitKey(l)); }
   }
   // the blinds line under the pot keeps clear of the seats beside it (with their dealer and blind markers): it gets smaller instead
   const lv = $('level');
@@ -805,7 +1099,7 @@ function resultText(h) {
   return h.pots.map((p, k) => {
     const label = h.pots.length === 1 ? '' : k === 0 ? 'Main pot: ' : `Side pot${h.pots.length > 2 ? ' ' + k : ''}: `;
     if (p.winners.length === 1) return `${label}${verb(p.winners[0], 'win', 'wins')} ${fmt(p.amount)} with ${p.hand}`;
-    return `${label}${label ? 'split' : 'Split pot'} ${fmt(p.amount)}: ${p.winners.map(w => `${who(w)} ${fmt(p.shares[w])}`).join(', ')} with ${p.hand}`;
+    return `${label}${label ? 'split' : 'Split pot'} ${fmt(p.amount)}: ${p.winners.map(w => `${who(w)}\u00a0${fmt(p.shares[w])}`).join(', ')} with ${p.hand}`;
   }).join(' \u00b7 ');
 }
 // the same result in fewer words, for a hand with many pots: first each winner's pots added up, then only the main pot and the rest
@@ -825,6 +1119,18 @@ function shortResults(h) {
 function setResult(h, tone, tail = '', shortTail = tail, ending = '') {
   const end = s => s ? ' \u00b7 ' + s : '', short = shortResults(h);
   setMsg(resultText(h) + end(tail), tone, [...short.map(s => s + end(tail)), ...(shortTail !== tail ? [resultText(h), ...short].map(s => s + end(shortTail)) : []), ...(ending ? [ending] : [])]);
+}
+// several notes are said one after the other, each long enough to read, not all together in tiny letters
+let noteT = null;
+function say(notes) {
+  clearTimeout(noteT);
+  if (fast || notes.length < 2) { note = notes.join(' \u00b7 '); return; }
+  const next = k => {
+    note = notes[k] || '';
+    noteT = setTimeout(() => { if (note !== notes[k]) return; next(k + 1); message(); }, 2400);   // a note that something else has replaced ends the row
+    if (k === notes.length - 1) clearTimeout(noteT);
+  };
+  next(0);
 }
 const outCount = n => `${n} players are out`;
 function message() {
@@ -902,6 +1208,23 @@ function togglePre(btn) {
   note = '';
   renderControls(); message();
 }
+// a button's words: with an amount, the action on one line and the amount under it, so both stay large
+function actText(id, s) {
+  const sp = $(id).firstElementChild; if (sp.textContent === s) return;
+  const m = /^(.*) ([\d.,]+)$/.exec(s);
+  if (m) sp.innerHTML = `<i>${m[1]}</i> <i>${m[2]}</i>`; else sp.textContent = s;
+  fitVal(sp);
+}
+// a line made of parts: it breaks only between them, and the dot stays at the end of its line
+const parts = (el, ...a) => { a = a.filter(Boolean); el.innerHTML = a.map((x, k) => `<span class="seg">${x.replace(/&/g, '&amp;')}${k < a.length - 1 ? ' \u00b7' : ''}</span>`).join(' '); };
+// the blind level on screen: the one of the hand being played or just finished; it changes with the next deal, as the blinds do
+function levelNow() {
+  const m = mttMode() ? S.mtt : null, g = m || S.sng, h = g.table.hand, per = m ? g.per : perOf(g), top = (m ? MTT.LEVELS : SNG.levels).length - 1;
+  const k = Math.min(top, Math.floor(Math.max(0, h ? g.hands - 1 : g.hands) / per)), last = k === top;
+  const after = (k + 1) * per - g.hands, live = !!h && h.phase === 'betting' || revealing, left = after + (live ? 1 : 0);   // hands at these blinds still to be dealt; and with the one being played
+  return { k, last, b: (m ? mBlinds : blindsAt)(k), tag: `Level ${k + 1} \u00b7 ` + (last ? 'final level' : left < 1 ? 'blinds go up next hand' : left === 1 && live ? 'last hand at these blinds' : `${left} hand${left > 1 ? 's' : ''} left at these blinds`),
+    up: last ? '' : after < 1 ? 'Blinds go up next hand' : `Blinds go up in ${after} hand${after > 1 ? 's' : ''}` };
+}
 function renderControls() {
   const t = T(), h = t.hand, betting = !!(h && h.phase === 'betting');
   const g = sngMode() ? S.sng : null, m = mttMode() ? S.mtt : null, buy = m ? S.mttBuyIn : S.sngBuyIn;
@@ -930,7 +1253,7 @@ function renderControls() {
     if (v) { b.disabled = false; b.setAttribute('aria-pressed', String(!!preAct && preAct.kind === k)); } else b.removeAttribute('aria-pressed');
   }
   $('amt').disabled = !mine || !L.canRaise;
-  const setLbl = (id, s) => { const sp = $(id).firstElementChild; if (sp.textContent !== s) { sp.textContent = s; fitVal(sp); } };
+  const setLbl = actText;
   if (L) {
     const key = h.no + ':' + h.log.length;
     if (key !== amtKey) { amtKey = key; amt = L.minTo; }
@@ -957,62 +1280,57 @@ function renderControls() {
   let info;
   let levelTag = '';
   if (m && m.state === 'running') {
-    const k = betting ? mLevelNow(m) : mLevel(m), b = mBlinds(k), left = mLeft(m), last = k === MTT.LEVELS.length - 1;
+    const { k, b, tag, up } = levelNow(), left = mLeft(m);
     info = [(k ? '' : `Tournament${dot}`) + `Level ${k + 1}`, `Blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`];
-    const leftHere = (k + 1) * m.per - m.hands + (betting ? 1 : 0), nextIn = last ? 0 : (mLevel(m) + 1) * m.per - m.hands;
-    levelTag = `Level ${k + 1}${dot}` + (last ? 'final level' : leftHere <= 1 ? 'last hand at these blinds' : `${leftHere} hands left at these blinds`);
-    $('dealAsk').textContent = `${nextIn ? `Blinds up in ${nextIn} hand${nextIn > 1 ? 's' : ''}${dot}` : ''}${num(left)} of ${num(m.entries)} left${dot}`
-      + (m.final ? 'final table' : `you are ${ord(mRank(m))} in chips${dot}${num(mPaid(m))} paid`);
+    levelTag = tag;
+    if (revealing) $('dealAsk').textContent = '';   // who is out is not said before the cards show it
+    else parts($('dealAsk'), up, `${num(left)} of ${num(m.entries)} left`, m.final ? 'final table' : `you are ${ord(mRank(m))} in chips`, m.final ? '' : `${num(mPaid(m))} paid`);
     dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; fitVal(dl);
   } else if (m) {
     const P = MTT.payouts(S.mttField, S.mttBuyIn);
     info = [`Tournament${dot}${num(S.mttField)} players${dot}${S.mttSize}-max`, `Buy-in ${fmt(S.mttBuyIn)}${dot}blinds up every ${S.mttPer} hands`];
-    $('dealAsk').textContent = (m.state === 'done' ? `You finished ${ord(m.place)} of ${num(m.entries)}${m.prize ? ': won ' + fmt(m.prize) : ''}${dot}next: ` : '')
-      + `${num(S.mttField)} players, ${num(P.paid)} paid, 1st wins ${fmt(P.per[0])}`;
+    parts($('dealAsk'), m.state === 'done' && !revealing ? `You finished ${ord(m.place)} of ${num(m.entries)}${m.prize ? ': won ' + fmt(m.prize) : ''}` : '', `${m.state === 'done' ? 'next: ' : ''}${num(S.mttField)} players, ${num(P.paid)} paid`, `1st wins ${fmt(P.per[0])}`);
     dl.textContent = m.state === 'done' ? `PLAY AGAIN \u00b7 ${fmt(S.mttBuyIn)}` : `REGISTER ${fmt(S.mttBuyIn)}`; fitVal(dl);
     dl.title = `Pay ${fmt(S.mttBuyIn)} of your credit and start (Space)`;
   } else if (!g) { const st = stake(); info = [`Cash game${dot}${sizeName(t.seats.length)}`, `Blinds ${fmt(st.sb)} / ${fmt(st.bb)}`]; $('dealAsk').textContent = ''; dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; fitVal(dl); }
   else if (g.state === 'running') {
-    // the level that is playing now, or (between hands) the one the next hand uses
-    const k = h && h.phase === 'betting' ? Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / perOf(g))) : levelNo(g);
-    const b = blindsAt(k), left = t.seats.filter(E.canPlay).length;
+    const { k, b, tag, up } = levelNow(), left = t.seats.filter(E.canPlay).length;
     info = [(k ? '' : `Sit & Go${dot}`) + `Level ${k + 1}`, `Blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`];
-    const nextIn = levelNo(g) < SNG.levels.length - 1 ? perOf(g) - g.hands % perOf(g) : 0;
-    // the level tag under the board stays while you play: hands left at this level, counting the one being played
-    const last = k === SNG.levels.length - 1, leftHere = (k + 1) * perOf(g) - g.hands + (h && h.phase === 'betting' ? 1 : 0);
-    levelTag = `Level ${k + 1}${dot}` + (last ? 'final level' : leftHere <= 1 ? 'last hand at these blinds' : `${leftHere} hands left at these blinds`);
-    $('dealAsk').textContent = `${nextIn ? `Blinds up in ${nextIn} hand${nextIn > 1 ? 's' : ''}${dot}` : ''}${left} of ${g.size} left${dot}pool ${fmt(g.buyIn * g.entries)}${rebuyOpen(g) ? dot + 'rebuys open' : ''}`;
+    levelTag = tag;   // the line under the pot stays while you play
+    if (revealing) $('dealAsk').textContent = '';
+    else parts($('dealAsk'), up, `${left} of ${g.size} left`, `pool ${fmt(g.buyIn * g.entries)}`, rebuyOpen(g) ? 'rebuys open' : '');
     dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; fitVal(dl);
   } else {
     const p = prizes(S.sngSize);
     info = [`Sit & Go${dot}${S.sngSize} players`, `Buy-in ${fmt(S.sngBuyIn)}${dot}${S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys'}${dot}blinds up every ${S.sngPer} hands`];
-    $('dealAsk').textContent = (g.state === 'done' ? (g.prize ? `You finished ${ord(g.place)}: won ${fmt(g.prize)} \u00b7 ` : `You finished ${ord(g.place)} of ${g.size} \u00b7 `) : '')
-      + `Sit & Go, ${S.sngSize} players \u00b7 ${S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys'} \u00b7 prizes ${p.map(fmt).join(' / ')}${S.sngRebuys ? ' + rebuys' : ''}`;
+    parts($('dealAsk'), g.state !== 'done' || revealing ? '' : g.prize ? `You finished ${ord(g.place)}: won ${fmt(g.prize)}` : `You finished ${ord(g.place)} of ${g.size}`,
+      `Sit & Go, ${S.sngSize} players`, S.sngRebuys ? 'up to 2 rebuys' : 'no rebuys', `prizes ${p.map(fmt).join(' / ')}${S.sngRebuys ? ' + rebuys' : ''}`);
     dl.textContent = g.state === 'done' ? `PLAY AGAIN \u00b7 ${fmt(S.sngBuyIn)}` : `BUY IN ${fmt(S.sngBuyIn)}`; fitVal(dl);
     dl.title = `Pay ${fmt(S.sngBuyIn)} of your credit and start (Space)`;
   }
   gameInfo = info;
-  $('level').textContent = levelTag;
+  $('level').textContent = levelTag; $('table').classList.toggle('lvl', !!levelTag);
   popGame();
   $('brokeAsk').textContent = g || m ? `The buy-in is ${fmt(buy)} and you have ${fmt(credit())}. Credits are free and have no cash value.` : g ? `The buy-in is ${fmt(S.sngBuyIn)} and you have ${fmt(credit())}. Credits are free and have no cash value.` : 'You are out of credit. Credits are free and have no cash value.';
   // panel
-  const p0 = h && h.players[0], won = h && h.phase === 'done' && h.results[0] ? h.results[0].won : 0;
+  const p0 = h && h.players[0];
   delete $('vCredit').dataset.cu;
-  $('vCredit').textContent = $('vCredit').dataset.full = fmt(t.seats[0].stack - (revealing ? won : 0));
+  $('vCredit').textContent = $('vCredit').dataset.full = fmt(shownStack(0));
   $('lCredit').textContent = g || m ? 'Chips' : 'Credit';
   // in a Sit & Go or tournament the third cell is your place by chips among the players still in, while it runs
   const live = (g || m) && (g || m).state === 'running', over = (g || m) && (g || m).state === 'done';
-  $('lRes').textContent = live ? 'Position / left' : over ? 'You finished' : g || m ? 'Players left' : 'Last hand';
-  $('vPot').textContent = $('vPot').dataset.full = fmt(betting && p0 ? p0.total : 0);
+  if (!revealing || !(g || m)) $('lRes').textContent = live ? 'Position / left' : over ? 'You finished' : g || m ? 'Players left' : 'Last hand';
+  $('vPot').textContent = $('vPot').dataset.full = fmt((betting || revealing || paying) && p0 ? p0.total : 0);   // yours until the pot is won
   const hideRes = betting || revealing || S.lastNet == null;
-  const res = $('vRes');
-  if (m) {
+  const res = $('vRes'), first = (g || m) && (g || m).hands < 2 && (!h || betting || revealing);   // before the first hand is over everyone has the same chips: no place yet
+  if (revealing && (g || m) && / \/ /.test(res.textContent)) { /* your place changes when the cards have shown why */ }
+  else if (m) {
     const n = m.state === 'ready' ? S.mttField : m.entries;
-    res.textContent = live ? `${num(mRank(m))} / ${num(mLeft(m))}` : over && m.place ? ord(m.place) : `${num(m.state === 'ready' ? n : mLeft(m))} / ${num(n)}`; res.className = '';
+    res.textContent = live ? `${first ? '\u2013' : num(mRank(m))} / ${num(leftNow(m))}` : over && m.place ? ord(m.place) : `${num(m.state === 'ready' ? n : leftNow(m))} / ${num(n)}`; res.className = '';
   } else if (g) {
-    const n = g.state === 'ready' ? S.sngSize : g.size, left = g.state === 'ready' ? n : t.seats.filter(st => !st.out && (st.stack > 0 || (g.offer && st === t.seats[0]))).length;
-    const me = t.seats[0].stack, rank = 1 + t.seats.filter((st, i) => i && !st.out && st.stack > me).length;
-    res.textContent = live ? `${rank} / ${left}` : over && g.place ? ord(g.place) : `${left} / ${n}`; res.className = '';
+    const n = g.state === 'ready' ? S.sngSize : g.size, left = g.state === 'ready' ? n : leftNow(g);
+    const me = chipsOf(t, 0), rank = 1 + t.seats.filter((st, i) => i && !st.out && chipsOf(t, i) > me).length;
+    res.textContent = live ? `${first ? '\u2013' : rank} / ${left}` : over && g.place ? ord(g.place) : `${left} / ${n}`; res.className = '';
   } else {
     res.textContent = hideRes ? '\u2014' : sfmt(S.lastNet);
     res.className = hideRes ? '' : S.lastNet > 0 ? 'pos' : S.lastNet < 0 ? 'neg' : '';
@@ -1058,18 +1376,17 @@ function hideToast(atOnce) {
   const el = $('toast');
   clearTimeout(toastTimer); el.style.transitionDuration = atOnce ? '0s' : '.15s'; el.classList.remove('on');   // gone before a card that flies in turns over (340 ms)
 }
-// higher blinds: a little narrower than the five cards, so clear of the seats beside them. The ante goes on a line of its own first, then the text gets smaller,
+// a little narrower than the five cards, so clear of the seats beside them. The ante goes on a line of its own first, then the text gets smaller,
 // and at 9px the amounts get short (2.5M)
 function fitToast(el, level) {
-  const [b, s] = el.children, size = e => parseFloat(getComputedStyle(e).fontSize), room = $('board').offsetWidth - 8, over = () => el.offsetWidth > room;
+  const [b, s] = el.children, size = e => parseFloat(getComputedStyle(e).fontSize), room = $('board').offsetWidth - 8, high = parseFloat($('table').style.getPropertyValue('--th')) || 1e3, over = () => el.offsetWidth > room || el.offsetHeight > high;   // nor does it reach your cards
   b.style.fontSize = s.style.fontSize = '';
-  if (!level || !over()) return;
-  el.classList.add('two');
+  if (!over()) return;
+  if (level && el.offsetWidth > room) el.classList.add('two');
   const big = [size(b), size(s)];
-  b.style.fontSize = '100px'; const scale = size(b) / 100; b.style.fontSize = '';   // Android's text size setting also scales a size set here: that is taken off again
   const smaller = () => {
     const fs = [...big];
-    while (over()) { const k = b.offsetWidth > s.offsetWidth ? 0 : 1; if (fs[k] < 9.5) break; fs[k] -= .5; el.children[k].style.fontSize = fs[k] / scale + 'px'; }
+    while (over()) { const wide = el.offsetWidth > room, k = wide ? (b.offsetWidth > s.offsetWidth ? 0 : 1) : fs[0] / big[0] > fs[1] / big[1] ? 0 : 1; if (fs[k] < 9.5) break; fs[k] -= .5; el.children[k].style.fontSize = fs[k] / TZ + 'px'; }
   };
   smaller();
   if (over()) { b.style.fontSize = s.style.fontSize = ''; for (const i of s.querySelectorAll('i')) i.textContent = brief(i.textContent); smaller(); }   // nine seats on the smallest phone, blinds in the millions
@@ -1085,6 +1402,31 @@ function renderMute() {
   $('soundRow').setAttribute('aria-checked', String(!S.mute));
 }
 
+// ---------- signs of life ----------
+// While the table waits for you, now and then a robot looks round, peeks at its cards or plays with a chip; a winner stacks a few. Which one and
+// what is chance alone (never its cards), so it tells you nothing. Only small things slide or turn; nothing moves under an open window or out of sight
+let lifeT = null;
+const calmTable = () => view === 'table' && !busy && !paying && !document.querySelector('#chips .air') && motion() && !document.hidden && $('finale').hidden && !document.querySelector('dialog[open]') && PLACE && PLACE.bet;
+function life() {
+  clearTimeout(lifeT); lifeT = setTimeout(life, 1100 + Math.random() * 1500);
+  if (!calmTable()) return;
+  const t = T(), h = t.hand, here = t.seats.map((s, i) => i).filter(i => i && !t.seats[i].out && t.seats[i].stack > 0 && seatNode(i)), won = h && h.phase === 'done' ? here.filter(i => h.results[i] && h.results[i].won > 0) : [];
+  if (!here.length) return;
+  const i = won.length && Math.random() < .4 ? won[0] : here[Math.floor(Math.random() * here.length)], el = seatNode(i), av = el.querySelector('.av'), x = Math.random();
+  const free = PLACE.bet[i] && !seen.bets[i], cards = [...el.querySelectorAll('.hole .slot.down')];
+  if (free && (won.includes(i) || x < .3)) {
+    // a chip out from under the plate, a hop, and back
+    const [px, py] = plateAt(i), [bx, by] = betAt(i), qx = px + (bx - px) * .92, qy = py + (by - py) * .92, e = pile(won.includes(i) ? 300 : 500, PLACE.cw);
+    slide(e, [[px, py], [qx, qy], [qx, qy - 6], [qx, qy], [qx, qy - 3], [qx, qy], [px, py]], 1500);
+  } else if (cards.length === 2 && x < .6 && !el.classList.contains('folded')) {
+    cards.forEach((c, k) => c.animate([{ transform: 'none' }, { transform: `translateY(-9%) rotate(${k ? 5 : -4}deg)`, offset: .3 }, { transform: `translateY(-9%) rotate(${k ? 5 : -4}deg)`, offset: .65 }, { transform: 'none' }], { duration: 1100, easing: 'ease-in-out' }));
+  } else {
+    const way = Math.random() < .5 ? -1 : 1;
+    av.animate([{ transform: 'none' }, { transform: `translateX(${way * 3}%) rotate(${way * 5}deg)`, offset: .25 }, { transform: `translateX(${way * 3}%) rotate(${way * 5}deg)`, offset: .7 }, { transform: 'none' }], { duration: 1300, easing: 'ease-in-out' });
+    for (const y of av.querySelectorAll('.bl')) y.animate([{ transform: 'none' }, { transform: `translateX(${way * 6}%)`, offset: .2 }, { transform: `translateX(${way * 6}%)`, offset: .75 }, { transform: 'none' }], { duration: 1300, easing: 'ease-in-out' });
+  }
+}
+
 // ---------- game flow ----------
 function think() {
   if (fast) return 0;
@@ -1095,6 +1437,7 @@ function think() {
 function pump(anim = true) { hold(() => draw(anim)); }
 function draw(anim) {
   clearTimeout(timer); timer = null;
+  paying = false;
   if (!toastRoom()) hideToast(!anim || fast || RM.matches);
   const d = renderTable(anim);
   busy = true;
@@ -1104,8 +1447,8 @@ function draw(anim) {
     const h = H();
     if (h && h.phase === 'betting' && h.toAct !== 0) { refreshSeats(); message(); timer = setTimeout(botTurn, think()); return; }
     busy = false;
-    const ended = revealing; revealing = false;
-    renderTable(false); refreshSeats(); renderControls(); message();
+    const ended = revealing; revealing = false; paying = ended && motion();
+    renderTable(false, true); refreshSeats(); renderControls(); message();
     // your turn has come and you chose ahead: that move is played, if it still means what it said
     if (h && h.phase === 'betting' && h.toAct === 0 && preAct) {
       const L = E.legal(T()), p = preAct; preAct = null;
@@ -1118,13 +1461,14 @@ function draw(anim) {
       }
       note = `The bet changed: your ${preName(p)} is off`; renderControls(); message();
     }
-    if (ended) { fitNow(); payoutMotion(h); }   // the amounts are sized before they count up
+    let paid = 0;
+    if (ended) { fitNow(); paid = payoutMotion(h); }   // the amounts are sized before they count up
     if (ended && h.results[0]) {
       const r = h.results[0];
       if (r.won === 0 && h.players[0] && !h.players[0].folded) play('fall', .6);
       if (r.won > 0 && !finale) play(r.won >= 20000 || (h.pots[0].hand && /flush|Full|Four/i.test(h.pots[0].hand) && h.pots[0].winners.includes(0)) ? 'big' : 'win', .8);
     }
-    if (finale) setTimeout(showFinale, fast || !ended ? 0 : 1300);   // over for you: the finish card, once the chips have gone to the winner
+    if (finale) setTimeout(showFinale, fast || !ended ? 0 : Math.max(1300, paid));   // over for you: the finish card, once the chips have gone to the winner
   });
   if (d > 0) timer = setTimeout(next, d); else if (fast) timer = setTimeout(next, 0); else next();
 }
@@ -1149,7 +1493,6 @@ function botTurn() {
   try { E.act(t, a); } catch { E.act(t, passive(L)); }
   actSound(a, t, seat, .5);
   after();
-  actionMotion();
 }
 // how this visit has gone (since the page opened; not saved). `shown` waits for the cards: the Menu must not give a result away
 const visit = { hands: 0, won: 0, cash: 0 };
@@ -1278,6 +1621,7 @@ function heroLeave() {
   me.out = true; me.place = t.seats.filter(E.canPlay).length + 1;
   g.out.push({ seat: 0, name: 'You', place: me.place });
   finishSng(g);
+  if (finale) finale.left = true;
   g.endedHand = -1;            // the hand's own message is gone: say the result in a note
   note = (g.prize ? `You finished ${ord(g.place)} of ${g.size}: ${fmt(g.prize)} added to your credit` : `You finished ${ord(g.place)} of ${g.size}: no prize (top ${SNG.pay[g.size].length} paid)`);
   save(); pump(false);
@@ -1299,7 +1643,6 @@ function doAct(a) {
   note = '';
   actSound(a, t, 0, .7);
   after();
-  actionMotion();
 }
 function setAmt(x) {
   const t = T(), h = t.hand;
@@ -1308,19 +1651,22 @@ function setAmt(x) {
   if (!L.canRaise) return;
   amt = clamp(Math.round(x), L.minTo, L.maxTo);
   // only what the amount changes: everything else was drawn when your turn came
-  const sp = $('raise').firstElementChild, s = amt === L.maxTo ? `All-in ${fmt(amt)}` : L.isBet ? `Bet ${fmt(amt)}` : `Raise to ${fmt(amt)}`;
+  const s = amt === L.maxTo ? `All-in ${fmt(amt)}` : L.isBet ? `Bet ${fmt(amt)}` : `Raise to ${fmt(amt)}`;
   $('amt').value = amt;
-  if (sp.textContent !== s) { sp.textContent = s; fitVal(sp); }
+  actText('raise', s);
   $('dn').disabled = amt <= L.minTo; $('up').disabled = amt >= L.maxTo;
 }
 function deal() {
   if (busy || inPlay()) return;
-  const notes = [];
+  const notes = [], newcomers = [];
+  let sweep = view === 'table' ? takeCards() : null;
+  const run = sngMode() ? S.sng : mttMode() ? S.mtt : null;
+  if (view === 'table' && run && run.state === 'running') T().seats.forEach((st, i) => { if (i && st.out && !seatNode(i).classList.contains('gone')) leave(i, !(mttMode() && S.mtt.field.st.length)); });
   if (sngMode()) {
     let g = S.sng;
     if (g.state !== 'running') {
       if (credit() < S.sngBuyIn) return;
-      if (g.state === 'done' || !sngMatches(g)) { S.sng = g = newSng(S.sngSize); $('seats').replaceChildren(); }
+      if (g.state === 'done' || !sngMatches(g)) { S.sng = g = newSng(S.sngSize); $('seats').replaceChildren(); sweep = null; }
       S.table.seats[0].stack -= g.buyIn; g.state = 'running';
       notes.push(`Bought in for ${fmt(g.buyIn)}: prize pool ${fmt(g.buyIn * g.entries)}${g.rebuys ? ' plus rebuys' : ''}, your credit is now ${fmt(credit())}`);
     }
@@ -1337,7 +1683,7 @@ function deal() {
     let g = S.mtt;
     if (g.state !== 'running') {
       if (credit() < S.mttBuyIn) return;
-      if (g.state === 'done' || !mttMatches(g)) { S.mtt = g = newMtt(); $('seats').replaceChildren(); }
+      if (g.state === 'done' || !mttMatches(g)) { S.mtt = g = newMtt(); $('seats').replaceChildren(); sweep = null; }
       S.table.seats[0].stack -= g.buyIn; g.state = 'running';
       notes.push(`Registered for ${fmt(g.buyIn)}: ${num(g.entries)} players, prize pool ${fmt(g.buyIn * g.entries)}, your credit is now ${fmt(credit())}`);
     }
@@ -1350,7 +1696,7 @@ function deal() {
       const p = MTT.take(g.field, rng), b = newBot(used, p.stack);
       for (const key of Object.keys(st)) delete st[key];
       Object.assign(st, b, { skill: p.skill });
-      moved.push(st.name);
+      moved.push(st.name); newcomers.push(i);
     });
     g.moved = moved;
     if (moved.length) notes.push(`${list(moved)} ${moved.length > 1 ? 'move' : 'moves'} in from other tables`);
@@ -1368,7 +1714,7 @@ function deal() {
   // cash game: opponents who are out of chips leave; someone new sits down
   const used = new Set(t.seats.map(s => s.name));
   if (!sngMode() && !mttMode()) t.seats.forEach((s, i) => {
-    if (i && s.stack === 0) { const old = s.name, b = newBot(used, stake().stack); Object.assign(s, b); notes.push(`${old} is out of chips: ${s.name} sits down with ${fmt(s.stack)}`); }
+    if (i && s.stack === 0) { const old = s.name, b = newBot(used, stake().stack); leave(i); newcomers.push(i); Object.assign(s, b); notes.push(`${old} is out of chips: ${s.name} sits down with ${fmt(s.stack)}`); }
   });
   const opts = rig ? {} : { deck: E.fairDeck(word) };   // each step of the shuffle has its own secure number
   if (rig) {
@@ -1377,12 +1723,13 @@ function deal() {
     rig = null;
   }
   E.startHand(t, opts);
-  note = notes.join(' \u00b7 ');
+  say(notes);
   play('shuffle', .6);
   save();
+  if (sweep) sweep(t.hand.button);
+  dealLead = newcomers.length ? 560 : sweep ? 170 : 0;
   pump();
-  const h = H();
-  for (const e of h.log) chips(e.seat, e.amount);   // the blinds go in
+  newcomers.forEach(arrive);
 }
 
 // back to 5,000.00 free credits; never while a hand is in play, because your bets are already out of your stack
@@ -1402,7 +1749,7 @@ function renderCreditMenu(confirming = false) {
   const tour = sngMode() || mttMode(), me = tour ? credit() : shownStack(0);
   $('credNow').textContent = fmt(me);
   $('credNote').textContent = cashPlaying
-    ? `Finish the hand first: ${fmt(H().players[0] ? H().players[0].total : 0)} of yours is in the pot.`
+    ? 'Finish the hand first' + (H().players[0] && H().players[0].total ? `: ${fmt(H().players[0].total)} of yours is in the pot.` : '.')
     : `Resetting sets your credit to ${fmt(START)}.` + (tour ? ' Your tournament chips stay as they are.' : " Your opponents' stacks stay as they are.");
   $('credAsk').textContent = `Set your credit from ${fmt(me)} to ${fmt(START)}?`;
 }
@@ -1614,10 +1961,11 @@ const chipStack = n => Array.from({ length: n }, (_, k) => {
   return `<g class="${k === n - 1 ? 'top' : ''}"><path d="M9 ${y}v3a11 3.6 0 0 0 22 0v-3" fill="${c}"/><path d="M9 ${y}v3a11 3.6 0 0 0 22 0v-3" fill="#0004"/>`
     + `<ellipse cx="20" cy="${y}" rx="11" ry="3.6" fill="${c}"/><ellipse cx="20" cy="${y}" rx="8.6" ry="2.6" fill="none" stroke="#fff" stroke-width="1.1" stroke-dasharray="2.2 2.4" opacity=".85"/></g>`;
 }).join('');
-const people = n => Array.from({ length: n }, (_, k) => {
-  const x = 20 + (k - (n - 1) / 2) * 10.5;
-  return `<g class="pp" style="--d:${k * .18}s"><circle cx="${x}" cy="11" r="4"/><path d="M${x - 6.5} 27a6.5 7.5 0 0 1 13 0z"/></g>`;
-}).join('');
+// a crowd: more rows and smaller people, the more players there are
+const people = n => { const [rows, r] = [[[3, 2], 3.4], [[5, 4, 3], 2.7], [[7, 6, 5, 4], 2.2]][n - 1]; let s = '', y = 30;
+  rows.forEach((c, k) => { for (let i = 0; i < c; i++) { const x = 20 + (i - (c - 1) / 2) * r * 2.35, d = ((i * 3 + k * 2) % 5) * .16;
+    s = `<g class="pp" style="--d:${d.toFixed(2)}s" opacity="${1 - k * .16}"><circle cx="${x.toFixed(1)}" cy="${(y - r * 2.9).toFixed(1)}" r="${r}"/><path d="M${(x - r * 1.5).toFixed(1)} ${y}a${r * 1.5} ${r * 1.7} 0 0 1 ${r * 3} 0z"/></g>` + s; } y -= r * 2.5; });
+  return s; };
 const tableSeats = n => {
   let s = '<ellipse cx="20" cy="16.5" rx="12.5" ry="7.5" fill="#1f7a52" stroke="#f5c451" stroke-width="1.6"/>';
   for (let k = 0; k < n; k++) {
@@ -1645,6 +1993,8 @@ function optIcon(b) {
   b.insertAdjacentHTML('afterbegin', `<svg class="oi oi-${kind}" viewBox="0 0 40 32" aria-hidden="true">${art}</svg>`);
 }
 document.querySelectorAll('#setup .theme').forEach(optIcon);
+// more options below: the edge is soft there, so no option looks cut off
+{ const b = $('setup').querySelector('.sbody'), more = () => b.classList.toggle('more', b.scrollHeight - b.clientHeight - b.scrollTop > 4); b.addEventListener('scroll', more, { passive: true }); new ResizeObserver(more).observe(b); for (const o of b.querySelectorAll('.opts')) new ResizeObserver(more).observe(o); }
 // a pick pops: the button gives a little bounce and its icon jumps
 document.getElementById('setup').addEventListener('click', e => {
   const b = e.target.closest('.theme');
@@ -1683,7 +2033,7 @@ function celNoLone(x) {
   x.style.fontSize = '';
   let fs = parseFloat(getComputedStyle(x).fontSize), k = 0;
   const bad = () => { const r = celRows(x), w = r.reduce((a, b) => a + b, 0); return w > 1 && r.some(n => n < 2); };
-  while (bad() && fs > 9 && k++ < 40) { fs -= .5; x.style.fontSize = fs + 'px'; }
+  while (bad() && fs > 9 && k++ < 40) { fs -= .5; x.style.fontSize = fs / TZ + 'px'; }
 }
 // the finish screen's lines fit the screen they are on: when it opens, and again when the phone is turned
 function fitFinale() {
@@ -1705,12 +2055,12 @@ function showFinale() {
   const q = finale; finale = null;
   if (!q) return;
   const el = $('finale'), name = q.k === 'sng' ? 'Sit & Go' : 'Tournament', net = q.prize - q.spent;
-  const tier = q.place === 1 ? 'win' : q.prize ? 'paid' : 'out';
+  const tier = q.place === 1 ? 'win' : !q.prize ? 'out' : q.place === 2 ? 'second' : q.place === 3 ? 'third' : 'paid';
   el.dataset.tier = tier;
-  el.style.setProperty('--rc', { win: '#ffc83a', paid: '#5fe08a', out: '#9b7bd8' }[tier]);
+  el.style.setProperty('--rc', { win: '#ffc83a', second: '#cfdcf5', third: '#f0985a', paid: '#5fe08a', out: '#9b7bd8' }[tier]);
   el.querySelector('.fart').innerHTML = q.place === 1 ? FIN_ART.trophy : q.place === 2 && q.prize ? FIN_ART.medal(['#d9dde6', '#8f97a8'])
     : q.place === 3 && q.prize ? FIN_ART.medal(['#e0a06a', '#9a5b2c']) : q.prize ? FIN_ART.rosette : FIN_ART.out;
-  $('finTitle').textContent = tier === 'win' ? 'Champion!' : tier === 'paid' ? 'In the money!' : 'Knocked out';
+  $('finTitle').textContent = { win: 'Champion!', second: '2nd place!', third: '3rd place!', paid: 'In the money!', out: q.left ? 'You left' : 'Knocked out' }[tier];
   $('finPlace').textContent = `${name} \u00b7 ${ord(q.place)} of ${num(q.of)}`;
   const sub = q.prize ? ['added to your credit', `buy-in ${fmt(q.spent)} \u00b7 net ${net >= 0 ? '+' : '\u2212'}${fmt(Math.abs(net))}`]
     : [`top ${num(q.paid)} paid`, `buy-in ${fmt(q.spent)} lost`];
@@ -1723,7 +2073,7 @@ function showFinale() {
   // coins rain for a prize (more for the win), drawn on a canvas behind the words
   const cv = el.querySelector('canvas'), ctx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
   const W = cv.width = innerWidth * dpr, H = cv.height = innerHeight * dpr;
-  const N = !q.prize || fast ? 0 : calm ? 12 : tier === 'win' ? 90 : 55;
+  const N = !q.prize || fast ? 0 : calm ? 12 : { win: 90, second: 70, third: 62 }[tier] || 55;
   const coins = Array.from({ length: N }, () => ({ x: Math.random() * W, y: -Math.random() * H * 1.2, vx: (Math.random() - .5) * 2 * dpr, vy: (2 + Math.random() * 4) * dpr, r: (8 + Math.random() * 8) * dpr, a: Math.random() * 6.28, va: .05 + Math.random() * .15 }));
   let alive = true;
   let prevT = 0;
@@ -1743,18 +2093,18 @@ function showFinale() {
   };
   if (N) draw(); else ctx.clearRect(0, 0, W, H);
   // the prize counts up with the clink of chips, then holds; a tap while counting speeds it up, never skips it
-  let counting = !!q.prize && !calm, pos = 0, rate = 1 / (tier === 'win' ? 2600 : 1800), last = performance.now(), lastChip = 0, shownAt = 0;
+  let counting = !!q.prize && !calm, pos = 0, rate = 1 / (tier === 'win' ? 2600 : 1800), last = performance.now(), lastChip = 0, lastNum = 0, shownAt = 0;
   const done = () => { counting = false; amt.textContent = final; shownAt = performance.now(); el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); };
   const step = now => {
     if (!counting || !alive) return;
     pos = Math.min(1, pos + (now - last) * rate); last = now;
-    amt.textContent = '+' + fmt(Math.round(q.prize * (1 - Math.pow(1 - pos, 3))));
+    if (now - lastNum > 30 || pos >= 1) { lastNum = now; setNum(amt, '+' + fmt(Math.round(q.prize * (1 - Math.pow(1 - pos, 3))))); }   // more than 30 numbers a second nobody can read
     if (now - lastChip > 200) { play('chip', .35); lastChip = now; }
     if (pos < 1) requestAnimationFrame(step); else done();
   };
   if (counting) { amt.textContent = '+' + fmt(0); setTimeout(() => { last = performance.now(); requestAnimationFrame(step); }, 450); }
   else done();
-  if (!fast) setTimeout(() => play(tier === 'win' ? 'big' : tier === 'paid' ? 'win' : 'fall', .9), 120);
+  if (!fast) setTimeout(() => play(tier === 'win' ? 'big' : tier === 'out' ? 'fall' : 'win', .9), 120);
   const tap = () => {
     if (counting) { rate = Math.max(rate, (1 - pos) / 600); return; }
     if (!fast && performance.now() - shownAt < 700) return;   // the result stays up a moment before a tap can close it
@@ -1805,20 +2155,19 @@ const toggleMute = () => { S.mute = !S.mute; save(); renderMute(); };
 $('muteBtn').onclick = toggleMute;
 $('soundRow').onclick = toggleMute;
 // what the Menu says about the table: only what the table itself shows (a pot being revealed is not counted yet)
-const shownStack = i => { const h = H(); return T().seats[i].stack - (revealing && h && h.results && h.results[i] ? h.results[i].won : 0); };
 const put = (id, html) => { const el = $(id); if (el._html !== html) { el._html = html; el.innerHTML = html; } };
 const tiles = a => a.map(([v, l, c]) => `<div><b${c ? ` class="${c}"` : ''}>${v}</b><small>${l}</small></div>`).join('');
 function renderTableCard() {
   const t = T(), h = t.hand, g = sngMode() ? S.sng : mttMode() ? S.mtt : null, live = inPlay();
   const bl = live && h.blinds ? h.blinds : E.blindsOf(t), blinds = [`${fmt(bl.sb)} / ${fmt(bl.bb)}`, bl.ante ? `Blinds, ante ${fmt(bl.ante)}` : 'Blinds'];
-  const pot = [fmt(live ? h.players.reduce((a, p) => a + (p ? p.total : 0), 0) : 0), 'Pot'], n = t.seats.length;
+  const pot = [fmt(live ? potShown() : 0), 'Pot'], n = t.seats.length;
   const state = live || revealing ? 'Hand in progress' : g && g.state === 'ready' ? 'Not started' : g && g.state === 'done' ? 'Finished' : 'Between hands';
   let title, a;
   if (!g) { title = `Cash game \u00b7 ${stake().name}`; a = [blinds, pot, [fmt(shownStack(0)), 'Your stack'], [num(n), 'Players']]; }
   else {
     const mtt = mttMode(), k = mtt ? (live ? mLevelNow(g) : mLevel(g)) : live ? Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / perOf(g))) : levelNo(g);
     // while the cards are being shown, who is out is not said yet
-    const left = mtt ? mLeft(g) : t.seats.filter((s, i) => !s.out && (s.stack > 0 || (g.offer && !i))).length, of = mtt ? g.entries : g.size;
+    const left = leftNow(g), of = mtt ? g.entries : g.size;
     title = mtt ? 'Tournament' : 'Sit & Go';
     a = [[g.state === 'done' ? '\u2014' : String(k + 1), 'Blind level'], blinds, [fmt(shownStack(0)), 'Your chips'],
       g.state === 'done' && g.place && !revealing ? [`${ord(g.place)} of ${num(of)}`, 'You finished'] : [revealing ? '\u2026' : `${num(left)} of ${num(of)}`, 'Players left']];
@@ -1828,7 +2177,7 @@ function renderTableCard() {
 function renderOpponents() {
   put('oppList', T().seats.slice(1).map((s, i) => {
     const sk = E.SKILLS[s.skill] || E.SKILLS.regular, out = !revealing && (s.out || (!inPlay() && s.stack === 0));
-    return `<li${out ? ' class="out"' : ''}><span class="av" data-mood="${out ? 'off' : 'idle'}" style="--hue:${hueOf(s.name)}" aria-hidden="true">${FACE}</span><span class="who"><b>${s.name} <span class="dots" data-n="${sk.pips}" aria-hidden="true"><i></i><i></i><i></i></span></b><small>${(E.STYLES[s.style] || E.STYLES.solid).label}, ${sk.label}</small></span><span class="has">${out ? 'Out' : fmt(shownStack(i + 1))}</span></li>`;
+    return `<li${out ? ' class="out"' : ''} style="--dot:${hueOf(s.name)}"><span class="av" data-mood="${out ? 'off' : 'idle'}" style="--hue:${hueOf(s.name)}" aria-hidden="true">${FACE}</span><span class="who"><b>${s.name} <span class="dots" data-n="${sk.pips}" aria-hidden="true"><i></i><i></i><i></i></span></b><small>${(E.STYLES[s.style] || E.STYLES.solid).label}, ${sk.label}</small></span><span class="has">${out ? 'Out' : fmt(shownStack(i + 1))}</span></li>`;
   }).join(''));
 }
 function renderVisit() {
@@ -1910,10 +2259,11 @@ go(inPlay() ? 'table' : 'home');   // the lobby first, unless a hand was left in
   keep();
 }
 document.fonts?.ready.then(() => layout());
+life();
 
 if (TEST) window.__vr = {
   finish(q) { finale = q; showFinale(); },   // shows the finish screen for a made-up result ({ k, place, of, prize, spent, paid })
-  get S() { return S; }, get busy() { return busy || starting; }, get amt() { return amt; }, get view() { return view; }, E, MTT, save, go, startGame, setMode,
+  get S() { return S; }, get place() { return PLACE; }, get busy() { return busy || starting; }, get amt() { return amt; }, get view() { return view; }, E, MTT, save, go, startGame, setMode,
   // the next game: go to its setup and press the big button
   play(m) { go('setup', m); startGame(); },
   // fast: no thinking time, no dealing and no transitions, so a test never waits on the clock

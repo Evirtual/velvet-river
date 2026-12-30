@@ -12,7 +12,7 @@
   #menu{--sx:20px;--head:calc(var(--safe-top) + 49px);inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0}
   #menu .sheet{height:100%;max-height:none;padding:0 var(--sx) calc(56px + var(--bar-bottom))}
   #menu h2{position:sticky;top:0;z-index:2;height:var(--head);margin:0 calc(-1*var(--sx));padding:var(--safe-top) var(--sx) 9px;display:grid;align-content:center;line-height:1;background:var(--rail)}
-  #menu .close{position:fixed;z-index:3;top:var(--safe-top);right:calc(var(--sx) - 8px);margin:0}
+  #menu .close{top:var(--safe-top);right:calc(var(--sx) - 8px)}
   #menu .mtabs{top:var(--head);margin-bottom:14px;margin-left:calc(-1*var(--sx));margin-right:calc(-1*var(--sx))}
   #menu::after{content:"";position:absolute;z-index:2;left:0;right:0;bottom:0;height:calc(44px + var(--bar-bottom));pointer-events:none;background:linear-gradient(transparent,var(--nav))}
 }
@@ -22,9 +22,9 @@
 #table.tight .plate{padding:3px 4px 4px}
 #table.tight .nm{margin-bottom:0}
 #table.tight .tag{margin-top:-5px;height:15px;font-size:10px;padding:0 6px}
-#table.tight .mk i{width:16px;height:16px;font-size:7.5px}
+#table.tight .mk{--m:17px}#table.tight .mk i{font-size:8.5px}
 #table.tight #level,#table.tight #sidepots{height:12px;font-size:10px}
-#table.tight #center{gap:3px}
+#table.tight #center{gap:3px}#table.tight.turns #sidepots:not(:empty)+#level:not(:empty){margin-top:-15px}
 #table.tight #board{margin-top:calc(var(--bc)*.12 + 3px)}
 
 /* narrow: the outside of a folding phone, the smallest phones */
@@ -32,7 +32,7 @@
   .top .icon{width:37px}.top .tl,.top .tright{gap:3px}
   #app:not(.home) .brand{font-size:clamp(10px,calc((100cqw - 170px)/8.26),14px)}
   #msg{height:44px}
-  .act{white-space:normal;letter-spacing:0;padding:0 2px;font-size:12px}.act small{margin-top:2px;font-size:10px}
+  .act{letter-spacing:0;padding:0 2px;font-size:12px}
   .themes{gap:6px}.sbody .theme b{font-size:15px}.sbody .theme,.sheet .theme{font-size:12px}
   #panel div{padding-left:4px;padding-right:4px}#panel small{letter-spacing:.02em;font-size:10px}
   .sheet{padding-left:14px;padding-right:14px}.mtabs{margin-left:-14px;margin-right:-14px;padding-left:8px;padding-right:8px}
@@ -53,46 +53,72 @@
 }
 @media (orientation:portrait) and (max-height:620px) and (max-width:330px){#msg{height:44px}}
 
-/* on its side, and low wide windows: the table takes the left, everything you press goes to the right of it */
-@media (orientation:landscape) and (max-height:680px){
-  /* the smallest phones give the table a little of the buttons' width when the room for a camera narrows the game */
-  #app{--side-w:clamp(clamp(214px,228px - var(--safe-side)*.2,226px),34vw,350px);--gap:clamp(5px,1.6vh,10px);max-width:1240px;padding-top:var(--safe-top);padding-bottom:var(--safe-bottom)}
-  #app:not(.lobby){display:grid;grid-template:"table top" auto "table msg" auto "table ctl" minmax(0,1fr) "table bar" auto/minmax(0,1fr) var(--side-w);column-gap:12px}
-  #table{grid-area:table;min-height:0}#app:not(.lobby) .top{grid-area:top}#msg{grid-area:msg}#controls{grid-area:ctl;align-content:end}#panel{grid-area:bar}
-  .act{white-space:normal;letter-spacing:0;padding:0 3px}
-  #msg{height:48px}
-  #panel div{padding:10px 6px}#panel small{margin-bottom:10px;letter-spacing:.04em}
-
-  /* the three games side by side, the credit on one line */
+/* on its side, on a tablet and on a computer: the three games side by side, the credit on one line */
+@media (orientation:landscape) and (max-height:959px),(min-width:700px){
   #lobby{max-width:900px}
   #home{display:grid;grid-template:auto minmax(0,1fr)/repeat(3,minmax(0,1fr));align-content:center;gap:clamp(6px,2vh,16px) 12px;padding:2px 2px 6px}
   #home .lhead{grid-column:1/-1;margin:0}
   .mode{max-height:260px;min-height:0;padding:8px 10px;align-self:center;height:100%}
   .mode .low{display:none}.mode .high{display:grid}
   #homebar{margin-top:4px}#homebar div{display:flex;align-items:center;justify-content:center;gap:12px;padding:10px}#homebar small{margin:0}
+}
+@media (min-width:700px) and (min-height:600px){
+  #app{max-width:min(1240px,100vw)}
+  #lobby{max-width:1140px}
+  #home{gap:18px;grid-template-rows:auto minmax(0,min(56dvh,470px,56vw))}
+  .mode small{white-space:nowrap}
+  .mode{max-height:none;padding:16px 14px 18px;gap:10px}.mode b{font-size:clamp(21px,2.3vw,30px)}.mode span{font-size:clamp(14px,1.35vw,17px)}.mode small{font-size:14px}
+  .lhead{font-size:clamp(22px,3dvh,30px)}
+  #homebar b{font-size:22px}
+  #controls,#panel{max-width:620px}
+}
+/* a computer's low window: the buttons larger, and what the game says right above them */
+@media (orientation:landscape) and (min-height:600px) and (max-height:959px) and (min-width:1100px){
+  #app:not(.lobby){grid-template-rows:auto minmax(0,1fr) auto auto!important;--side-w:372px!important}
+  #msg{align-self:end}
+  .act{height:66px!important;font-size:18px!important}
+  #toast b{font-size:22px}#toast span{font-size:18px}
+  .fart{width:27vh;height:27vh}
+}
+/* the settings two and two where there is width for it */
+@media (orientation:landscape) and (min-width:860px){
+  .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;align-items:start}.opts>.grp:only-child,.opts>.grp:last-child:nth-child(odd){grid-column:1/-1}
+  #lobby .opts[hidden]{display:none}
+  .opts{container-type:inline-size}@container (max-width:640px){.sbody .theme b{font-size:15px}}
+}
+
+/* on its side, and low wide windows: the table takes the left, everything you press goes to the right of it */
+@media (orientation:landscape) and (max-height:959px){
+  /* the smallest phones give the table a little of the buttons' width when the room for a camera narrows the game */
+  #app{--side-w:clamp(clamp(214px,228px - var(--safe-side)*.2,226px),34vw,350px);--gap:clamp(5px,1.6vh,10px);max-width:1240px;padding-top:var(--safe-top);padding-bottom:var(--safe-bottom)}
+  #app:not(.lobby){display:grid;grid-template:"table top" auto "table msg" auto "table ctl" minmax(0,1fr) "table bar" auto/minmax(0,1fr) var(--side-w);column-gap:12px}
+  #table{grid-area:table;min-height:0}#app:not(.lobby) .top{grid-area:top}#msg{grid-area:msg}#controls{grid-area:ctl;align-content:end}#panel{grid-area:bar}
+  .act{letter-spacing:0;padding:0 3px}
+  #msg{height:48px}
+  #panel div{padding:10px 6px}#panel small{margin-bottom:10px;letter-spacing:.04em}
 
   /* settings on the left, the button to play on the right */
-  #setup{display:grid;grid-template-columns:minmax(0,1fr) clamp(190px,30vw,280px);gap:16px}
+  #setup{display:grid;grid-template-columns:minmax(0,1fr) clamp(190px,30vw,300px);gap:16px}
   .sfoot{justify-content:center;border-top:0;border-left:1px solid #f5c45126;padding:0 10px}
 
   /* the finish: sized by the height that is left */
   #finale .box{padding:6px 18px;transform:none;max-width:calc(100vw - 2*var(--safe-side))}
-  .fart{width:min(16vh,110px);height:min(16vh,110px)}
+  .fart{width:min(20vh,190px);height:min(20vh,190px);margin-bottom:.6vh}
   #finTitle{font-size:min(9vw,15vh,80px)}#finPlace{margin-top:1.4vh;font-size:clamp(13px,4vh,18px)}#finPrize,#finale[data-tier=out] #finPrize{margin-top:1.6vh;font-size:min(8vw,13vh,72px)}#finale[data-tier=out] #finPrize{font-size:min(7vw,10vh,54px)}
-  #finSub{margin-top:1.4vh;font-size:13px;line-height:1.35}#finale .hint{margin-top:2.4vh}
+  #finSub{margin-top:1.4vh;font-size:clamp(13px,3vh,19px);line-height:1.35}#finale .hint{margin-top:2.4vh}
 }
 /* phones on their side */
 @media (orientation:landscape) and (max-height:440px){
   .top .icon{height:36px}.top{height:36px}
   #msg{height:44px;font-size:13px}#msg span{padding:4px 12px}
-  .ctl{gap:5px}.act{height:46px;font-size:13px}.act small{margin-top:2px;font-size:10px}
+  .ctl{gap:5px}.act{height:46px;font-size:13px}
   #panel div{padding:8px 4px}#panel small{margin-bottom:8px;font-size:10px}#panel b{font-size:15px}
   .mode{gap:4px}.mode b{font-size:16px}.mode span{font-size:12.5px;line-height:1.25}.mode small{font-size:11.5px;padding:2px 8px}
-  .sheet{padding-top:12px;padding-bottom:12px}.mtabs{top:-12px}
+  .sheet{padding-top:12px;padding-bottom:12px}#menu{--head:42px}#menu .close{top:1px}#menu .mtabs{padding:4px 12px 6px}
 }
 /* no room for the name between two pairs of buttons */
-@media (orientation:landscape) and (max-height:680px) and (max-width:960px){#app:not(.lobby) .brand{display:none}#app:not(.lobby) .top{grid-template-columns:1fr 1fr;gap:0}}
-@media (orientation:landscape) and (max-height:680px) and (max-width:700px){.themes{gap:6px}.sbody .theme b{font-size:15px}.sbody .theme{font-size:12px}.srow .deal{font-size:13px;padding:0 6px}.act{font-size:11px;padding:0 1px}}
+@media (orientation:landscape) and (max-height:959px) and (max-width:960px){#app:not(.lobby) .brand{display:none}#app:not(.lobby) .top{grid-template-columns:1fr 1fr;gap:0}}
+@media (orientation:landscape) and (max-height:959px) and (max-width:700px){.themes{gap:6px}.sbody .theme b{font-size:15px}.sbody .theme{font-size:12px}.srow .deal{font-size:13px;padding:0 6px}.act{font-size:11px;padding:0 1px}}
 
 /* a name never runs under its level dots: the line gets smaller instead (fitVal) */
 .nm .n{flex:none}
@@ -103,19 +129,14 @@
 @media (min-width:1700px) and (min-height:960px){:root{--k:1.2}}
 @media (min-width:1700px) and (min-height:1250px){:root{--k:1.55}}
 @media (min-width:1700px) and (min-height:960px){
-  #app{max-width:calc(1100px*var(--k));--gap:calc(10px*var(--k))}
+  #app{max-width:calc(1240px*var(--k));--gap:calc(10px*var(--k))}
   .top,#lobby,#msg,#controls,#panel,dialog .sheet,#finale .box{zoom:var(--k)}
   dialog{max-width:calc(560px*var(--k))}.sheet{max-height:calc((100dvh - 2*var(--pop) - 4px)/var(--k))}
-  .nm{font-size:calc(13px*var(--k));line-height:calc(15px*var(--k))}.stk{font-size:calc(15px*var(--k));line-height:calc(18px*var(--k))}
-  .hero .nm{font-size:calc(14px*var(--k));line-height:calc(16px*var(--k))}.hero .stk{font-size:calc(17px*var(--k));line-height:calc(20px*var(--k))}
-  .tag{height:calc(22px*var(--k));font-size:calc(13px*var(--k))}
-  .mk i{width:calc(20px*var(--k));height:calc(20px*var(--k));font-size:calc(9px*var(--k))}
-  #level,#sidepots{height:calc(14px*var(--k));font-size:calc(12px*var(--k))}
   #toast b{font-size:calc(19px*var(--k))}#toast span{font-size:calc(17px*var(--k))}
 }
 
 /* small labels: measured from the capitals, so their middle is the label's middle at any text size */
-@supports (text-box:trim-both cap alphabetic){.tag,#level,#sidepots,#pot{display:block;align-content:center;text-box:trim-both cap alphabetic}}
+@supports (text-box:trim-both cap alphabetic){.tag,#level,#sidepots,#pot{display:block;align-content:center;text-box:trim-both cap alphabetic}.mk i{display:block;align-content:center;text-align:center;text-box:trim-both cap alphabetic}}
 /* a computer screen has whole pixels only, and rounding a font's height to them left the text of pills and buttons up to 1px too high.
    Measured from the capitals they keep their size (the em in the paddings is what the trim takes off) and the text its middle */
 @media (min-width:900px) and (min-height:600px){@supports (text-box:trim-both cap alphabetic){
