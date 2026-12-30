@@ -116,18 +116,19 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 .seat.hero{width:calc(var(--sw)*1.25)}
 .seat.hero .hole{--w:var(--hc);--step:calc(var(--w)*.8);width:calc(var(--w)*1.8);margin-bottom:calc(var(--w)*-.3)}
 .plate{position:relative;z-index:2;width:100%;padding:5px 6px 6px;border-radius:11px;text-align:center;
-  background:color-mix(in srgb,var(--deep) 92%,transparent);border:1px solid #f5c45166;--edge:0 3px 0 -1px color-mix(in srgb,var(--deep) 45%,#000),0 5px 10px #0008;box-shadow:var(--edge);transition:box-shadow .2s,opacity .2s}
+  background:color-mix(in srgb,var(--deep) 95%,#fff);border:1px solid color-mix(in srgb,var(--deep) 62%,#f5c451);--edge:0 3px 0 -1px color-mix(in srgb,var(--deep) 45%,#000),0 5px 10px #0008;box-shadow:var(--edge);transition:box-shadow .2s,opacity .2s}
 .nm{display:block;font:600 11px/1.15 Rubik;font-size:calc(11px*var(--pf,1));margin-bottom:3px;letter-spacing:.02em;color:var(--tint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stk{display:block;font:700 12.5px/1.2 Rubik;font-size:calc(12.5px*var(--pf,1));color:var(--gold2);white-space:nowrap}
 .hero .nm{font-size:calc(12px*var(--pf,1))}.hero .stk{font-size:calc(14px*var(--pf,1))}
 /* the text of a fixed-height label is centred by the grid, not by a line height in px: Android's text size setting (85% on some phones)
    scales a line height in px too, but not the label, and the text then sits too high or too low */
-.tag{display:grid;align-content:center;position:relative;z-index:2;margin-top:3px;max-width:calc(100% + 16px);height:calc(18px*var(--pf,1));padding:0 7px;border-radius:calc(9px*var(--pf,1));font:600 11px/1 Rubik;font-size:calc(11px*var(--pf,1));white-space:nowrap;overflow:hidden;
+.tag{display:grid;align-content:center;position:relative;z-index:2;margin-top:3px;max-width:calc(100% + var(--tw,16px));height:calc(18px*var(--pf,1));padding:0 7px;border-radius:calc(9px*var(--pf,1));font:600 11px/1 Rubik;font-size:calc(11px*var(--pf,1));white-space:nowrap;overflow:hidden;
   background:#000a;color:var(--ink);visibility:hidden}
 .tag.on{visibility:visible}
 .tag.win{background:var(--win);color:#062014}.tag.allin{background:var(--lose);color:#2a0606}.tag.fold{color:var(--dim)}
 .seat.toact .plate{box-shadow:0 0 0 2px var(--gold),0 0 16px #f5c451aa,var(--edge)}
-.seat.folded .hole{opacity:.22}.seat.folded .plate{opacity:.65}
+.seat.folded .hole{opacity:.22}.seat.folded .plate :is(.nm,.stk){opacity:.6}   /* the words fade, the plate stays solid: cards and the table's edge lie behind it */
+.plate :is(.nm,.stk){transition:opacity .2s}
 .seat.away .plate{opacity:.5}
 .seat.won .plate{box-shadow:0 0 0 2px var(--win),0 0 16px #5fe08a99,var(--edge)}
 .mk{position:absolute;top:-9px;right:-7px;display:flex;gap:2px}
@@ -260,7 +261,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 /* the cards you folded: pale but readable, a little lower, as put down */
 .seat.hero .hole{transition:transform .35s,opacity .35s}
 .seat.hero.folded .hole{transform:translateY(calc(var(--hc)*.1)) scale(.95);opacity:1}
-.seat.hero.folded .hole .slot{filter:brightness(.52) saturate(.7)}.seat.hero.folded .plate{opacity:1}.seat.hero.folded :is(.nm,.stk){opacity:.7}
+.seat.hero.folded .hole .slot{filter:brightness(.52) saturate(.7)}
 .seat.folded:not(.hero) .hole{opacity:0}
 /* the thinking pulse, from a gold ring with a small glow to a pale gold ring with a wide one. The plate keeps the gold ring; the
    small glow fades out on one layer under it while the bright ring and wide glow fade in on another. Fading is the graphics chip's
@@ -435,7 +436,7 @@ html.dlg .mode::after,html.dlg .art *{animation-play-state:paused!important}
 /* a bar label stays on one line: on a narrow phone it gets smaller instead of breaking */
 #panel small{white-space:nowrap;overflow-x:clip;overflow-y:visible}
 /* the title alone, as big as the room between the header buttons allows (at least 14px of space on each side), up to 24px */
-.top{container-type:inline-size}.brand{font-size:min(max(14px,(100cqw - 224px)/8.26),24px,(100cqw - 206px)/8.26/var(--tz,1))}
+.top{container-type:inline-size}.brand{font-size:min(max(14px/var(--tz,1),(100cqw - 224px)/8.26),24px,(100cqw - 206px)/8.26/var(--tz,1))}
 /* the right side mirrors the left: Rules and Sound against Menu and Back; where there is no Back there is no Rules either, one button each side */
 .top .tright{display:flex;gap:4px;justify-self:end}#app.home #rulesBtn{display:none}
 /* the games screen has one button each side, so the title can be bigger there */
@@ -632,3 +633,4 @@ html.menufull #app :is(.bl,.lk,.art *,.oi *,.qa),html.menufull #app .mode::befor
 #menu .applink:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 @media (max-width:330px){#menu .tiles.three b{font-size:14px}#menu .tiles b{font-size:16px}#menu .ex i{width:21px}#menu .ex{gap:2px}#menu .ranks li{gap:6px}#menu .ranks .who>b{font-size:14px}#menu .facts.pair{grid-template-columns:1fr}#menu :is(.facts:not(.pair),#oppList,.ranks){padding:0 10px}}
 @media (min-width:560px){#menu .jumps{grid-template-columns:repeat(4,1fr)}}
+@media (prefers-reduced-motion:reduce){.seat .hole,.seat.hero .hole{transition:none}#toast{transition-property:opacity,visibility}}

@@ -27,7 +27,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let W, errors = [];
 const $ = id => W.document.getElementById(id);
 const q = s => W.document.querySelector(s), qa = s => [...W.document.querySelectorAll(s)];
-const txt = id => $(id).textContent.trim();
+const txt = id => $(id).textContent.trim().replace(/\u00a0\u00b7 /g, ' \u00b7 ');   // (the dot stays at the end of its line)
 let soft = null;   // while the screen sizes are checked, faults are collected here instead of stopping at the first
 const ok = (c, m) => { if (!c) { if (soft) soft.push(m); else throw new Error(m); } };
 const softly = (list, f) => { soft = list; try { f(); } catch (e) { list.push('error: ' + e.message); } finally { soft = null; } };
@@ -110,6 +110,7 @@ function checkLayout(label) {
   for (const [s, r] of parts) ok(inside(r, view), `${label}: ${s} leaves the screen`);
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++)
     ok(!overlap(parts[i][1], parts[j][1]), `${label}: ${parts[i][0]} overlaps ${parts[j][0]}`);
+  { const tags = qa('.tag.on').filter(shown).map(e => [e, rect(e)]); for (let i = 0; i < tags.length; i++) for (let j = i + 1; j < tags.length; j++) ok(!overlap(tags[i][1], tags[j][1]), `${label}: the labels ${tags[i][0].textContent} and ${tags[j][0].textContent} overlap`); }
   const table = rect($('table')), axis = mid(table);
   const seats = qa('.seat').map(el => [el, rect(el)]);
   for (const [el, r] of seats) ok(inside(r, table, 1), `${label}: seat ${el.dataset.seat} leaves the table`);
@@ -131,7 +132,11 @@ function checkLayout(label) {
       for (const [el, sr] of seats) ok(!overlap(r, sr), `${label}: a bet lies on seat ${el.dataset.seat} (${b.textContent} ${[r.left, r.top, r.right, r.bottom].map(Math.round)} on ${[sr.left, sr.top, sr.right, sr.bottom].map(Math.round)})`); for (const c of ['pot', 'sidepots', 'level', 'board'].filter(id => shown($(id)) && txtRect(id).width).map(txtRect)) ok(!overlap(r, c), `${label}: a bet lies on the pot, its lines or the board (${[r.left, r.top, r.right, r.bottom].map(Math.round)} on ${[c.left, c.top, c.right, c.bottom].map(Math.round)})`);
       ok(r.top >= rect(q('.felt')).top - 1 && r.bottom <= rect(q('.felt')).bottom + 1 && r.left >= rect(q('.felt')).left - 3 && r.right <= rect(q('.felt')).right + 3, `${label}: a bet lies beside the table`);
       for (const [c, o] of on) if (c !== b) ok(!overlap(r, o), `${label}: two bets overlap`); }
-    const h = hand(); if (h && !W.__vr.busy) h.players.forEach((p, i) => { const b = bets[i]; if (p && p.bet > 0 && b.style.left) if (b.classList.contains('on') || (table.width >= 330 && table.height >= 330 && !(bets.length === 9 && txt('level') && (i === 4 || i === 5) && Math.min(table.width, table.height) < 350))) ok(b.classList.contains('on') && (b.title === W.__vr.E.fmt(p.bet)), `${label}: seat ${i} has bet ${W.__vr.E.fmt(p.bet)}, the table shows ${b.title || 'nothing'}`); }); }
+    // whose chips they are is plain: nearest to their own player. Where that leaves no room, none lie there and the amount stands in the player's label:
+    // allowed only on small tables or with large text (zoom)
+    const roomy = !+W.document.documentElement.style.getPropertyValue("--tz").replace(/^1$/, "") && Math.max(W.innerWidth, W.innerHeight) >= 800, gap = (a, b) => Math.hypot(Math.max(b.left - a.right, a.left - b.right, 0), Math.max(b.top - a.bottom, a.top - b.bottom, 0));
+    for (const [b, r] of on) { const i = bets.indexOf(b); if (!i) continue; const d = seats.map(([, sr]) => gap(r, sr)), own = seats.findIndex(([el]) => +el.dataset.seat === i); ok(d[own] <= Math.min(...d) + 3, `${label}: the bet of seat ${i} is ${d[own].toFixed(0)}px from it and ${Math.min(...d).toFixed(0)}px from somebody else`); }
+    const h = hand(); if (h && !W.__vr.busy) h.players.forEach((p, i) => { const b = bets[i]; if (p && p.bet > 0 && b.style.left) if (b.classList.contains('on') || roomy) ok(b.classList.contains('on') && (b.title === W.__vr.E.fmt(p.bet)), `${label}: seat ${i} has bet ${W.__vr.E.fmt(p.bet)}, the table shows ${b.title || 'nothing'}`); }); }
   // symmetric and centred: name, board, your seat and the panel on one line; seat k mirrors seat n-k
   // on its side the table is on the left and everything you press on the right: each side has its own centre line
   const beside = rect($('controls')).left >= table.right; if (beside) for (const s of ['#controls', '#msg']) ok(Math.abs(mid(rect(q(s))) - mid(rect($('panel')))) <= 1.5, `${label}: ${s} is not in line with the panel`);
@@ -1020,7 +1025,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     g.table.seats[0].stack = 5000000; W.__vr.save();
     const c0 = credit(), seen = [];
     for (let n = 0; n < 300 && g.state === 'running'; n++) {
-      await click('deal'); seen.push(txt('msg'));
+      await click('deal'); seen.push(txt('msg')); { const names = g.table.seats.map(s => s.name); eq(new Set(names).size, names.length, 'no two players at the table share a name: ' + names); }
       while (hand().phase === 'betting') await key('c');
       await idle(); seen.push(txt('msg'));
     }
@@ -1205,6 +1210,12 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await dealWith({ button: 0, holes: { 0: ['7C', '2D'], 1: ['AS', 'AH'] } }, ['raise:all', 'call', 'call', 'fold']);
     ok(S().sng.table.seats.filter(s => s.stack === 0).length >= 3, 'three or more have all their chips in the pot');
     eq(txt('vRes'), '\u2013 / 6', 'all six are in');
+  });
+
+  await t('name plates are solid: no card or table edge shines through, also after a fold', async () => {
+    await open(412, 915, fresh({})); await dealWith({ button: 0, holes: { 0: ['AS', 'AH'] } }, ['fold']); await key('f');
+    const folded = qa('.seat.folded'); ok(folded.length >= 2 && folded.includes(seat(0)), 'you and one more have folded');
+    for (const p of qa('.seat .plate')) { const c = W.getComputedStyle(p), x = W.document.createElement('canvas').getContext('2d'); x.fillStyle = c.backgroundColor; x.fillRect(0, 0, 1, 1); eq(x.getImageData(0, 0, 1, 1).data[3], 255, 'the plate covers what is behind it'); eq(c.opacity, '1', 'the plate itself does not fade'); }
   });
 
   await t('no style rule uses :has(): it would make every changed text cost a walk through the whole page', async () => {

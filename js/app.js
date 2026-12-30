@@ -342,6 +342,7 @@ const SPOTS = {
 };
 const SIDEWAYS = matchMedia('(orientation: landscape) and (max-height: 959px)');   // as in css/fit.css: the table left, the buttons right of it
 const SPOT_CACHE = new Map();
+let betsWanted = false;   // the places for the bets are looked for when you come to the table, or once the main page has been up a while: not while it loads
 let PLACE = null;   // where things are on the table, in px from its corner: seats, bets, the pot's chips, the folded cards
 let TZ = 1;         // the phone's own text size setting (Android: 1.3 is 130%). It multiplies every font size, also one set here
 function readTextSize() {
@@ -437,16 +438,17 @@ function layout() {
   put('--by', +((board.t + board.b) / 2).toFixed(2) + 'px'); put('--th', Math.floor(2 * (heroT - (board.t + board.b) / 2) - 8) + 'px');
   put('--cy', to + 'px');
   const key = [w, h, n, bc, to, sw, sc, hc, ys.join(), up, tight, half, TZ].join('|');
-  if (!PLACE || PLACE.key !== key) {
+  if (!PLACE || PLACE.key !== key || (betsWanted && !PLACE.bet)) {
     PLACE = { key, w, h, up, pw, tight, pf, sH, sW };
     PLACE.seats = boxes.map((el, i) => { const p = el.children[i ? 2 : 1]; return { x: i ? xOf(spots[i][0]) : w / 2, y: ys[i], top: ys[i] - (i ? sH : hH) / 2, plate: ys[i] - el.offsetHeight / 2 + p.offsetTop + p.offsetHeight / 2 }; });
+    // labels may be a little wider than their player, but never reach the next one's
+    { let room = 18; const p = PLACE.seats; for (let i = 1; i < p.length; i++) for (let k = i + 1; k < p.length; k++) if (Math.abs(p[i].y - p[k].y) < sH * .5) room = Math.min(room, Math.abs(p[i].x - p[k].x) - sW); const v = clamp(Math.floor(room - 2), 0, 16) + 'px'; if (tb.style.getPropertyValue('--tw') !== v) { tb.style.setProperty('--tw', v); FITTED = new WeakMap(); } }
     PLACE.pot = { y: up ? pot.t + 2 : pot.b, half, top: up ? pot.t - pileH(bc) : pot.t };
     const old = SPOT_CACHE.get(key);
     if (old) Object.assign(PLACE, old);
-    else placeBets({ half: half + (up ? 0 : pw + 4), board, pot, feltHalf, ft, fb, RAIL, heroHalf: Math.max(sW * 0.625, hc * 0.9), hH, bc });
+    else if (betsWanted) placeBets({ half: half + (up ? 0 : pw + 4), board, pot, feltHalf, ft, fb, RAIL, heroHalf: Math.max(sW * 0.625, hc * 0.9), hH, bc });
     if (SPOT_CACHE.size > 30) SPOT_CACHE.clear();
-    { const { bet, cw, tw, muck, mw } = PLACE; SPOT_CACHE.set(key, { bet, cw, tw, muck, mw }); }
-    layBets();
+    if (PLACE.bet) { const { bet, cw, tw, muck, mw } = PLACE; SPOT_CACHE.set(key, { bet, cw, tw, muck, mw }); layBets(); }
   }
   { const el = $('toast'), key = [bc, tb.style.getPropertyValue('--th'), TZ].join(); if (el.classList.contains('on') && el.dataset.fit !== key) { el.dataset.fit = key; fitToast(el, /^Level /.test(el.textContent)); } }
   fitAll();   // last: how much room the blinds line has depends on where it ends up
@@ -463,14 +465,20 @@ function placeBets(o) {
   blocks.push(box(o.board.l - 3, o.board.t - o.bc * 0.12 - 2, o.board.r + 3, o.board.b + 3), box(cx - o.half - 3, PLACE.pot.top - 2, cx + o.half + 3, o.pot.b + 2),
     box(cx - lineW, o.pot.b, cx + lineW, o.board.t));   // under the pot: the line with the side pots or the level
   const free = (x, y, W, H2) => { const l = x - W / 2, r = x + W / 2, t = y - H2 / 2, b = y + H2 / 2; return l > 1 && r < w - 1 && t > 1 && b < h - 1 && !blocks.some(k => k.l < r && k.r > l && k.t < b && k.b > t); };
+  // chips lie nearer to the player who bet them than to anybody else, or not at all: a wrong owner is worse than none
+  const gap = (x, y, W, H2, k) => Math.hypot(Math.max(k.l - x - W / 2, x - W / 2 - k.r, 0), Math.max(k.t - y - H2 / 2, y - H2 / 2 - k.b, 0));
+  const place = seats.map((s, i) => i ? box(s.x - sW / 2, s.y - sH / 2, s.x + sW / 2, s.y + sH / 2) : box(cx - o.heroHalf, h - 2 - o.hH, cx + o.heroHalf, h));
+  // asked for the room kept for it, and for what is seen of a small bet (one or two chips), which fills only the middle of that room
+  const near = (i, x, y, W, H2) => { const g = gap(x, y, W, H2, place[i]) - 1; for (let k = 0; k < n; k++) if (k !== i && gap(x, y, W, H2, place[k]) < g) return false; return true; };
+  const mine = (i, x, y, W, H2) => near(i, x, y, W, H2) && near(i, x, y, W * .5, H2 * .5) && near(i, x, y, W * .5, H2 * .8);
   // the free place nearest to (ix, iy). pair: its mirror image has to be free too, and it stays on its own side
-  function find(ix, iy, W, H2, pair, reach, lean = 0, rail = 26) {
+  function find(ix, iy, W, H2, pair, reach, lean = 0, rail = 26, own = -1) {
     let best = null, low = Infinity;
     for (const [ox, oy, far] of around) {   // from near to far: the first ones found are the best
       if (far >= low || far > reach) break;
       const x = ix + ox, y = iy + oy; if ((pair && x + W / 2 > cx - 1) || y - H2 / 2 < o.ft - 30 || y + H2 / 2 > o.fb + 30) continue;
       const half = o.feltHalf(y), out = Math.abs(x - cx) + W / 2, inner = out <= half - o.RAIL && y - H2 / 2 > o.ft + o.RAIL && y + H2 / 2 < o.fb - o.RAIL, d = far + (inner ? 0 : rail) + (lean ? (x - cx) * lean > 0 ? 0 : 3 : 0);
-      if (d >= low || (!inner && (out > half + 2 || y - H2 / 2 < o.ft || y + H2 / 2 > o.fb)) || !free(x, y, W, H2) || (pair && !free(w - x, y, W, H2))) continue;   // never off the table
+      if (d >= low || (!inner && (out > half + 2 || y - H2 / 2 < o.ft || y + H2 / 2 > o.fb)) || !free(x, y, W, H2) || (pair && !free(w - x, y, W, H2)) || (own >= 0 && !mine(own, x, y, W, H2))) continue;   // never off the table
       best = { x, y, inner }; low = d;
     }
     return best;
@@ -496,13 +504,13 @@ function placeBets(o) {
       if (n > 2 && Math.abs(dx) > sW * .6 && Math.abs(dy) > sH * .6) return [Math.round(s.x + Math.sign(dx) * (sW / 2 + W * .3)), Math.round(s.y + Math.sign(dy) * (sH / 2 + H2 * .4))];
       return [Math.round(s.x + dx * k), Math.round(s.plate + dy * k)]; };
     const put = (j, x, y, [W, H2, row]) => { bet[j] = { x, y, row }; blocks.push(box(x - W / 2 - 2, y - H2 / 2 - 2, x + W / 2 + 2, y + H2 / 2 + 2)); };
-    for (const [i, lean] of n % 2 === 0 ? [[n / 2, 1], [0, -1]] : [[0, -1]]) { let done = false; for (const sh of z.shapes) { const [ix, iy] = ideal(i, sh), p = find(ix, iy, sh[0], sh[1], false, reach, lean); if (p) { put(i, p.x, p.y, sh); cost += Math.hypot(p.x - ix, p.y - iy) + (p.inner ? 0 : 26); done = true; break; } } if (!done) cost += 1e4; }
+    for (const [i, lean] of n % 2 === 0 ? [[n / 2, 1], [0, -1]] : [[0, -1]]) { let done = false; for (const sh of z.shapes) { const [ix, iy] = ideal(i, sh), p = find(ix, iy, sh[0], sh[1], false, reach, lean, 26, i); if (p) { put(i, p.x, p.y, sh); cost += Math.hypot(p.x - ix, p.y - iy) + (p.inner ? 0 : 26); done = true; break; } } if (!done) cost += 1e4; }
     if (n > 2) {
       const by = small ? 2 : 3, at = orders[0].reduce((l, i) => (l[i] = [], l), []);
       for (const sh of z.shapes) {
         const [W, H2, row] = sh, want = orders[0].map(i => [i, ...ideal(i, sh)]);
         for (let y = Math.ceil(o.ft + H2 / 2); y + H2 / 2 <= o.fb; y += by) { const half = o.feltHalf(y), dry = y - H2 / 2 > o.ft + o.RAIL && y + H2 / 2 < o.fb - o.RAIL;
-          for (let x = Math.ceil(cx - half - 2 + W / 2); x + W / 2 <= cx - 1; x += by) if (free(x, y, W, H2) && free(w - x, y, W, H2)) for (const [i, ix, iy] of want) { const d = Math.hypot(x - ix, y - iy) + (dry && cx - x + W / 2 <= half - o.RAIL ? 0 : 26) + (row ? 12 : 0); if (d < reach + 26) at[i].push([x, y, d, sh]); } }
+          for (let x = Math.ceil(cx - half - 2 + W / 2); x + W / 2 <= cx - 1; x += by) if (free(x, y, W, H2) && free(w - x, y, W, H2)) for (const [i, ix, iy] of want) { const d = Math.hypot(x - ix, y - iy) + (dry && cx - x + W / 2 <= half - o.RAIL ? 0 : 26) + (row ? 12 : 0); if (d < reach + 26 && mine(i, x, y, W, H2)) at[i].push([x, y, d, sh]); } }
       }
       for (const l of at) if (l) l.sort((a, b) => a[2] - b[2]);
       let best = null;
@@ -935,6 +943,7 @@ function setPots(ps) {
 // `shorter`: other ways to say it, for when the text is too long to be read in the pill (fitMsg)
 let msgTexts = [''];
 function setMsg(text, tone = '', shorter = []) {
+  [text, ...shorter] = [text, ...shorter].map(x => x.replace(/ \u00b7 /g, '\u00a0\u00b7 '));   // a line never starts with a dot
   const m = $('msg'), s = m.firstElementChild, changed = msgTexts[0] !== text;
   m.className = tone;
   msgTexts = [text, ...shorter];
@@ -1004,7 +1013,8 @@ function fitVal(b) {
   if (full && few !== full) {
     b.textContent = full; size(b.closest('#panel') ? 8 : 9);   // your own credit stays exact the longest
     const short = over();
-    if (short) { b.textContent = few; size(8); b.dataset.brief = 1; b.title = full; } else if (b.dataset.brief) { delete b.dataset.brief; b.removeAttribute('title'); }
+    if (short) { b.textContent = few; size(b.matches('.tag') ? 7 : 8);   // (a label on the smallest phones)
+      b.dataset.brief = 1; b.title = full; } else if (b.dataset.brief) { delete b.dataset.brief; b.removeAttribute('title'); }
     if (b.dataset.cu) b.textContent = short ? brief(b.dataset.now) : b.dataset.now;   // it is counting up to that amount
   } else { if (b.dataset.brief) { delete b.dataset.brief; b.removeAttribute('title'); }
     // a button always says the exact amount: over two lines when one is too narrow
@@ -1690,7 +1700,7 @@ function deal() {
     const t = g.table;
     if (t.seats[0].stack === 0) return;
     // empty seats fill up with players from tables that break
-    const used = new Set(t.seats.filter(st => E.canPlay(st)).map(st => st.name)), moved = [];
+    const used = new Set(t.seats.map(st => st.name)), moved = [];
     t.seats.forEach((st, i) => {
       if (!i || E.canPlay(st) || !g.field.st.length) return;
       const p = MTT.take(g.field, rng), b = newBot(used, p.stack);
@@ -1762,6 +1772,7 @@ const press = (sel, on, off) => document.querySelectorAll(sel).forEach(b => { b.
 function go(v, m) {
   if (m) setupMode = m;
   view = v;
+  if (v === 'table') betsWanted = true;
   if (v === 'table') { pump(false); popGame(); }
   else { clearTimeout(toastTimer); $('toast').classList.remove('on'); }
   renderLobby();
@@ -1794,7 +1805,7 @@ function renderLobby() {
   app.classList.toggle('lobby', view !== 'table'); app.classList.toggle('home', view === 'home');
   $('home').hidden = view !== 'home'; $('setup').hidden = view !== 'setup';
   if (view === 'table') return;
-  const c = credit(), dot = ' \u00b7 ', st = stake(), g = S.sng, m = S.mtt;
+  const c = credit(), dot = '\u00a0\u00b7 ', st = stake(), g = S.sng, m = S.mtt;
   $('lCred').textContent = fmt(c);
   const stat = (id, text, live) => { const e = $(id); e.textContent = text; e.classList.toggle('live', !!live); };
   stat('stCash', `${st.name} ${fmt(st.sb)} / ${fmt(st.bb)}${dot}${sizeName(S.table.seats.length)}`);
@@ -2135,7 +2146,7 @@ document.querySelectorAll('svg.art').forEach(art => {
     inner.forEach(e => layer(e, 'shine', mv));   // the light on the cup goes up and down with it
     return mv;
   };
-  const shade = art.cloneNode(true); shade.setAttribute('class', 'shade'); shade.querySelectorAll('.spark,.lit,.shine').forEach(e => e.remove());
+  const shade = art.cloneNode(true); shade.setAttribute('class', 'shade'); shade.querySelectorAll('.spark,.lit,.shine,.soft').forEach(e => e.remove());
   const still = art.cloneNode(true); still.removeAttribute('class'); still.querySelectorAll('.bob,.dealt,.cup,.spark,.lit').forEach(e => e.remove());
   pic.append(shade, still);
   let n = 0;
@@ -2144,6 +2155,7 @@ document.querySelectorAll('svg.art').forEach(art => {
   }
   art.replaceWith(box);
 });
+setTimeout(() => (window.requestIdleCallback || setTimeout)(() => { if (!betsWanted) { betsWanted = true; layout(); } }), 3000);
 $('start').onclick = startGame;
 $('quit').onclick = askQuit;
 $('quitYes').onclick = doQuit;

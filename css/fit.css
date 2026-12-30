@@ -30,7 +30,7 @@
 /* narrow: the outside of a folding phone, the smallest phones */
 @media (max-width:330px){
   .top .icon{width:37px}.top .tl,.top .tright{gap:3px}
-  #app:not(.home) .brand{font-size:clamp(10px,calc((100cqw - 170px)/8.26),14px)}
+  #app:not(.home) .brand{font-size:calc(clamp(10px,calc((100cqw - 170px)/8.26),14px)/max(1,var(--tz,1)))}
   #msg{height:44px}
   .act{letter-spacing:0;padding:0 2px;font-size:12px}
   .themes{gap:6px}.sbody .theme b{font-size:15px}.sbody .theme,.sheet .theme{font-size:12px}
