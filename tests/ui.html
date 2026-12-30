@@ -1218,6 +1218,18 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     for (const p of qa('.seat .plate')) { const c = W.getComputedStyle(p), x = W.document.createElement('canvas').getContext('2d'); x.fillStyle = c.backgroundColor; x.fillRect(0, 0, 1, 1); eq(x.getImageData(0, 0, 1, 1).data[3], 255, 'the plate covers what is behind it'); eq(c.opacity, '1', 'the plate itself does not fade'); }
   });
 
+  await t('while the table waits, no element carries two movements at once: that would keep the main processor busy all the time', async () => {
+    await open(412, 915, fresh({})); W.__vr.fast = false; const R = W.Math.random; W.Math.random = () => .75; let looked = 0;   // every turn is a look round, always the same robot
+    try {
+      for (let n = 0; n < 60; n++) {
+        await sleep(100); const on = new Map();
+        for (const a of W.document.getAnimations()) { const e = a.effect.target; if (!a.effect.getKeyframes().some(k => 'transform' in k)) continue; ok(!on.has(e), 'two movements on ' + (e.className.baseVal ?? e.className)); on.set(e, a); if (e.matches('.bl') && !a.animationName) looked++; }
+      }
+    } finally { W.Math.random = R; }
+    ok(looked > 5, 'a robot looked round');
+    await sleep(1500); W.__vr.fast = true;
+  });
+
   await t('no style rule uses :has(): it would make every changed text cost a walk through the whole page', async () => {
     await open(412, 915, fresh({}));
     const bad = [], walk = g => { for (const r of g.cssRules) { if (/:has\(/.test(r.selectorText || '')) bad.push(r.selectorText); if (r.cssRules) walk(r); } }; let n = 0;

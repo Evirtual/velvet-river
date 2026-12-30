@@ -1417,6 +1417,12 @@ function renderMute() {
 // what is chance alone (never its cards), so it tells you nothing. Only small things slide or turn; nothing moves under an open window or out of sight
 let lifeT = null;
 const calmTable = () => view === 'table' && !busy && !paying && !document.querySelector('#chips .air') && motion() && !document.hidden && $('finale').hidden && !document.querySelector('dialog[open]') && PLACE && PLACE.bet;
+const turning = new WeakSet();
+// there, a look, and back; while it looks nothing moves, so nothing is drawn
+function turnTo(e, pose, then) {
+  const go = (from, to, end) => { const a = e.animate([{ transform: from }, { transform: to }], { duration: 330, easing: 'ease-in-out' }); a.onfinish = () => { e.style.transform = to === 'none' ? '' : to; a.cancel(); setTimeout(end, 60); }; };
+  go('none', pose, () => setTimeout(() => { e.style.transform = ''; go(pose, 'none', then); }, 500));
+}
 function life() {
   clearTimeout(lifeT); lifeT = setTimeout(life, 1100 + Math.random() * 1500);
   if (!calmTable()) return;
@@ -1431,9 +1437,12 @@ function life() {
   } else if (cards.length === 2 && x < .6 && !el.classList.contains('folded')) {
     cards.forEach((c, k) => c.animate([{ transform: 'none' }, { transform: `translateY(-9%) rotate(${k ? 5 : -4}deg)`, offset: .3 }, { transform: `translateY(-9%) rotate(${k ? 5 : -4}deg)`, offset: .65 }, { transform: 'none' }], { duration: 1100, easing: 'ease-in-out' }));
   } else {
-    const way = Math.random() < .5 ? -1 : 1;
-    av.animate([{ transform: 'none' }, { transform: `translateX(${way * 3}%) rotate(${way * 5}deg)`, offset: .25 }, { transform: `translateX(${way * 3}%) rotate(${way * 5}deg)`, offset: .7 }, { transform: 'none' }], { duration: 1300, easing: 'ease-in-out' });
-    for (const y of av.querySelectorAll('.bl')) y.animate([{ transform: 'none' }, { transform: `translateX(${way * 6}%)`, offset: .2 }, { transform: `translateX(${way * 6}%)`, offset: .75 }, { transform: 'none' }], { duration: 1300, easing: 'ease-in-out' });
+    if (turning.has(av)) return;   // still looking round
+    turning.add(av);
+    const way = Math.random() < .5 ? -1 : 1, eyes = [...av.querySelectorAll('.bl')].filter(y => getComputedStyle(y).display !== 'none');   // (hidden eyes would be moved by the main processor)
+    // the blink rests meanwhile: two movements on one element would leave the graphics chip, and stay with the main processor for good
+    for (const y of eyes) { y.style.animation = 'none'; turnTo(y, `translateX(${way * 6}%)`, () => { y.style.animation = ''; }); }
+    turnTo(av, `translateX(${way * 3}%) rotate(${way * 5}deg)`, () => turning.delete(av));
   }
 }
 
