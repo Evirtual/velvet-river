@@ -122,7 +122,9 @@
 
 /* a name never runs under its level dots: the line gets smaller instead (fitVal) */
 .nm .n{flex:none}
-#table.tight .nm .lv{gap:.14em;margin-left:.25em}#table.tight .nm .lv i{width:.38em;height:.38em}
+#table.tight .nm .lv{gap:.14em;margin-left:.25em}#table.tight .nm .lv i{width:.38em;height:.38em;width:round(.38em,1px);height:round(.38em,1px)}
+/* a robot's blind button sits higher, off the skill dots after a long name */
+.seat:not(.hero) .mk{top:-13px}
 #table.tight #toast{padding:7px 12px 8px;gap:3px;border-radius:12px}#table.tight #toast b{font-size:12px}#table.tight #toast span{font-size:12px}
 
 /* big monitors: the same screen, larger. --k is how much; layout() lets seats and cards grow by it too */

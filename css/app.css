@@ -54,6 +54,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 /* table: an oval of felt, seats round its rail, the board in the middle */
 #table{flex:1;position:relative}
 /* measures the phone's own text size (js/app.js, TZ) */
+.nb{white-space:nowrap}
+#app.boot{visibility:hidden}   /* until js/app.js knows which screen you are on: an empty table showed for a moment before the start screen */
 #tz{position:absolute;visibility:hidden;font-size:100px;line-height:0}
 .felt{position:absolute;inset:var(--fi,7% 7%);border-radius:var(--fr,999px);
   background:radial-gradient(80% 60% at 50% 45%,var(--f1) 0,var(--f2) 45%,var(--f3) 80%,var(--f4) 100%);
@@ -459,7 +461,7 @@ html.dlg .mode::after,html.dlg .art *{animation-play-state:paused!important}
 .av{left:calc(50% - var(--sc)*(.13 + 1.18*var(--avk,1)));top:calc(var(--sc)*(1.21 - 1.02*var(--avk,1)));width:calc(var(--sc)*1.18*var(--avk,1));height:calc(var(--sc)*1.02*var(--avk,1))}
 /* a robot's level: dots after its name on the plate (one Beginner, two Regular, three Expert), lit in its own colour */
 .nm .lv{display:inline-flex;gap:.22em;margin-left:.4em;vertical-align:.08em}
-.nm .lv i{width:.46em;height:.46em;border-radius:50%;background:#ffffff2e}
+.nm .lv i{width:.46em;height:.46em;width:round(.46em,1px);height:round(.46em,1px);border-radius:50%;background:#ffffff2e}
 .nm .lv i.on{background:var(--hue);box-shadow:0 0 .35em var(--hue)}
 .av .pip{display:none}
 /* the name and its level dots sit side by side; when they are too wide the line shrinks to fit (fitVal) instead of cutting the name */

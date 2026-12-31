@@ -1239,7 +1239,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
 
   await t('the board sits a little below halfway (58 : 42) between the seats above and below it, and a winning card lifts clear of the pot and level line', async () => {
     const R = e => e.getBoundingClientRect();
-    for (const [w, h, size] of [[412, 923, 6], [375, 812, 6], [375, 812, 9], [355, 640, 9]]) {
+    for (const [w, h, size] of [[412, 923, 6], [375, 812, 6], [375, 812, 9], [355, 640, 9], [375, 608, 6], [412, 560, 6], [412, 608, 6], [412, 620, 6], [375, 608, 9]]) {
       await open(w, h, fresh({ size }));
       const P = W.__vr.place, pt0 = R($('pot')), pt = { left: W.innerWidth / 2 - P.pot.half, right: W.innerWidth / 2 + P.pot.half, top: pt0.top - (P.up ? P.pw * 58 / 60 - 4 : 0) };   // with the chips on it, as wide as it can get
       const bd = R($('board')), seats = qa('#seats>*').slice(1).map(R);
@@ -1247,11 +1247,12 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       const up = seats.filter(s => across(bd, s) && s.bottom <= mid), dn = seats.filter(s => across(bd, s) && s.top >= mid);
       const ga = bd.top - Math.max(...up.map(s => s.bottom)), gb = Math.min(...dn.map(s => s.top)) - bd.bottom;
       const potRoof = Math.max(0, ...seats.filter(s => across(pt, s) && s.bottom <= pt.top + 1).map(s => s.bottom));
+      ok(pt.top - potRoof >= (bd.height <= 42.5 ? 5.5 : 7.5), `${w}x${h} ${size} seats: the pot is ${(pt.top - potRoof).toFixed(1)}px from a seat`);
+      if (!up.length || !dn.length) continue;   // no seat on one side: only the pot's room counts (5.5px where the cards are at their smallest, 30px)
       ok(gb >= 8, `${w}x${h} ${size} seats: the board is ${gb.toFixed(1)}px from the seats below`);
       // 58 : 42, unless the pot would then come within 8px of a seat above it
       ok(Math.abs(ga / (ga + gb) - 0.58) <= 0.03 || Math.abs(pt.top - potRoof - 8) <= 3, `${w}x${h} ${size} seats: ${ga.toFixed(1)}px above the board, ${gb.toFixed(1)}px below`);
       { const tr = R($('toast')), off = (tr.top + tr.bottom) / 2 - (bd.top + bd.bottom) / 2; ok(Math.abs(off) <= 1.5, `${w}x${h} ${size} seats: the pop-up pill is ${off.toFixed(1)}px off the cards' row`); }
-      ok(pt.top - potRoof >= 7.5, `${w}x${h} ${size} seats: the pot is ${(pt.top - potRoof).toFixed(1)}px from a seat`);
     }
     await open(375, 812);
     await mode('sng');
@@ -1293,8 +1294,8 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
   });
 
   await t('each robot\u2019s level shows as dots after its name, on the plate in front: never hidden, never cutting the name', async () => {
-    for (const [w, h, size] of [[355, 640, 9], [375, 812, 9], [412, 923, 6]]) {
-      await open(w, h, fresh({ size }));
+    for (const [w, h, size] of [[320, 632, 9], [320, 568, 9], [355, 640, 9], [375, 812, 9], [412, 923, 6]]) {
+      await open(w, h, fresh({ size })); await dealWith(ACES(size));
       const seats = qa('#seats .seat').slice(1);
       ok(seats.length >= 5, `${w}: robots seated`);
       seats.forEach((s, i) => {
@@ -1304,7 +1305,8 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
         eq(n.textContent, seat.name, `${w}: the whole name`);
         const a = rect(n), b = rect(lv);
         ok(a.left >= pl.left - 0.5 && b.right <= pl.right + 0.5 && nm.scrollWidth <= nm.clientWidth + 0.5, `${w}: ${seat.name}'s name and dots fit the plate`);
-        ok(b.width >= 12, `${w}: ${seat.name}'s dots are big enough to see (${b.width.toFixed(1)}px)`);
+        ok(b.width >= (w < 350 ? 11 : 12), `${w}: ${seat.name}'s dots are big enough to see (${b.width.toFixed(1)}px)`);
+        for (const m of s.querySelectorAll('.mk i')) ok(!overlap(rect(m), b), `${w}x${h}: ${m.textContent} covers ${seat.name}'s dots`);
       });
     }
   });
@@ -1802,6 +1804,36 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const p = q('.av .m-sad path').getAttribute('d').match(/-?[\d.]+/g).map(Number); ok(p[3] < p[1] && p[7] < p[5], 'brows: ' + p.join(' '));
   });
 
+  await t('reload mid-hand: the dealer and blind buttons lie where they were; in a new hand they slide on', async () => {
+    await open(412, 923); await dealWith(ACES(6)); await key('c'); await new Promise(r => { frame.onload = r; frame.src = '../index.html?test&t=' + Date.now(); }); W = frame.contentWindow; errors = [];
+    const still = () => qa('.mk i').flatMap(e => e.getAnimations()).length;
+    eq(qa('.mk i').length, 3, 'three buttons'); eq(still(), 0, 'none moves after a reload');
+    W.__vr.fast = true; W.__vr.script([]); await idle(); await checkDown(); W.__vr.fast = false; W.__vr.script([]); $('deal').click(); await sleep(60); ok(still() > 0, 'they slide on with the next hand'); W.__vr.fast = true; await idle();
+  });
+
+  await t('the page is not seen before it knows its screen: no empty table before the start screen', async () => {
+    ok(/<div id="app" class="boot">/.test(await (await fetch('../index.html')).text()), 'hidden as it loads'); await open(412, 923);
+    ok(!$('app').classList.contains('boot') && W.getComputedStyle($('app')).visibility === 'visible', 'shown once it is ready');
+  });
+
+  await t('all-in for everything: until the cards have shown it, no button or line says the game is over, that you are out or broke', async () => {
+    const LOSE = n => ({ button: 0, holes: { 0: ['7C', '2D'], 1: ['AS', 'AH'], ...(n > 2 ? { 2: ['9S', '3C'], 3: ['4D', '3D'], 4: ['5C', '2S'], 5: ['TS', '2H'] } : {}) }, board: ['6S', '8D', 'TC', 'QH', 'KS'] });
+    for (const [m, o, after] of [['sng', { sngSize: 2 }, () => txt('deal') === 'PLAY AGAIN \u00b7 100.00'], ['sng', { sngSize: 2, sngRebuys: 2 }, () => visible('rebuyCtl')], ['cash', { size: 2 }, () => visible('brokeCtl')]]) {
+      await open(412, 860, fresh(o)); if (m === 'sng') await mode('sng'); else { W.__vr.stacks([50000]); await idle(); }
+      await dealWith(LOSE(2), ['call']); W.__vr.fast = false; const level = m === 'sng' ? txt('level') : ''; let n = 0;
+      for (const k of ['4', 'r']) W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: k, bubbles: true }));
+      for (let i = 0; i < 700 && !(hand().phase === 'done' && !W.__vr.busy); i++) {
+        if (hand().phase === 'done') { n++; eq(txt('deal'), 'DEAL', m + ': the button while the cards are shown'); ok(visible('dealCtl') && !visible('rebuyCtl') && !visible('brokeCtl'), m + ': you are out, said before the cards'); if (level) ok(/^Level 1/.test(txt('level')), 'the level line went away: ' + txt('level')); }
+        await sleep(20);
+      }
+      if (m === 'sng' && !o.sngRebuys) eq(txt('level'), 'Level 1', 'the level it ended at stays');
+      ok(n > 20, m + ': the cards took their time'); ok(after(), m + ': said afterwards'); W.__vr.fast = true; await idle();
+    }
+  });
+
+  await t('nine at a table 320 wide: no two seats overlap', async () => {
+    for (const h of [568, 632, 680, 728, 800]) { await open(320, h, fresh({ size: 9 })); await dealWith(ACES(9)); const r = qa('#seats>*').map(rect); r.forEach((a, i) => r.slice(i + 1).forEach((b, k) => ok(!overlap(a, b), `320x${h}: seats ${i} and ${i + k + 1} overlap`))); }
+  });
   await t('level line: it keeps the level of the finished hand; the last one says the blinds go up next hand; side pots do not hide it', async () => {
     for (const m of ['sng', 'mtt']) {
       await open(412, 915); await lastOfLevel(m, 6);
