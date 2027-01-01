@@ -108,7 +108,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 /* a new card appears where it will lie */
 @keyframes show{from{transform:translateY(calc(var(--w)*-.1));opacity:0}}
 /* the last hand's cards, fading where they lay */
-.was{position:absolute;inset:0}.hole.was{inset:auto;margin:0;transition:none!important}
+.was{position:absolute;inset:0}.hole.was{position:absolute;inset:auto;margin:0;transition:none!important}
 .slot.hi{transform:translateY(calc(var(--w)*-.12))}
 .hero .slot.hi{transform:translateY(calc(var(--w)*-.08))}
 .slot.hi .face{box-shadow:0 0 0 2px var(--gold2),0 0 14px #ffe39acc}
