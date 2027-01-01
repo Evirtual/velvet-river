@@ -1792,9 +1792,38 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await see(() => !q('.deck'), 'the deck is put down'); await see(() => !q('.going'), 'nobody left on the way out'); W.__vr.fast = true; await idle();
   });
 
-  await t('folding: cards go to a pile, yours too, and yours stay readable; robots turn their cards one after the other', async () => {
-    await calm(); W.__vr.script(['fold']); await dealSlow(ACES(6)); await see(() => q('#muck i'), 'a pile of folded cards'); await see(() => !W.__vr.busy, 'your turn');
-    const n = qa('#muck i').length; hit1('f'); await see(() => qa('#muck i').length > n, 'the pile grows'); ok(q('.seat.hero.folded .slot[data-code]:not(.down)'), 'your cards still show'); W.__vr.fast = true; await idle();
+  // folded cards on their way out: each is caught as it starts, and looked at along its whole way
+  const foldWatch = () => { const got = [], m = new W.MutationObserver(l => { for (const r of l) for (const e of r.addedNodes) if (e.classList && e.classList.contains('cardfx')) {
+    const a = e.getAnimations()[0], ms = a.effect.getComputedTiming().endTime, t0 = a.currentTime, way = [];
+    for (const k of [0, .25, .5, .75, .99]) { a.currentTime = ms * k; way.push([rect(e), +W.getComputedStyle(e).opacity]); }
+    a.currentTime = t0; got.push({ ms, way, solid: [$('pot'), $('board'), ...qa('.bet.on')].filter(x => rect(x).width).map(x => [x.id || 'chips', rect(x)]) });
+  } }); m.observe($('chips'), { childList: true }); return got; };
+  const noneLeft = m => { ok(!q('.cardfx'), m + ': a folded card still lies on the table'); ok(!q('#muck'), m + ': no pile'); };
+  await t('folding: the cards fade out on a short way to the middle, touch no chips, pot or board, and nothing stays; yours stay readable', async () => {
+    for (const [w, h, size, m] of [[412, 860, 6, 'cash'], [360, 640, 9, 'sng'], [412, 860, 9, 'mtt'], [844, 390, 6, 'mtt'], [1366, 768, 9, 'cash']]) {
+      const at = `${w}x${h} ${m} ${size}`; await open(w, h, fresh({ size, sngSize: size, mttSize: size })); await mode(m); W.__vr.script(Array(size - 2).fill('fold')); W.__vr.rig(ACES(size));
+      W.__vr.fast = false; const got = foldWatch(); $('deal').click(); await sleep(60); await see(() => !W.__vr.busy, at + ': your turn'); await see(() => !q('.cardfx'), at + ': the folded cards are gone');
+      const out = qa('.seat.folded').length; ok(out >= size - 3, at + ': they folded: ' + out); eq(got.length, out * 2, at + ': two cards each');
+      const mx = mid(rect($('table')));
+      for (const g of got) {
+        ok(g.ms <= 420, at + ': no longer than before: ' + g.ms); ok(g.way[0][1] > .95 && g.way[4][1] < .05, at + ': fades out fully'); g.way.forEach((p, i) => i && ok(p[1] <= g.way[i - 1][1], at + ': only fades'));
+        const a = g.way[0][0], z = g.way[4][0]; ok(Math.hypot(mid(z) - mid(a), z.top - a.top) <= rect(seat(1)).height * 1.1, at + ': a short way'); ok(Math.abs(mid(z) - mx) <= Math.abs(mid(a) - mx) + a.width, at + ': not away from the middle');
+        for (const [r, o] of g.way) if (o > .05) for (const [n, b] of g.solid) ok(!overlap(r, b), `${at}: a folded card over the ${n}`);
+      }
+      noneLeft(at); qa('.seat.folded').forEach(s => { eq(W.getComputedStyle(s.querySelector('.hole')).opacity, '0', at + ': no cards at a folded seat'); eq(s.querySelector('.tag').textContent, 'Fold', at + ': and it says so'); ok(+W.getComputedStyle(s.querySelector('.nm')).opacity <= .6, at + ': pale'); });
+      const n = got.length; if (hand().phase === 'betting') { hit1('f'); await see(() => q('.seat.hero.folded'), at + ': you fold'); await sleep(30); eq(got.filter((g, i) => i >= n && rect(seat(0)).top < g.way[0][0].bottom && Math.abs(mid(g.way[0][0]) - mx) < 40).length, 0, at + ': yours stay where they are'); ok(q('.seat.hero.folded .slot[data-code]:not(.down)'), at + ': your cards still show'); }
+      W.__vr.fast = true; await idle(); noneLeft(at + ', after');
+    }
+  });
+  await t('folding in the middle of other things: a turn of the phone, skipping ahead, leaving, a reload, the next deal: no card is left behind', async () => {
+    const begin = async () => { await open(412, 860, fresh({ size: 6 })); W.__vr.rig(ACES(6)); W.__vr.script(['fold', 'fold', 'fold', 'call', 'call']); W.__vr.fast = false; $('deal').click(); await see(() => q('.cardfx'), 'a fold'); };
+    await begin(); frame.style.width = '860px'; frame.style.height = '412px'; await sleep(500); noneLeft('turned'); frame.style.width = '412px'; frame.style.height = '860px'; W.__vr.fast = true; await idle(); noneLeft('turned back');
+    await begin(); W.__vr.fast = true; await idle(); noneLeft('skipped ahead'); eq(qa('.seat.folded').length, 3, 'three folded');
+    const saved = qa('.seat.folded').map(s => s.dataset.seat).join(); await open(412, 860, null, true); noneLeft('after a reload'); eq(qa('.seat.folded').map(s => s.dataset.seat).join(), saved, 'the same ones folded'); W.__vr.fast = true; await idle();
+    hit1('f'); await idle(); $('back').click(); await idle(); noneLeft('you left after folding'); W.__vr.go('table'); await idle(); while (hand().phase === 'betting') await idle();
+    W.__vr.fast = false; W.__vr.script([]); $('deal').click(); await sleep(40); ok(!q('#chips .cardfx'), 'the next deal gathers no folded cards'); W.__vr.fast = true; await idle(); noneLeft('the next hand');
+  });
+  await t('robots turn their cards one after the other', async () => {
     await calm(); W.__vr.script([]); await dealSlow(ACES(6)); await see(() => !W.__vr.busy, 'your turn'); W.__vr.script(Array(5).fill('call')); hit1('4'); hit1('r');
     await see(() => hand().phase === 'done', 'called'); const times = {}; await see(() => { for (const i of [1, 2, 3, 4, 5]) if (!times[i] && !q(`.seat[data-seat="${i}"] .slot.down`)) times[i] = performance.now(); return Object.keys(times).length === 5; }, 'all shown: ' + [1, 2, 3, 4, 5].map(i => seat(i).className + '/' + hand().results[i]?.shown + '/' + seat(i).querySelector('.hole').innerHTML.length).join(' | '));
     for (const i of [2, 3, 4, 5]) ok(times[i] - times[i - 1] > 120, `seat ${i} turns its cards after seat ${i - 1}`); W.__vr.fast = true; await idle();

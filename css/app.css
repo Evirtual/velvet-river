@@ -240,9 +240,9 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sheet .close{float:right;width:40px;height:40px;margin:-6px -8px 0 0;border-radius:10px;font-size:24px;color:var(--gold)}
 
-/* chips and folded cards lie on the felt, under the seats and the board: what a player bets comes out from under the plate and goes back under it,
+/* chips lie on the felt, under the seats and the board: what a player bets comes out from under the plate and goes back under it,
    and never over your cards (js/app.js puts them where there is room) */
-#chips,#bets,#muck{position:absolute;inset:0;pointer-events:none}
+#chips,#bets{position:absolute;inset:0;pointer-events:none}
 .pile{display:flex;align-items:flex-end;gap:1px}
 .pile i,.pile.air i{position:relative;flex:none;width:var(--cw);height:calc(var(--cw)*var(--h));background-size:100% 100%;filter:drop-shadow(0 1.5px 1px #0007)}
 .bet{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:1px;visibility:hidden}
@@ -252,9 +252,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 #potpile{position:absolute;inset:0;display:block}
 #potpile i{position:absolute;transform:translate(-50%,-100%)}
 #chips>.air,#chips>.going:not(.seat){position:absolute;left:0;top:0}
-#muck{inset:auto;width:0;height:0}
-#muck i,.cardfx{position:absolute;border-radius:calc(var(--w,20px)*.1);background:var(--pat),var(--back);background-size:auto;box-shadow:inset 0 0 0 1.5px var(--gold),0 1px 0 #0009,0 2px 4px #0008}
-#muck i{width:var(--w);height:calc(var(--w)*1.4);left:calc(var(--w)*-.5);top:calc(var(--w)*-.7)}
+.cardfx{position:absolute;border-radius:calc(var(--w,20px)*.1);background:var(--pat),var(--back);background-size:auto;box-shadow:inset 0 0 0 1.5px var(--gold),0 1px 0 #0009,0 2px 4px #0008}
 #chips .slot{transition:none}#chips .card{transition:none}
 .seat.going.faceonly .plate{visibility:hidden}
 .seat.gone .av{visibility:hidden}
