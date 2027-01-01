@@ -358,12 +358,12 @@ function layout() {
   tb.classList.toggle('tight', tight);
   const big = parseFloat(getComputedStyle(tb).getPropertyValue('--k')) || 1;   // big monitors: how much larger (css/fit.css)
   const portrait = h > w * 0.9 && !(SIDEWAYS.matches && h < 360), spots = SPOTS[portrait ? 'p' : 'l'][n];
-  const st = tb.style;
+  const st = tb.style, NINE = 0.93;   // nine on an upright phone: the players a little smaller, so the board has air beside it
   // a low table is limited by its height, but its seats still need the width a stack of 19,900.00 can be read at
-  const sw = Math.round(tight ? clamp(w * (n === 9 ? 0.19 : 0.25), 48, 72) : clamp(Math.min(w * (n === 9 ? (portrait ? 0.19 : 0.12) : portrait ? 0.25 : 0.14), h * 0.24), 62, 132 * big));
+  const sw = Math.round(tight ? clamp(w * (n === 9 ? 0.19 : 0.25), 48, 72) : clamp(Math.min(w * (n === 9 ? (portrait ? 0.19 * NINE : 0.12) : portrait ? 0.25 : 0.14), h * 0.24), n === 9 && portrait ? 60 : 62, 132 * big));
   const sc = Math.round(clamp(Math.min(sw * 0.38, h * (portrait ? 0.06 : 0.085)), 20, 48 * big));
   const hc = Math.round(clamp(Math.min(w * 0.16, h * 0.14), 38, 96 * big));
-  const pf = tight ? 1 : clamp(sw / 100, 1, 1.6);   // larger seats have larger letters
+  const pf = tight ? 1 : clamp(sw / 100, n === 9 && portrait ? 0.95 : 1, 1.6);   // larger seats have larger letters
   // a changed variable restyles the whole table: written only when it is another value
   const put = (k, v) => { if (st.getPropertyValue(k) !== v) st.setProperty(k, v); };
   put('--sw', sw + 'px'); put('--sc', sc + 'px'); put('--hc', hc + 'px'); put('--pf', pf.toFixed(2));
@@ -393,8 +393,8 @@ function layout() {
   // half the width of the felt, y px from the top of the table
   const feltHalf = y => { const W = w - 2 * fx, r = Math.min(W / 2, (fb - ft) / 2, fr), over = Math.abs(y - (ft + fb) / 2) - ((fb - ft) / 2 - r); return W / 2 - r + (over <= 0 ? r : over < r ? Math.sqrt(r * r - over * over) : 0); };
   const line = tight ? 12 : 14 * pf, gap = tight ? 3 : 5, tour = sngMode() || mttMode();
-  // the pot's chips stand above the pot's name; side pots and the blind level have a line each. On a table without room for that, the board
-  // keeps its size instead: the chips stand beside the pot, and the two lines take turns in one place
+  // above the pot is free room as high as a pile (`up`); side pots and the blind level have a line each. On a table without room for that,
+  // the board keeps its size instead, and the two lines take turns in one place
   const pileW = bc => clamp(bc * 0.42, 13, 40 * big), pileH = bc => pileW(bc) * CHIPS.height(4) - 4;
   function solve(up, two) {
     const blockH = bc => bc * 1.4 + (bc * 0.36 + 6) + line + gap * 2 + (tight ? 3 : 6) + bc * 0.12 + (two ? line + gap : 0) + (up ? pileH(bc) : 0);   // pot, lines, board and the gaps, and room for a winning card to lift
@@ -412,7 +412,7 @@ function layout() {
         if (a === 'hero') return;
         if (ys[i] + sH / 2 < bt - 4 || ys[i] - sH / 2 > bb + 4) return;
         const x = xOf(px), edge = x > w / 2 ? x - sW / 2 - w / 2 : w / 2 - (x + sW / 2);
-        room = Math.min(room, 2 * edge - (tight ? 6 : 12));
+        room = Math.min(room, 2 * edge - (tight ? 6 : n === 9 && portrait ? 22 : 12));
       });
       if (5 * bc + 4 * bc * 0.08 <= room) break;
     }
@@ -422,8 +422,8 @@ function layout() {
   // the largest cards that leave the pot its 8px, where your own seat holds the board up (found below)
   const capKey = [w, h, n, sH, hH, tight].join(), cap = CARD_CAP.get(capKey) || Infinity;
   const least = solve(false, false), fits = [[true, tour], [false, tour], [true, false]].map(o => solve(...o)).find(r => r.bc >= least.bc - 1) || least;
-  const { bc, cy, ys, up } = fits, two = fits.two || !tour;
-  tb.classList.toggle('potup', up); tb.classList.toggle('turns', !two);
+  const { bc, cy, ys } = fits, two = fits.two || !tour;
+  tb.classList.toggle('turns', !two);
   boxes.forEach((el, i) => {
     const x = spots[i][1] === 'hero' ? w / 2 : xOf(spots[i][0]);
     el.style.left = x + 'px'; el.style.top = ys[i] + 'px';
@@ -434,8 +434,9 @@ function layout() {
   const was = parseFloat(st.getPropertyValue('--cy')) || 0;
   if (!was) st.setProperty('--cy', cy + 'px');
   // the pot's name as wide as it will be: from its letters, so nothing has to be measured again
-  const h0 = H(), half0 = Math.max(bc, (fmt(h0 ? E.potTotal(h0) : 0).length + 4) * (bc * 0.27 + 3) * 0.3 * TZ + 14), half = w < 380 ? Math.ceil(half0 / 4) * 4 : Math.ceil(half0 / 12) * 12, pw = pileW(bc);   // in steps, so the bets keep their places while the pot grows
-  const from = was || cy, middle = () => centreBoard(cy, cy - from, up ? pileH(bc) : 0, half);
+  const h0 = H(), edgeX = n === 6 && h > w ? Math.min(...spots.slice(1).map(([x]) => xOf(x))) : 0,
+    capX = edgeX ? Math.max(48, w / 2 - edgeX - sw * .46 - Math.max(23, 23 * pf * TZ) - 6) : Infinity, half0 = Math.min(capX, Math.max(bc, potHalf(h0 ? E.potTotal(h0) : 0, bc))), half = Math.min(capX, w < 380 ? Math.ceil(half0 / 4) * 4 : Math.ceil(half0 / 12) * 12), pw = pileW(bc);   // in steps, so the bets keep their places while the pot grows
+  const from = was || cy, middle = () => centreBoard(cy, cy - from, fits.up ? pileH(bc) : 0, half);
   let to = middle();
   // no room for 8px both over the pot and under the board: the seats beside you that hold the board up go down by what is missing, as far as they can
   if (potLack > 0.5) {
@@ -446,22 +447,28 @@ function layout() {
   if (potLack > 0.5 && bc > 30) { if (CARD_CAP.size > 60) CARD_CAP.clear(); CARD_CAP.set(capKey, bc - 1); return layout(); }   // cards a pixel smaller, until it has them
   // the game's pop-up pills sit level with the board's cards, not with the pot and cards together
   const t = tb.getBoundingClientRect(), at = e => { const b = e.getBoundingClientRect(); return { l: b.left - t.left, r: b.right - t.left, t: b.top - t.top + to - from, b: b.bottom - t.top + to - from }; };
-  const board = at($('board')), pot = at($('pot'));
+  const board = at($('board')), pot = at($('pot')); { const d = potTop(); pot.t -= d; pot.b -= d; }
+  // on an upright screen, while there are no side pots, the pot and the level stand lower, in the line kept free for them (nine in a cash game: the pot stays clear of the chips beside it)
+  const pd = h > w && two && (n !== 9 || tour) ? $('sidepots').offsetHeight + (tight ? 3 : 5) : 0; potDown = pd; put('--pd', pd + 'px');
   put('--by', +((board.t + board.b) / 2).toFixed(2) + 'px'); put('--th', Math.floor(2 * (heroT - (board.t + board.b) / 2) - 8) + 'px');
   put('--cy', to + 'px');
-  const key = [w, h, n, bc, to, sw, sc, hc, ys.join(), up, tight, half, TZ].join('|');
+  // the pot's chips stand on top of its name, as high as the room under the top players' boxes allows; beside it only where there is none
+  const POT_AIR = -2, potH = k => pw * CHIPS.height(k) + POT_AIR, above = pot.t - (T0 + sH - (tight ? 9 : 20 * pf)) - (n % 2 ? 2 : clamp(sc * .5, 11, 26) * CHIPS.height(4) + 10 * pf * TZ + 12);
+  const fit = room => h > w && [4, 3, 2].find(k => potH(k) <= room) || 0, high = fits.up ? 4 : fit(above), low = (high && n !== 9) || tb.classList.contains('sides') ? 0 : pd, live = n === 9 ? low : 0, up = high || (low && fit(above + low));   // (on small phones they fit only while the pot stands low)
+  const key = [w, h, n, bc, to, pd, low, sw, sc, hc, ys.join(), up, tight, half, TZ].join('|');
   if (!PLACE || PLACE.key !== key || (betsWanted && !PLACE.bet)) {
     PLACE = { key, w, h, up, pw, tight, pf, sH, sW };
     PLACE.seats = boxes.map((el, i) => { const p = el.children[i ? 2 : 1]; return { x: i ? xOf(spots[i][0]) : w / 2, y: ys[i], top: ys[i] - (i ? sH : hH) / 2, plate: ys[i] - el.offsetHeight / 2 + p.offsetTop + p.offsetHeight / 2 }; });
     // labels may be a little wider than their player, but never reach the next one's
     { let room = 18; const p = PLACE.seats; for (let i = 1; i < p.length; i++) for (let k = i + 1; k < p.length; k++) if (Math.abs(p[i].y - p[k].y) < sH * .5) room = Math.min(room, Math.abs(p[i].x - p[k].x) - sW); const v = clamp(Math.floor(room - 2), 0, 16) + 'px'; if (tb.style.getPropertyValue('--tw') !== v) { tb.style.setProperty('--tw', v); FITTED = new WeakMap(); } }
-    PLACE.pot = { y: up ? pot.t + 2 : pot.b, half, top: up ? pot.t - pileH(bc) : pot.t };
+    PLACE.pot = { cap: capX, bc, y: up ? pot.t - POT_AIR : pot.b, half, top: up ? pot.t + low - potH(up) : pot.t, t: pot.t + live, air: fits.up ? pileH(bc) : 0 };
     const old = SPOT_CACHE.get(key);
     if (old) Object.assign(PLACE, old);
-    else if (betsWanted) placeBets({ half: half + (up ? 0 : pw + 4), board, pot, feltHalf, ft, fb, RAIL, heroHalf: Math.max(sW * 0.625, hc * 0.9), hH, bc });
+    else if (betsWanted) placeBets({ half: half + (up ? 0 : pw + 4), board, pot: { ...pot, t: pot.t + live, b: pot.b + live }, feltHalf, low: n === 9 ? 0 : pd, ft, fb, RAIL, heroHalf: Math.max(sW * 0.625, hc * 0.9), hH, bc });
     if (SPOT_CACHE.size > 30) SPOT_CACHE.clear();
     if (PLACE.bet) { const { bet, cw, tw } = PLACE; SPOT_CACHE.set(key, { bet, cw, tw }); layBets(); }
   }
+  potSize();
   { const el = $('toast'), key = [bc, tb.style.getPropertyValue('--th'), TZ].join(); if (el.classList.contains('on') && el.dataset.fit !== key) { el.dataset.fit = key; fitToast(el, /^Level /.test(el.textContent)); } }
   fitAll();   // last: how much room the blinds line has depends on where it ends up
 }
@@ -472,14 +479,20 @@ function placeBets(o) {
   const small = PLACE.w < 380 && PLACE.seats.length === 9, by = small ? 2 : 3;
   if (step !== by) { step = by; around = []; for (let y = -180; y <= 180; y += by) for (let x = -180; x <= 180; x += by) { const d = Math.hypot(x, y); if (d <= 180) around.push([x, y, d]); } around.sort((a, b) => a[2] - b[2]); }
   const { w, h, seats, sW, sH, pf } = PLACE, n = seats.length, cx = w / 2, cyB = (o.board.t + o.board.b) / 2, sc = parseFloat($('table').style.getPropertyValue('--sc'));
-  const lineW = sngMode() || mttMode() ? 108 * pf * TZ * (PLACE.tight ? .9 : 1) : o.bc * 2.1;
-  const box = (l, t, r, b) => ({ l, t, r, b }), blocks = seats.map((s, i) => i ? box(s.x - sW / 2 - (small ? 2 : 6), s.y - sH / 2 - 2, s.x + sW / 2 + (small ? 2 : 6), s.y + sH / 2 + 1) : box(cx - o.heroHalf - 8, h - 2 - o.hH - 6, cx + o.heroHalf + 8, h));
-  blocks.push(box(o.board.l - 3, o.board.t - o.bc * 0.12 - 2, o.board.r + 3, o.board.b + 3), box(cx - o.half - 3, PLACE.pot.top - 2, cx + o.half + 3, o.pot.b + 2),
-    box(cx - lineW, o.pot.b, cx + lineW, o.board.t));   // under the pot: the line with the side pots or the level
+  const lineW = sngMode() || mttMode() ? 62 * pf * TZ * (PLACE.tight ? .9 : 1) : o.bc * (n === 6 ? 1.3 : 2.1);   // (cash: only side pots, which get shorter beside a bet: fitPots)
+  const middle = i => n === 9 && h > w && (i === 2 || i === 7);   // the two in the middle of the long sides
+  // a seat ends a strip below its box (css: --un); these players' chips may lie in it
+  const first = Math.min(...seats.slice(1).map(s => s.y)), top = i => i > 0 && n > 2 && h > w && seats[i].y < first + 2;
+  const corner = i => h > w && ((n === 6 && Math.abs(cx - seats[i].x) > sW && cyB - seats[i].plate > sH * .6) || (n === 9 && (i === 3 || i === 6)));   // the upper ones at the sides
+  const lower = i => n === 6 && h > w && Math.abs(cx - seats[i].x) > sW && seats[i].plate - cyB > sH * .6;   // and the two beside you, their mirror image
+  const strip = i => top(i) || corner(i) || (n === 9 && h <= w) ? PLACE.tight ? 9 : 20 * pf : 0;
+  const box = (l, t, r, b) => ({ l, t, r, b }), blocks = seats.map((s, i) => i ? box(s.x - sW / 2 - (small ? 2 : 6), s.y - sH / 2 - 2, s.x + sW / 2 + (small ? 2 : 6), s.y + sH / 2 + 1 - strip(i)) : box(cx - o.heroHalf - 8, h - 2 - o.hH - 6, cx + o.heroHalf + 8, h));
+  blocks.push(box(o.board.l - 3, o.board.t - o.bc * 0.12 - 2, o.board.r + 3, o.board.b + 3), box(cx - o.half - 3, PLACE.pot.t - 2, cx + o.half + 3, o.pot.b + 2), box(cx - o.half + 3, o.pot.b, cx + o.half - 3, o.pot.b + 2 + o.low), box(cx - PLACE.pw * 1.5 - 4, PLACE.pot.top - 2, cx + PLACE.pw * 1.5 + 4, o.pot.b),
+    ...(n === 9 && h > w && !PLACE.tight && (sngMode() || mttMode()) ? [box(cx - lineW, o.pot.b, cx + lineW, o.pot.b + 5 + 14 * pf), box(cx - o.bc * 1.4, o.pot.b, cx + o.bc * 1.4, o.board.t)] : [box(cx - (n === 9 && h > w ? Math.min(lineW, o.bc * 1.4) : lineW), o.pot.b, cx + (n === 9 && h > w ? Math.min(lineW, o.bc * 1.4) : lineW), o.board.t)]));   // under the pot: the line with the side pots or the level
   const free = (x, y, W, H2) => { const l = x - W / 2, r = x + W / 2, t = y - H2 / 2, b = y + H2 / 2; return l > 1 && r < w - 1 && t > 1 && b < h - 1 && !blocks.some(k => k.l < r && k.r > l && k.t < b && k.b > t); };
   // chips lie nearer to the player who bet them than to anybody else, or not at all: a wrong owner is worse than none
   const gap = (x, y, W, H2, k) => Math.hypot(Math.max(k.l - x - W / 2, x - W / 2 - k.r, 0), Math.max(k.t - y - H2 / 2, y - H2 / 2 - k.b, 0));
-  const place = seats.map((s, i) => i ? box(s.x - sW / 2, s.y - sH / 2, s.x + sW / 2, s.y + sH / 2) : box(cx - o.heroHalf, h - 2 - o.hH, cx + o.heroHalf, h));
+  const place = seats.map((s, i) => i ? box(s.x - sW / 2, s.y - sH / 2, s.x + sW / 2, s.y + sH / 2 - (PLACE.tight ? 9 : 20 * pf)) : box(cx - o.heroHalf, h - 2 - o.hH, cx + o.heroHalf, h));   // (without the empty strip under the box)
   // asked for the room kept for it, and for what is seen of a small bet (one or two chips), which fills only the middle of that room
   const near = (i, x, y, W, H2) => { const g = gap(x, y, W, H2, place[i]) - 1; for (let k = 0; k < n; k++) if (k !== i && gap(x, y, W, H2, place[k]) < g) return false; return true; };
   const mine = (i, x, y, W, H2) => near(i, x, y, W, H2) && near(i, x, y, W * .5, H2 * .5) && near(i, x, y, W * .5, H2 * .8);
@@ -495,11 +508,13 @@ function placeBets(o) {
     }
     return best;
   }
-  const letter = 10 * pf * TZ, base = clamp(sc * 0.5, 11, 26);
+  const letter = 10 * pf * TZ, base = clamp(sc * 0.5 / (n === 9 && h > w ? 0.93 : 1), 11, 26);   // (the chips keep their size)
   const sizes = [];
-  for (const k of [1.6, 1.3, 1, .8]) for (const tw of [46, 36, 27]) {
+  for (const k of n === 9 && h > w ? [1.3, 1.15, 1, .8] : [1.6, 1.3, 1, .8]) for (const tw of [46, 36, 27]) {
+    if (n === 6 && h > w && k > (w < 380 ? 1 : 1.3)) continue;   // larger ones would fit, but look too heavy
+    if (n === 2 && h > w && k > 1.3) continue;   // the same size in every game
     if (small && (k > 1 || (k === 1 && tw > 36))) continue;   // no use trying
-    if ((k === 1.6 && tw < 46) || (k === 1.3 && tw < 36) || (k === .8 && tw > 36)) continue;
+    if ((k === 1.6 && tw < 46) || ((k === 1.3 || k === 1.15) && tw < 36) || (k === .8 && tw > 36)) continue;
     const cw = Math.round(base * k * 2) / 2, t = tw * pf * TZ, tall = cw * CHIPS.height(4);
     // the amount under the chips, or beside them where the room is low
     sizes.push({ k, cw, tw: t, shapes: [[Math.max(cw * 2 + 2, t), tall + letter + 1, false], [cw * 2 + 4 + t, Math.max(tall, letter), true]] });
@@ -509,20 +524,31 @@ function placeBets(o) {
   const orders = (function all(a) { return a.length < 2 ? [a] : a.flatMap((x, k) => all([...a.slice(0, k), ...a.slice(k + 1)]).map(r => [x, ...r])); })(Array.from({ length: Math.ceil(n / 2) - 1 }, (_, k) => k + 1));
   const solid = blocks.length, reach = Math.round(sH * 1.1 + 20); let got = null;
   for (const z of sizes) {
-    blocks.length = solid; const bet = Array(n).fill(null); let cost = 45 * sizes.indexOf(z);   // smaller chips count as a longer way
+    blocks.length = solid; const bet = Array(n).fill(null); let cost = (n === 9 && h > w ? 8 : 45) * sizes.indexOf(z);   // smaller chips count as a longer way
     if (got && cost >= got.cost) break;
-    const ideal = (i, [W, H2]) => { const s = seats[i], dx = cx - s.x, dy = cyB - s.plate, k = Math.min(Math.abs(dx) > 1 ? (sW / 2 + W / 2 + 6) / Math.abs(dx) : 9, Math.abs(dy) > 1 ? (sH / 2 + H2 / 2 + 4) / Math.abs(dy) : 9, 1);
+    const ideal = (i, [W, H2]) => { const s = seats[i], dx = cx - s.x, dy = cyB - s.plate;
+      // nine: the top players' chips under their boxes, everybody else's on the inner side: the two beside you off the corner of their cards, and the two in the middle have them beside
+      // their cards, on the inner side, just above the board
+      if (n === 9 && h > w && (i === 1 || i === 8)) return [Math.round(s.x + Math.sign(dx) * (sW / 2 + 5)), Math.round(s.y - sH / 2 - H2 / 2 - 3)];
+      if (middle(i)) return [Math.round(s.x + Math.sign(dx) * (sW / 2 + W / 2 + 9)), Math.round(o.board.t - o.bc * .12 - 3 - H2 / 2)];
+      if (n === 6 && corner(i)) return [Math.round(s.x + Math.sign(dx) * sW * .46), Math.round(s.y + sH / 2 - strip(i) + H2 / 2 + 2)];   // the upper players at the sides: diagonally below the box
+      if (lower(i)) return [Math.round(s.x + Math.sign(dx) * sW * .46), Math.round(s.y - sH / 2 - H2 / 2 - 3)];
+      if (top(i) && !corner(i)) return [Math.round(s.x), Math.round(s.y + sH / 2 - strip(i) + H2 / 2 + 7)];
+      if (n === 9 && corner(i)) return [Math.round(s.x + Math.sign(dx) * (sW / 2 + W / 2 + 8)), Math.round(Math.min(s.y + sH / 2 - strip(i) + H2 * .3, PLACE.pot.t - 3) - H2 / 2)];   // beside the box, a little lower, and over the pot's line
+      const k = Math.min(Math.abs(dx) > 1 ? (sW / 2 + W / 2 + 6) / Math.abs(dx) : 9, Math.abs(dy) > 1 ? (sH / 2 + H2 / 2 + 4) / Math.abs(dy) : 9, 1);
       // from a corner seat inwards and past the plate, not beside it: there it would be next to somebody else
       if (n > 2 && Math.abs(dx) > sW * .6 && Math.abs(dy) > sH * .6) return [Math.round(s.x + Math.sign(dx) * (sW / 2 + W * .3)), Math.round(s.y + Math.sign(dy) * (sH / 2 + H2 * .4))];
       return [Math.round(s.x + dx * k), Math.round(s.plate + dy * k)]; };
     const put = (j, x, y, [W, H2, row]) => { bet[j] = { x, y, row }; blocks.push(box(x - W / 2 - 2, y - H2 / 2 - 2, x + W / 2 + 2, y + H2 / 2 + 2)); };
-    for (const [i, lean] of n % 2 === 0 ? [[n / 2, 1], [0, -1]] : [[0, -1]]) { let done = false; for (const sh of z.shapes) { const [ix, iy] = ideal(i, sh), p = find(ix, iy, sh[0], sh[1], false, reach, lean, i); if (p) { put(i, p.x, p.y, sh); cost += Math.hypot(p.x - ix, p.y - iy) + (p.inner ? 0 : 26); done = true; break; } } if (!done) cost += 1e4; }
+    for (const [i, lean] of n % 2 === 0 ? [[n / 2, 1], [0, -1]] : [[0, -1]]) { let done = false; for (const sh of z.shapes) { const [ix, iy] = ideal(i, sh), p = find(ix, iy, sh[0], sh[1], false, reach, lean, i); if (p) { put(i, p.x, p.y, sh); cost += Math.hypot(p.x - ix, p.y - iy) + (p.inner ? 0 : 26) + (sh[2] && n === 6 ? 60 : 0); done = true; break; } } if (!done) cost += 1e4; }
     if (n > 2) {
       const by = small ? 2 : 3, at = orders[0].reduce((l, i) => (l[i] = [], l), []);
       for (const sh of z.shapes) {
         const [W, H2, row] = sh, want = orders[0].map(i => [i, ...ideal(i, sh)]);
+        for (const [i, x, y] of want) if (h > w && x + W / 2 <= cx - 1 && cx - x + W / 2 <= Math.min(o.feltHalf(y - H2 / 2), o.feltHalf(y + H2 / 2)) + 2 && free(x, y, W, H2) && free(w - x, y, W, H2) && mine(i, x, y, W, H2)) at[i].push([x, y, row ? 150 : 0, sh]);
         for (let y = Math.ceil(o.ft + H2 / 2); y + H2 / 2 <= o.fb; y += by) { const half = o.feltHalf(y), dry = y - H2 / 2 > o.ft + o.RAIL && y + H2 / 2 < o.fb - o.RAIL;
-          for (let x = Math.ceil(cx - half - 2 + W / 2); x + W / 2 <= cx - 1; x += by) if (free(x, y, W, H2) && free(w - x, y, W, H2)) for (const [i, ix, iy] of want) { const d = Math.hypot(x - ix, y - iy) + (dry && cx - x + W / 2 <= half - o.RAIL ? 0 : 26) + (row ? 12 : 0); if (d < reach + 26 && mine(i, x, y, W, H2)) at[i].push([x, y, d, sh]); } }
+          for (let x = Math.ceil(cx - half - 2 + W / 2); x + W / 2 <= cx - 1; x += by) if (free(x, y, W, H2) && free(w - x, y, W, H2)) for (const [i, ix, iy] of want) { const d = Math.hypot(x - ix, y - iy) + (dry && cx - x + W / 2 <= half - o.RAIL ? 0 : 26) + (row ? 150 : 0) + (n === 6 && corner(i) && y - H2 / 2 < seats[i].y + sH / 2 - strip(i) - 4 ? 50 : 0);   // the amount belongs under the chips: beside them only where there is no other way
+            if (d < reach + 226 && mine(i, x, y, W, H2)) at[i].push([x, y, d, sh]); } }
       }
       for (const l of at) if (l) l.sort((a, b) => a[2] - b[2]);
       let best = null;
@@ -542,16 +568,18 @@ function placeBets(o) {
 // splits 58 : 42, so the pot and level line above have room and the table looks balanced) (only seats the cards
 // reach across count), so they never hug the heads below while there is room above. The pot stays 8px clear of
 // any seat it reaches across.
+// `pile`: how much room stays free above the pot
 // `off` is how far the board still has to go to `cy`; returns where its middle should be
-// `pile`: how high the chips stand above the pot
 const CARD_CAP = new Map();
+let potDown = 0;   // how far the pot and the level stand below their places while there are no side pots
+const potTop = () => parseFloat(getComputedStyle($('pot')).top) || 0;   // where they are now, also on the way
 let potLack = 0;   // how many px the pot is short of those 8, where the seats below leave no room for both
 function centreBoard(cy, off, pile = 0, half = 0) {
   const tb = $('table'), seats = [...$('seats').children].slice(1).filter(s => s.offsetParent);
   potLack = 0;
   if (!seats.length) return cy;
   const t0 = tb.getBoundingClientRect().top, R = e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top - t0, b: r.bottom - t0 }; };
-  const bd = R($('board')), pt = R($('pot')); for (const a of [bd, pt]) { a.t += off; a.b += off; }
+  const bd = R($('board')), pt = R($('pot')), low = potTop(); pt.t -= low; pt.b -= low; for (const a of [bd, pt]) { a.t += off; a.b += off; }
   pt.t -= pile; { const m = (pt.l + pt.r) / 2; pt.l = Math.min(pt.l, m - half); pt.r = Math.max(pt.r, m + half); }   // as wide as it can get, so the board stays put while the pot grows
   const mid = (bd.t + bd.b) / 2, across = (a, s) => s.l < a.r && s.r > a.l;
   const rs = seats.map(R), up = rs.filter(s => across(bd, s) && s.b <= mid), dn = rs.filter(s => across(bd, s) && s.t >= mid);
@@ -606,7 +634,7 @@ function layBets() {
     d.classList.toggle('on', a > 0 && !!p); d.classList.toggle('row', !!p && p.row);
     if (p) { d.style.left = p.x + 'px'; d.style.top = p.y + 'px'; }
     CHIPS.draw(d.firstChild, p ? a : 0, 2, 4);
-    const full = a > 0 ? fmt(a) : '', wide = s => [...s].reduce((a, c) => a + (/[.,]/.test(c) ? 2.8 : /[MBK]/.test(c) ? 8 : 6.2), 0) * PLACE.pf * TZ, long = s => wide(s) > tw + 2, whole = full.replace(/\.00$/, ''), s = !long(full) ? full : long(whole) ? brief(full).replace(/\.00$/, '') : whole;   // no room: 200.00 as 200
+    const full = a > 0 ? chip(a) : '', wide = s => [...s].reduce((a, c) => a + (/[.,]/.test(c) ? 2.8 : /[MBK]/.test(c) ? 8 : 6.2), 0) * PLACE.pf * TZ, long = s => wide(s) > tw + 2, whole = full.replace(/\.00$/, ''), s = !long(full) ? full : long(whole) ? brief(full).replace(/\.00$/, '') : whole;   // no room: 200.00 as 200
     const b = d.lastChild, small = long(s) ? `calc(10px * var(--pf, 1) * ${(tw / wide(s)).toFixed(2)})` : '';
     if (b.textContent !== s) b.textContent = s;
     if (b.dataset.fs !== small) b.style.fontSize = b.dataset.fs = small;
@@ -616,15 +644,23 @@ function layBets() {
 }
 function layPot() {
   const el = $('potpile'), { pw, up, pot, w } = PLACE;
-  CHIPS.draw(el, seen.pot, up ? 3 : 2, 4);
+  CHIPS.draw(el, seen.pot, up ? 3 : 2, up || 4, !up);
   if (el.style.getPropertyValue('--cw') !== pw + 'px') el.style.setProperty('--cw', pw + 'px');
   const k = el.children.length;
   [...el.children].forEach((c, i) => { c.style.left = (up ? w / 2 + (i - (k - 1) / 2) * (pw + 1) : w / 2 + (i % 2 ? 1 : -1) * (pot.half + 3 + pw / 2)) + 'px'; c.style.top = pot.y + 'px'; });
 }
+// half the width of the pot's name, from its letters
+const potHalf = (sum, bc) => { const s = chip(sum); return (s.length + 3.5 - (s.match(/[.,]/g) || []).length * .45) * (bc * 0.27 + 3) * 0.3 * TZ + 15; };
 // the pot's name and the line of side pots
+// at a table of six its name never gets so wide that it would push the chips beside it off their places: larger pots get smaller letters
+function potSize(total = H() ? potShown() : 0) {
+  const p = PLACE && PLACE.pot, el = $('pot'), x = p ? potHalf(total, p.bc) : 0, v = p && x > p.cap ? (p.bc * .27 + 3) * Math.max(.6, (p.cap - 15) / (x - 15)) + 'px' : '';
+  if (el.style.fontSize !== v) el.style.fontSize = v;
+}
 function drawPot() {
-  const el = $('pot'), total = H() ? potShown() : 0, s = total > 0 ? 'Pot ' + fmt(total) : '';
+  const el = $('pot'), total = H() ? potShown() : 0, s = total > 0 ? 'Pot ' + chip(total) : '';
   if (el.textContent !== s) el.textContent = s;
+  potSize(total);
   setPots(total > 0 ? seen.sides : []);
   if (PLACE && PLACE.bet) layBets();
 }
@@ -642,7 +678,7 @@ function slide(e, pts, ms, delay = 0, then = null) {
   later(ms, () => { e.remove(); if (then) then(); });
 }
 const PUSH = 340, GATHER = 400;   // ms: chips in front of a player, bets to the middle
-const potAt = () => [PLACE.w / 2, PLACE.up ? PLACE.pot.y - PLACE.pw * .5 : PLACE.pot.y - 8];
+const potAt = () => [PLACE.w / 2, (PLACE.up ? PLACE.pot.y - PLACE.pw * .5 : PLACE.pot.y - 8) + ($('table').classList.contains('sides') ? 0 : potDown)];
 const betAt = i => { const p = PLACE.bet[i]; return p ? [p.x, p.y - (p.row ? 0 : 5)] : potAt(); };
 const plateAt = i => [PLACE.seats[i].x, PLACE.seats[i].plate];
 // brings the chips in line with the state, step by step; returns how long until the middle has them all, when a betting round ended (else 0).
@@ -687,7 +723,7 @@ function chipsFollow(anim, from = 0) {
   return land + GATHER;
 }
 function writeStack(i) {
-  const e = seatNode(i).querySelector('.stk'), s = fmt(shownStack(i));
+  const e = seatNode(i).querySelector('.stk'), s = plain(shownStack(i));
   if (e.dataset.cu) return;
   e.textContent = e.dataset.full = s; fitVal(e);
   if (i === 0) { const v = $('vCredit'); v.textContent = v.dataset.full = s; fitVal(v); }
@@ -748,7 +784,7 @@ function payoutMotion(h) {
   h.pots.forEach((p, k) => { const at = 200 + k * 420, last = k === h.pots.length - 1;
     later(at, () => {
       seen.pot = Math.max(0, seen.pot - p.amount); seen.sides = last ? [] : h.pots.slice(k + 1); play('chip', .4);
-      if (last) { paying = false; $('vPot').textContent = $('vPot').dataset.full = fmt(0); }
+      if (last) { paying = false; $('vPot').textContent = $('vPot').dataset.full = chip(0); }
       p.winners.forEach(w => slide(pile(p.shares[w], PLACE.pw), [potAt(), betAt(w), betAt(w), plateAt(w)], 1150, 0));
       drawPot();
     });
@@ -767,8 +803,12 @@ function payoutMotion(h) {
 // a number that counts: the letters change, the text itself stays. A new text each time (textContent) made the browser go through the page's
 // style rules for every number, the largest part of the work on the finish screen
 function setNum(el, s) { const t = el.firstChild; if (t && t.nodeType === 3 && el.childNodes.length === 1) { if (t.data !== s) t.data = s; } else el.textContent = s; }
+// an amount in a player's box: cents only where there are some
+const plain = c => fmt(c).replace(/\.00$/, '');
+// chips in a Sit & Go or a tournament are whole; money, at the cash tables, always shows its cents
+const chip = c => sngMode() || mttMode() ? plain(c) : fmt(c);
 function countUp(el, from, to, delay) {
-  const token = String(Math.random()), put = c => { const s = el.dataset.now = fmt(c); setNum(el, el.dataset.brief ? brief(s) : s); };
+  const token = String(Math.random()), box = el.matches('.stk'), put = c => { const s = el.dataset.now = box ? plain(c === to ? c : Math.floor(c / 100) * 100) : chip(c); setNum(el, el.dataset.brief ? brief(s) : s); };
   el.dataset.cu = token;
   const steps = 14;
   for (let k = 0; k <= steps; k++) setTimeout(() => {
@@ -779,8 +819,7 @@ function countUp(el, from, to, delay) {
   put(from);
 }
 function popTag(tag) {
-  if (!motion()) return;
-  tag.animate([{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.15)', opacity: 1, offset: .6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 300, easing: 'ease-out' });
+  if (motion()) tag.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
 }
 
 // Bring the table in line with the state. New cards appear in their places; returns how long that takes in ms.
@@ -849,6 +888,20 @@ function renderTable(anim, later = false) {
 }
 
 const SHORT = n => n ? n.split(',')[0] : '';
+// the label of a move is there for a second and a half
+function fresh(el, h, i) {
+  let k = -1; h.log.forEach((e, j) => { if (e.seat === i) k = j; }); const key = h.no + ':' + k;
+  if (el._k !== key) { el._k = key; el._t = performance.now(); setTimeout(() => { const g = el.querySelector('.tag'); if (el._k !== key || !/^(Fold|Check|Call|Bet|Raise)\b/.test(g.textContent)) return; g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).onfinish = a => { a.target.cancel(); refreshSeats(); }; }, 1500); }
+  return performance.now() - el._t < 1690;
+}
+// the winner's box says in turns what was won and with which hand
+let turnsOf = null, turnNo = 0;
+function takeTurns() {
+  const h = H(), on = h && h.phase === 'done' && !revealing && !fast && view === 'table' && [...$('seats').children].some(el => el._two);
+  if (!on) { clearInterval(turnsOf); turnsOf = null; turnNo = 0; return; }
+  if (!turnsOf) turnsOf = setInterval(() => { turnNo++; for (const el of $('seats').children) if (el._two) { { const tag = el.querySelector('.tag'), two = el._two, text = two[turnNo % 2], fade = (a, b) => tag.animate([{ opacity: a }, { opacity: b }], { duration: 320, easing: 'ease-in-out', fill: 'both' });
+    fade(1, 0).onfinish = () => { if (el._two === two) { tag.textContent = tag.dataset.full = text; fitVal(tag); } tag.getAnimations().forEach(a => a.cancel()); fade(0, 1).onfinish = e => e.target.cancel(); }; } } takeTurns(); }, 2600);
+}
 function refreshSeats() {
   if (holding && dueAll) dueTags = true;
   const tags = [], moved = markRects();
@@ -861,8 +914,8 @@ function refreshSeats() {
     el.title = seat.bot ? `${seat.name}: ${(E.STYLES[seat.style] || E.STYLES.solid).label} player, ${(E.SKILLS[seat.skill] || E.SKILLS.regular).label}` : 'You';
     if (i) paintFace(i);
     const stk = el.querySelector('.stk');
-    delete stk.dataset.cu;
-    stk.textContent = stk.dataset.full = fmt(shownStack(i));
+    // written only when it changes, and fitted at once: else the whole number would stand there until the next fitting, too wide for its box
+    { const s = plain(shownStack(i)); if (stk.dataset.full !== s || stk.dataset.cu || !stk.textContent) { delete stk.dataset.cu; stk.textContent = stk.dataset.full = s; tags.push(stk); } }
     el.classList.toggle('gone', !!(i && seat.out && h && !p));
     el.classList.toggle('toact', !!(h && h.phase === 'betting' && h.toAct === i));
     el.classList.toggle('folded', !!(p && p.folded));
@@ -870,14 +923,21 @@ function refreshSeats() {
     el.classList.toggle('won', !!(r && r.won > 0));
     const tag = el.querySelector('.tag');
     let text = '', cls = '';
-    if (r && r.won > 0) { text = `Won ${fmt(r.won)}`; cls = 'win'; }
+    el._two = r && r.won > 0 && r.shown ? [`Won ${plain(r.won)}`, SHORT(r.hand)] : null;
+    if (r && r.won > 0) { text = el._two ? el._two[turnsOf ? turnNo % 2 : 0] : `Won ${plain(r.won)}`; cls = 'win'; }
     else if (final && seat.out && seat.place) { text = 'Out \u00b7 ' + ord(seat.place); cls = 'fold'; }   // their cards stay face up
     else if (r && r.shown) text = SHORT(r.hand);
     else if (p) { text = p.label; cls = p.folded ? 'fold' : p.allIn ? 'allin' : ''; if (p.allIn && !/All-in|all-in/.test(text)) text = 'All-in'; }
     else if (seat.out && seat.place) { text = 'Out \u00b7 ' + ord(seat.place); cls = 'fold'; }
     else if (h || seat.stack === 0) text = seat.stack === 0 ? 'Out of chips' : 'Sitting out';
+    text = text.replace('Raise to', 'Raise').replace(/\.00$/, '');   // the box is narrow
     const changed = text && tag.dataset.full !== text;
+    // a move is called out for a second and a half, with its amount. All-in, a win and the hands stay
+    // (where a small table has no room for a player's chips, the amount is said here instead, as long as it lies in front)
+    const told = p && p.bet > 0 && PLACE && PLACE.bet && !PLACE.bet[i];
+    if (p && (!done || p.folded) && !told) text = /all-in/i.test(text) ? 'All-in' : !/^(SB|BB|Ante)/.test(text) && fresh(el, h, i) ? text : '';
     tag.textContent = tag.dataset.full = text; tag.className = 'tag' + (text ? ' on' : '') + (cls ? ' ' + cls : '');
+    el.classList.toggle('said', !!text); { const move = /^(Fold|Check|Call|Bet|Raise|All-in)\b/.exec(text); if (move) tag.classList.add('say', 'say-' + move[1].toLowerCase()); }   // each move has its own colour
     tags.push(tag);
     if (changed) popTag(tag);
     const marks = [];
@@ -888,7 +948,7 @@ function refreshSeats() {
     const mk = el.querySelector('.mk'), html = marks.join(''); if (mk._html !== html) mk.innerHTML = mk._html = html;
   });
   if (moved) slideMarks(moved);
-  tags.forEach(fitVal);
+  tags.forEach(fitVal); takeTurns();
   // showdown: light up the five cards that won the main pot; the rest of those hands and the board dim
   const lit = new Set(), winners = new Set();
   if (final && h.street === 'showdown') for (const w of h.pots[0].winners) { winners.add(w); for (const c of h.results[w].best) lit.add(c); }
@@ -920,11 +980,13 @@ function slideMarks(from) {
 
 // ---------- text ----------
 // the line under the pot, from every pot's amount to only how many there are: fitPots() shows the first that fits
-let potTexts = [];
+let potTexts = [], shifting = 0;
 function setPots(ps) {
-  const n = ps.length - 1, sides = `${n} side pot${n > 1 ? 's' : ''}`, main = n > 0 ? 'Main ' + fmt(ps[0].amount) : '';
-  potTexts = n > 0 ? [ps.map((p, k) => `${k ? 'Side ' + (n > 1 ? k + ' ' : '') : 'Main '}${fmt(p.amount)}`).join(' \u00b7 '),
-    `${main} \u00b7 ${sides} ${fmt(ps.slice(1).reduce((a, p) => a + p.amount, 0))}`, `${main} \u00b7 ${sides}`, `Main pot + ${sides}`] : [];
+  const n = ps.length - 1, sides = `${n} side pot${n > 1 ? 's' : ''}`, main = n > 0 ? 'Main ' + chip(ps[0].amount) : '';
+  potTexts = n > 0 ? [ps.map((p, k) => `${k ? 'Side ' + (n > 1 ? k + ' ' : '') : 'Main '}${chip(p.amount)}`).join(' \u00b7 '),
+    `${main} \u00b7 ${sides} ${chip(ps.slice(1).reduce((a, p) => a + p.amount, 0))}`, `${main} \u00b7 ${sides}`, `Main pot + ${sides}`] : [];
+  const tb = $('table'), on = n > 0;
+  if (tb.classList.contains('sides') !== on) { tb.classList.add('shift'); tb.classList.toggle('sides', on); clearTimeout(shifting); shifting = setTimeout(() => tb.classList.remove('shift'), 400); if (potDown && PLACE && !holding) layout(); }   // they make room for the line, or take it back
   if (potTexts.length) fitPots(); else $('sidepots').textContent = '';
 }
 // `shorter`: other ways to say it, for when the text is too long to be read in the pill (fitMsg)
@@ -962,7 +1024,7 @@ function fitNow() {
 }
 // the largest size, in half pixels down from the one in the style sheet, at which the text fits: a guess first, then its neighbours
 function shrink(b, base, min, most, over, ratio) {
-  const N = Math.min(most, Math.max(0, Math.ceil((base - min) * 2))), set = n => { b.style.fontSize = (base - n / 2) / TZ + 'px'; };
+  const N = Math.min(most, Math.max(0, Math.ceil((base - min) * 2))), set = n => { b.style.fontSize = Math.max(Math.min(min, base), base - n / 2) / TZ + 'px'; };
   if (!N || !over()) return;
   let n = clamp(Math.ceil((base - base * ratio()) * 2), 1, N); set(n);
   if (over()) { while (n < N) { set(++n); if (!over()) break; } }
@@ -985,7 +1047,7 @@ function fitMsg() {
   fitted(s, key);
 }
 // an amount in few letters: 1,254,999.00 is 1.25M and 159,259.30 is 159.2K, rounded down so it never says more than there is
-const brief = s => s.replace(/\d[\d,]*\.\d\d/g, a => {
+const brief = s => s.replace(/\d[\d,]*(\.\d\d)?(?![\d,.a-z])/g, a => {
   const c = Math.round(a.replace(/,/g, '') * 100); if (c < 100000) return a;
   const m = c >= 1e8, p = m && c < 1e10 ? 100 : 10; return Math.floor(c / (m ? 1e8 : 1e5) * p + 1e-9) / p + (m ? 'M' : 'K');
 });
@@ -998,7 +1060,8 @@ function fitVal(b) {
   // an amount that may be said in few letters (dataset.full: the whole text) keeps all its digits while they can be read
   const full = b.textContent !== 'All-in' && b.dataset.full, few = full ? brief(full) : full;
   if (full && few !== full) {
-    b.textContent = full; size(b.closest('#panel') ? 8 : 9);   // your own credit stays exact the longest
+    b.textContent = full; b.style.fontSize = '';
+    size(b.closest('#panel') || b.matches('.tag.say') ? 8 : 9);   // your own credit stays exact the longest
     const short = over();
     if (short) { b.textContent = few; size(b.matches('.tag') ? 7 : 8);   // (a label on the smallest phones)
       b.dataset.brief = 1; b.title = full; } else if (b.dataset.brief) { delete b.dataset.brief; b.removeAttribute('title'); }
@@ -1006,10 +1069,16 @@ function fitVal(b) {
   } else { if (b.dataset.brief) { delete b.dataset.brief; b.removeAttribute('title'); }
     // a button always says the exact amount: over two lines when one is too narrow
     const act = b.parentElement.matches('.act'); if (act) b.style.whiteSpace = '';
-    size(act ? 9 : 8); if (act && over()) { b.style.whiteSpace = 'normal'; size(8); } }
+    size(act ? 9 : full && b.matches('.tag.say') ? 7 : 8);
+    if (act && over()) { b.style.whiteSpace = 'normal'; size(8); } }
   fitted(b, key);
 }
 // a line under the pot may be as wide as leaves 6px to the seats beside it (with their dealer and blind markers)
+// the level line in the room it has; where even its smallest letters do not fit, in fewer words
+function fitLevel(lv) {
+  keepClear(lv); fitVal(lv);
+  if (lv.scrollWidth > lv.clientWidth + .5 && / hands? left$/.test(lv.textContent)) { lv.textContent = lv.textContent.replace(/ hands? left$/, ' left'); fitVal(lv); }
+}
 function keepClear(line) {
   line.style.maxWidth = ''; line.style.fontSize = '';
   const r = line.getBoundingClientRect(), tb = $('table').getBoundingClientRect(), cx = (tb.left + tb.right) / 2; let half = tb.width / 2;
@@ -1020,6 +1089,7 @@ function keepClear(line) {
       if (q.right <= cx) half = Math.min(half, cx - q.right); else if (q.left >= cx) half = Math.min(half, q.left - cx);
     }
   }
+  for (const e of document.querySelectorAll('.bet.on')) { const q = e.getBoundingClientRect(); if (q.bottom < r.top - 1 || q.top > r.bottom + 1) continue; if (q.left > cx) half = Math.min(half, q.left - cx); else if (q.right < cx) half = Math.min(half, cx - q.right); }
   line.style.maxWidth = Math.max(60, 2 * half - 12) + 'px';
 }
 // main and side pots: a little smaller if that is enough, else in fewer words, so the line never runs over a seat
@@ -1065,9 +1135,7 @@ function fitAll() {
   // the blinds line under the pot keeps clear of the seats beside it (with their dealer and blind markers): it gets smaller instead
   const lv = $('level');
   if (lv && lv.offsetParent) {
-    if (/(hands? left|last hand)$/.test(lv.textContent)) lv.textContent += ' at these blinds';
-    keepClear(lv); fitVal(lv);
-    if (lv.scrollWidth > lv.clientWidth + .5 && / at these blinds$/.test(lv.textContent)) { lv.textContent = lv.textContent.replace(' at these blinds', ''); fitVal(lv); }
+    fitLevel(lv);
   }
   fitPots();
   fitMsg();
@@ -1077,13 +1145,13 @@ const verb = (i, base, third) => `${who(i)} ${i === 0 ? base : third}`;
 function describe(e) {
   const i = e.seat;
   switch (e.type) {
-    case 'ante': return verb(i, 'post', 'posts') + ` the ante, ${fmt(e.amount)}`;
-    case 'sb': return verb(i, 'post', 'posts') + ` the small blind, ${fmt(e.amount)}`;
-    case 'bb': return verb(i, 'post', 'posts') + ` the big blind, ${fmt(e.amount)}`;
+    case 'ante': return verb(i, 'post', 'posts') + ` the ante, ${chip(e.amount)}`;
+    case 'sb': return verb(i, 'post', 'posts') + ` the small blind, ${chip(e.amount)}`;
+    case 'bb': return verb(i, 'post', 'posts') + ` the big blind, ${chip(e.amount)}`;
     case 'fold': return verb(i, 'fold', 'folds');
     case 'check': return verb(i, 'check', 'checks');
-    case 'call': return verb(i, 'call', 'calls') + (e.allIn ? ` all-in, ${fmt(e.amount)}` : ` ${fmt(e.amount)}`);
-    case 'raise': return e.allIn ? verb(i, 'go', 'goes') + ` all-in for ${fmt(e.to)}` : e.bet ? verb(i, 'bet', 'bets') + ` ${fmt(e.to)}` : verb(i, 'raise', 'raises') + ` to ${fmt(e.to)}`;
+    case 'call': return verb(i, 'call', 'calls') + (e.allIn ? ` all-in, ${chip(e.amount)}` : ` ${chip(e.amount)}`);
+    case 'raise': return e.allIn ? verb(i, 'go', 'goes') + ` all-in for ${chip(e.to)}` : e.bet ? verb(i, 'bet', 'bets') + ` ${chip(e.to)}` : verb(i, 'raise', 'raises') + ` to ${chip(e.to)}`;
   }
   return '';
 }
@@ -1091,18 +1159,18 @@ const STREET = { flop: 'The flop', turn: 'The turn', river: 'The river' };
 function resultText(h) {
   if (h.street !== 'showdown') {
     const w = h.pots[0].winners[0], back = h.refunds.find(r => r.seat === w && r.street === h.street);
-    return `${verb(w, 'win', 'wins')} ${fmt(h.pots[0].amount)}: everyone else folded` + (back ? ` (${fmt(back.amount)} uncalled returned)` : '');
+    return `${verb(w, 'win', 'wins')} ${chip(h.pots[0].amount)}: everyone else folded` + (back ? ` (${chip(back.amount)} uncalled returned)` : '');
   }
   return h.pots.map((p, k) => {
     const label = h.pots.length === 1 ? '' : k === 0 ? 'Main pot: ' : `Side pot${h.pots.length > 2 ? ' ' + k : ''}: `;
-    if (p.winners.length === 1) return `${label}${verb(p.winners[0], 'win', 'wins')} ${fmt(p.amount)} with ${p.hand}`;
-    return `${label}${label ? 'split' : 'Split pot'} ${fmt(p.amount)}: ${p.winners.map(w => `${who(w)}\u00a0${fmt(p.shares[w])}`).join(', ')} with ${p.hand}`;
+    if (p.winners.length === 1) return `${label}${verb(p.winners[0], 'win', 'wins')} ${chip(p.amount)} with ${p.hand}`;
+    return `${label}${label ? 'split' : 'Split pot'} ${chip(p.amount)}: ${p.winners.map(w => `${who(w)}\u00a0${chip(p.shares[w])}`).join(', ')} with ${p.hand}`;
   }).join(' \u00b7 ');
 }
 // the same result in fewer words, for a hand with many pots: first each winner's pots added up, then only the main pot and the rest
 function shortResults(h) {
   if (h.street !== 'showdown' || h.pots.length < 2) return [];
-  const by = new Map(), sum = ps => fmt(ps.reduce((a, p) => a + p.amount, 0));
+  const by = new Map(), sum = ps => chip(ps.reduce((a, p) => a + p.amount, 0));
   for (const p of h.pots) { const k = p.winners.join() + p.hand; by.set(k, [...(by.get(k) || []), p]); }
   const say = ps => { const w = ps[0].winners, from = ps.length > 1 ? ` from ${ps.length} pots` : '';
     return `${w.length > 1 ? list(w.map(who)) + ' split' : verb(w[0], 'win', 'wins')} ${sum(ps)}${from} with ${ps[0].hand}`; };
@@ -1140,7 +1208,7 @@ function message() {
   if (!h) return setMsg(t.seats[0].stack ? 'Press Deal to start' : 'Out of credit', t.seats[0].stack ? '' : 'lose');
   if (h.phase === 'betting') {
     const L = E.legal(t), last = h.log[h.log.length - 1];
-    if (h.toAct === 0 && !busy) return setMsg((note ? note + ' \u00b7 ' : '') + (L.canCheck ? 'Your turn: check or bet' : `Your turn: ${fmt(L.toCall)} to call` + (L.toCall === t.seats[0].stack ? ' (all-in)' : '')), 'gold');
+    if (h.toAct === 0 && !busy) return setMsg((note ? note + ' \u00b7 ' : '') + (L.canCheck ? 'Your turn: check or bet' : `Your turn: ${chip(L.toCall)} to call` + (L.toCall === t.seats[0].stack ? ' (all-in)' : '')), 'gold');
     if (preAct && h.toAct !== 0) return setMsg(`${preName(preAct)} chosen: played when your turn comes`, 'gold');
     if (last && last.street !== h.street) return setMsg(`${STREET[h.street]}: ${who(h.toAct)} to act`);
     return setMsg(last ? describe(last) : '');
@@ -1186,8 +1254,10 @@ function presetTo(kind, L) {
   const pot = L.pot + L.toCall;                         // the pot once you have called
   const x = kind === 'min' ? L.minTo : kind === 'all' ? L.maxTo
     : L.currentBet + (kind === 'half' ? pot / 2 : pot);
-  return clamp(Math.round(x), L.minTo, L.maxTo);
+  return clamp(wholeBet(x), L.minTo, L.maxTo);
 }
+// a bet in a Sit & Go or a tournament is made of whole chips
+const wholeBet = x => sngMode() || mttMode() ? Math.round(x / 100) * 100 : Math.round(x);
 // while the others act you can choose your move ahead: what you would owe now, seen from your own seat
 function myView() {
   const t = T(), h = t.hand;
@@ -1197,7 +1267,7 @@ function myView() {
   const toCall = Math.min(Math.max(0, h.currentBet - p.bet), s.stack);
   return { toCall, canCheck: toCall === 0, allIn: toCall >= s.stack };
 }
-const preName = p => p.kind === 'checkfold' ? 'Check / Fold' : p.kind === 'check' ? 'Check' : p.kind === 'callany' ? 'Call any' : `Call ${fmt(p.amt)}`;
+const preName = p => p.kind === 'checkfold' ? 'Check / Fold' : p.kind === 'check' ? 'Check' : p.kind === 'callany' ? 'Call any' : `Call ${chip(p.amt)}`;
 function togglePre(btn) {
   const v = myView(), h = H(); if (!v) return;
   const kind = btn === 'fold' ? 'checkfold' : btn === 'raise' ? 'callany' : v.canCheck ? 'check' : 'call';
@@ -1219,8 +1289,23 @@ function levelNow() {
   const m = mttMode() ? S.mtt : null, g = m || S.sng, h = g.table.hand, per = m ? g.per : perOf(g), top = (m ? MTT.LEVELS : SNG.levels).length - 1;
   const k = Math.min(top, Math.floor(Math.max(0, h ? g.hands - 1 : g.hands) / per)), last = k === top;
   const after = (k + 1) * per - g.hands, live = !!h && h.phase === 'betting' || revealing, left = after + (live ? 1 : 0);   // hands at these blinds still to be dealt; and with the one being played
-  return { k, last, b: (m ? mBlinds : blindsAt)(k), tag: `Level ${k + 1} \u00b7 ` + (last ? 'final level' : left < 1 ? 'blinds go up next hand' : left === 1 && live ? 'last hand at these blinds' : `${left} hand${left > 1 ? 's' : ''} left at these blinds`),
+  return { k, last, b: (m ? mBlinds : blindsAt)(k), tag: `Level ${k + 1} \u00b7 ` + (last ? 'final level' : left < 1 ? 'blinds up next' : left === 1 && live ? 'last hand' : `${left} hand${left > 1 ? 's' : ''} left`),
     up: last ? '' : after < 1 ? 'Blinds go up next hand' : `Blinds go up in ${after} hand${after > 1 ? 's' : ''}` };
+}
+// the level line takes turns, with the same soft fade as the winner's box: the level, its blinds, and the next ones
+let levelTexts = [], levelAt = 0, levelTimer = null;
+function setLevel(tag, now) {
+  const sum = b => `${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? ` \u00b7 ante ${fmt(b.ante)}` : ''}`.replace(/\.00\b/g, '');
+  const texts = !tag ? [] : !now ? [tag] : [tag, `Blinds ${sum(now.b)}`, ...(now.last ? [] : [`Next ${sum((mttMode() ? mBlinds : blindsAt)(now.k + 1))}`])];
+  if (texts.join('|') !== levelTexts.join('|')) { levelTexts = texts; levelAt = 0; clearInterval(levelTimer); levelTimer = null; }
+  const lv = $('level'), s = levelTexts[levelAt] || ''; if (lv.textContent !== s) lv.textContent = s;
+  if (texts.length < 2 || fast || view !== 'table') { clearInterval(levelTimer); levelTimer = null; if (levelAt) { levelAt = 0; lv.textContent = levelTexts[0] || ''; } return; }
+  if (!levelTimer) levelTimer = setInterval(() => {
+    if (view !== 'table' || fast) return setLevel(tag, now);
+    if (document.hidden || $('table').matches('.turns.sides')) return;   // (there it takes turns with the side pots)
+    const mine = levelTexts, to = (levelAt + 1) % mine.length, fade = (a, b) => lv.animate([{ opacity: a }, { opacity: b }], { duration: 320, easing: 'ease-in-out', fill: 'both' });
+    const out = fade(.9, 0); out.onfinish = () => { if (levelTexts === mine) { levelAt = to; lv.textContent = mine[to]; fitLevel(lv); } const back = fade(0, .9); out.cancel(); back.onfinish = () => back.cancel(); };
+  }, 3200);
 }
 // is the game over for you? Not said while the cards are still being shown: no button, line or number may give the result away
 const overNow = g => g.state !== 'running' && !(revealing && g.state === 'done');
@@ -1232,7 +1317,7 @@ function renderControls() {
   show('actCtl', betting); show('dealCtl', !betting && !broke && !offer); show('brokeCtl', broke && !offer); show('rebuyCtl', offer);
   if (offer) {
     const me = t.seats[0];
-    $('rebuyAsk').textContent = `Out of chips. Rebuy for ${fmt(g.buyIn)} of your credit (${fmt(credit())}) and get ${fmt(SNG.chips)} chips? Rebuy ${(me.rebuys || 0) + 1} of ${g.rebuys}.`;
+    $('rebuyAsk').textContent = `Out of chips. Rebuy for ${fmt(g.buyIn)} of your credit (${fmt(credit())}) and get ${plain(SNG.chips)} chips? Rebuy ${(me.rebuys || 0) + 1} of ${g.rebuys}.`;
     $('rebuy').disabled = busy || credit() < g.buyIn;
     $('rebuy').textContent = `Rebuy ${fmt(g.buyIn)}`;
     $('leave').disabled = busy;
@@ -1259,15 +1344,15 @@ function renderControls() {
     amt = clamp(amt, L.minTo, L.maxTo);
     const a = $('amt');
     a.min = L.minTo; a.max = L.maxTo; a.value = amt;
-    setLbl('call', L.canCheck ? 'Check' : L.toCall >= t.seats[0].stack ? `All-in ${fmt(L.toCall)}` : `Call ${fmt(L.toCall)}`);
-    setLbl('raise', !L.canRaise ? (L.isBet ? 'Bet' : 'Raise') : amt === L.maxTo ? `All-in ${fmt(amt)}` : L.isBet ? `Bet ${fmt(amt)}` : `Raise to ${fmt(amt)}`);
+    setLbl('call', L.canCheck ? 'Check' : L.toCall >= t.seats[0].stack ? `All-in ${chip(L.toCall)}` : `Call ${chip(L.toCall)}`);
+    setLbl('raise', !L.canRaise ? (L.isBet ? 'Bet' : 'Raise') : amt === L.maxTo ? `All-in ${chip(amt)}` : L.isBet ? `Bet ${chip(amt)}` : `Raise to ${chip(amt)}`);
     $('raise').disabled = !L.canRaise;
     $('raise').title = L.canRaise ? '' : L.maxTo <= L.currentBet ? 'You don\u2019t have chips beyond a call' : 'The betting isn\u2019t open to you: you can call or fold';
     for (const b of document.querySelectorAll('.pre')) b.disabled = !L.canRaise;
     $('dn').disabled = !L.canRaise || amt <= L.minTo; $('up').disabled = !L.canRaise || amt >= L.maxTo;
   } else if (v) {
     setLbl('fold', v.canCheck ? 'Check / Fold' : 'Fold');
-    setLbl('call', v.canCheck ? 'Check' : v.allIn ? `All-in ${fmt(v.toCall)}` : `Call ${fmt(v.toCall)}`);
+    setLbl('call', v.canCheck ? 'Check' : v.allIn ? `All-in ${chip(v.toCall)}` : `Call ${chip(v.toCall)}`);
     setLbl('raise', 'Call any');
   } else if (betting) {
     setLbl('call', 'Check'); setLbl('raise', 'Raise');
@@ -1280,7 +1365,7 @@ function renderControls() {
   let levelTag = '';
   if (m && !overNow(m)) {
     const { k, b, tag, up } = levelNow(), left = mLeft(m);
-    info = [(k ? '' : `Tournament${dot}`) + `Level ${k + 1}`, `Blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`];
+    info = [(k ? '' : `Tournament${dot}`) + `Level ${k + 1}`, `Blinds ${chip(b.sb)} / ${chip(b.bb)}${b.ante ? dot + 'ante ' + chip(b.ante) : ''}`];
     levelTag = tag;
     if (revealing) $('dealAsk').textContent = '';   // who is out is not said before the cards show it
     else parts($('dealAsk'), up, `${num(left)} of ${num(m.entries)} left`, m.final ? 'final table' : `you are ${ord(mRank(m))} in chips`, m.final ? '' : `${num(mPaid(m))} paid`);
@@ -1294,7 +1379,7 @@ function renderControls() {
   } else if (!g) { const st = stake(); info = [`Cash game${dot}${sizeName(t.seats.length)}`, `Blinds ${fmt(st.sb)} / ${fmt(st.bb)}`]; $('dealAsk').textContent = ''; dl.textContent = 'DEAL'; dl.title = 'Deal (Space)'; fitVal(dl); }
   else if (!overNow(g)) {
     const { k, b, tag, up } = levelNow(), left = t.seats.filter(E.canPlay).length;
-    info = [(k ? '' : `Sit & Go${dot}`) + `Level ${k + 1}`, `Blinds ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? dot + 'ante ' + fmt(b.ante) : ''}`];
+    info = [(k ? '' : `Sit & Go${dot}`) + `Level ${k + 1}`, `Blinds ${chip(b.sb)} / ${chip(b.bb)}${b.ante ? dot + 'ante ' + chip(b.ante) : ''}`];
     levelTag = tag;   // the line under the pot stays while you play
     if (revealing) $('dealAsk').textContent = '';
     else parts($('dealAsk'), up, `${left} of ${g.size} left`, `pool ${fmt(g.buyIn * g.entries)}`, rebuyOpen(g) ? 'rebuys open' : '');
@@ -1309,18 +1394,19 @@ function renderControls() {
   }
   if ((g || m) && overNow(g || m) && h) levelTag = levelNow().tag.split(' \u00b7 ')[0];   // over: the level it ended at stays, so the board does not move under the last cards
   gameInfo = info;
-  $('level').textContent = levelTag; $('table').classList.toggle('lvl', !!levelTag);
+  if ((g || m) && !h && (g || m).state !== 'done') levelTag = levelNow().tag;   // from the start, so the board does not move when the first hand comes
+  setLevel(levelTag, (g || m) && levelTag.includes(' \u00b7 ') ? levelNow() : null); $('table').classList.toggle('lvl', !!levelTag);
   popGame();
   $('brokeAsk').textContent = g || m ? `The buy-in is ${fmt(buy)} and you have ${fmt(credit())}. Credits are free and have no cash value.` : g ? `The buy-in is ${fmt(S.sngBuyIn)} and you have ${fmt(credit())}. Credits are free and have no cash value.` : 'You are out of credit. Credits are free and have no cash value.';
   // panel
   const p0 = h && h.players[0];
   delete $('vCredit').dataset.cu;
-  $('vCredit').textContent = $('vCredit').dataset.full = fmt(shownStack(0));
+  $('vCredit').textContent = $('vCredit').dataset.full = chip(shownStack(0));
   $('lCredit').textContent = g || m ? 'Chips' : 'Credit';
   // in a Sit & Go or tournament the third cell is your place by chips among the players still in, while it runs
   const live = (g || m) && (g || m).state === 'running', over = (g || m) && (g || m).state === 'done';
   if (!revealing || !(g || m)) $('lRes').textContent = live ? 'Position / left' : over ? 'You finished' : g || m ? 'Players left' : 'Last hand';
-  $('vPot').textContent = $('vPot').dataset.full = fmt((betting || revealing || paying) && p0 ? p0.total : 0);   // yours until the pot is won
+  $('vPot').textContent = $('vPot').dataset.full = chip((betting || revealing || paying) && p0 ? p0.total : 0);   // yours until the pot is won
   const hideRes = betting || revealing || S.lastNet == null;
   const res = $('vRes'), first = (g || m) && (g || m).hands < 2 && (!h || betting || revealing);   // before the first hand is over everyone has the same chips: no place yet
   if (revealing && (g || m) && / \/ /.test(res.textContent)) { /* your place changes when the cards have shown why */ }
@@ -1366,7 +1452,7 @@ function popGame() {
   const el = $('toast'), level = /^Level /.test(gameInfo[0]), [blinds, ante] = gameInfo[1].split(' \u00b7 ante ');
   el.firstElementChild.textContent = gameInfo[0]; el.lastElementChild.textContent = gameInfo[1];
   if (ante) el.lastElementChild.innerHTML = `<i>${blinds}</i><i class="dot"> \u00b7 </i><i>ante ${ante}</i>`;
-  el.style.transitionDuration = '';
+  el.style.transitionDuration = ''; el.style.transitionDelay = $('board').querySelector('.was') ? GONE + 20 + 'ms' : '';   // not over the last hand's cards
   el.classList.remove('on', 'two'); fitToast(el, level); void el.offsetWidth; el.classList.add('on');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), level ? 2700 : 4200);
 }
@@ -1374,7 +1460,7 @@ function popGame() {
 const toastRoom = () => { const h = H(); return !h || (h.phase === 'betting' && !h.board.length); };
 function hideToast(atOnce) {
   const el = $('toast');
-  clearTimeout(toastTimer); el.style.transitionDuration = atOnce ? '0s' : '.15s'; el.classList.remove('on');   // gone before a card that flies in turns over (340 ms)
+  clearTimeout(toastTimer); el.style.transitionDelay = ''; el.style.transitionDuration = atOnce ? '0s' : '.15s'; el.classList.remove('on');   // gone before a card that flies in turns over (340 ms)
 }
 // a little narrower than the five cards, so clear of the seats beside them. The ante goes on a line of its own first, then the text gets smaller,
 // and at 9px the amounts get short (2.5M)
@@ -1583,7 +1669,7 @@ function heroRebuy() {
   const me = g.table.seats[0];
   S.table.seats[0].stack -= g.buyIn;
   me.stack = SNG.chips; me.rebuys = (me.rebuys || 0) + 1; g.entries++; g.offer = false;
-  note = `You rebuy for ${fmt(g.buyIn)}: ${fmt(SNG.chips)} chips (${me.rebuys} of ${g.rebuys} rebuys used) \u00b7 prize pool ${fmt(g.buyIn * g.entries)}`;
+  note = `You rebuy for ${fmt(g.buyIn)}: ${plain(SNG.chips)} chips (${me.rebuys} of ${g.rebuys} rebuys used) \u00b7 prize pool ${fmt(g.buyIn * g.entries)}`;
   save(); pump(false);
 }
 // quitting a Sit & Go or tournament: you are out now, in the lowest place still open, and paid what that place pays
@@ -1603,7 +1689,7 @@ function askQuit() {
   const q = quitOutcome();
   if (!q || busy || inPlay()) return;
   $('quitTitle').textContent = `Quit this ${q.name}?`;
-  $('quitText').textContent = `You leave with your ${fmt(q.chips)} chips still in play and finish ${ord(q.place)} of ${num(q.of)}: `
+  $('quitText').textContent = `You leave with your ${plain(q.chips)} chips still in play and finish ${ord(q.place)} of ${num(q.of)}: `
     + (q.prize ? `${fmt(q.prize)} is added to your credit.` : `no prize, and the ${fmt(q.g.buyIn)} buy-in is not returned.`);
   $('quitDlg').showModal();
 }
@@ -1658,9 +1744,9 @@ function setAmt(x) {
   if (busy || !h || h.phase !== 'betting' || h.toAct !== 0) return;
   const L = E.legal(t);
   if (!L.canRaise) return;
-  amt = clamp(Math.round(x), L.minTo, L.maxTo);
+  amt = clamp(wholeBet(x), L.minTo, L.maxTo);
   // only what the amount changes: everything else was drawn when your turn came
-  const s = amt === L.maxTo ? `All-in ${fmt(amt)}` : L.isBet ? `Bet ${fmt(amt)}` : `Raise to ${fmt(amt)}`;
+  const s = amt === L.maxTo ? `All-in ${chip(amt)}` : L.isBet ? `Bet ${chip(amt)}` : `Raise to ${chip(amt)}`;
   $('amt').value = amt;
   actText('raise', s);
   $('dn').disabled = amt <= L.minTo; $('up').disabled = amt >= L.maxTo;
@@ -1680,10 +1766,10 @@ function deal() {
     }
     if (g.table.seats[0].stack === 0) return;
     const k = levelNo(g), b = blindsAt(k);
-    g.table.blinds = b;
+    g.table.blinds = b; g.table.unit = 100;
     if (g.hands > 0 && k > Math.min(SNG.levels.length - 1, Math.floor((g.hands - 1) / perOf(g)))) {
       play('rise', .6);
-      notes.push(`Blinds up: level ${k + 1}, ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? ', ante ' + fmt(b.ante) : ''}`);
+      notes.push(`Blinds up: level ${k + 1}, ${chip(b.sb)} / ${chip(b.bb)}${b.ante ? ', ante ' + chip(b.ante) : ''}`);
     }
     g.hands++;
   }
@@ -1710,10 +1796,10 @@ function deal() {
     if (moved.length) notes.push(`${list(moved)} ${moved.length > 1 ? 'move' : 'moves'} in from other tables`);
     if (!g.final && !g.field.st.length) { g.final = true; notes.push(`Final table: ${mLeft(g)} players left`); play('rise', .6); }
     const k = mLevel(g), b = mBlinds(k);
-    t.blinds = b;
+    t.blinds = b; t.unit = 100;   // whole chips only
     if (g.hands > 0 && k > mLevelNow(g)) {
       play('rise', .6);
-      notes.push(`Blinds up: level ${k + 1}, ${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? ', ante ' + fmt(b.ante) : ''}`);
+      notes.push(`Blinds up: level ${k + 1}, ${chip(b.sb)} / ${chip(b.bb)}${b.ante ? ', ante ' + chip(b.ante) : ''}`);
     }
     g.hands++;
   }
@@ -1791,11 +1877,20 @@ function finishWithoutYou() {
   revealing = false; busy = false; note = ''; finale = null;
   save();
 }
+// leaving in the middle of a hand: you check while that is free, and fold as soon as it is not; what you have bet stays in the pot
+function foldAway() {
+  const t = T(), h = t.hand;
+  for (let n = 0; n < 500 && h.phase === 'betting' && !h.players[0].folded; n++) {
+    const L = E.legal(t), a = h.toAct === 0 ? L.canCheck ? { type: 'check' } : { type: 'fold' } : botMode === 'passive' ? passive(L) : E.botAction(t, rng);
+    try { E.act(t, a); } catch { E.act(t, h.toAct === 0 ? { type: 'fold' } : passive(L)); }
+  }
+}
 function back() {
   if (view === 'setup') return go('home');
   if (view !== 'table') return;
   if (sittingOut()) { finishWithoutYou(); return go('home'); }
-  if (busy || inPlay()) { note = 'Finish this hand first, then you can leave the table'; message(); return; }
+  if (inPlay()) { foldAway(); finishWithoutYou(); return go('home'); }
+  if (busy) { clearTimeout(timer); timer = null; revealing = false; busy = false; note = ''; finale = null; }   // the cards of a decided hand are still being shown
   go('home');
 }
 const sizeName = n => n === 2 ? 'heads-up' : n + '-max';
@@ -1851,8 +1946,8 @@ function renderLobby() {
   btn.textContent = run ? 'BACK TO THE TABLE' : k === 'cash' ? 'SIT DOWN' : `${k === 'mtt' ? 'REGISTER' : 'BUY IN'} ${fmt(buy)}`;
   btn.disabled = short;
   const qb = $('quit'), ql = k === 'mtt' ? 'Quit this tournament' : 'Quit this Sit & Go'; qb.hidden = !run; qb.setAttribute('aria-label', ql); qb.title = ql;
-  $('startAsk').textContent = run ? (k === 'mtt' ? `Level ${mLevel(m) + 1}${dot}${num(mLeft(m))} of ${num(m.entries)} left${dot}your chips ${fmt(m.table.seats[0].stack)}`
-      : `Level ${levelNo(g) + 1}${dot}${t0left()} of ${g.size} left${dot}your chips ${fmt(g.table.seats[0].stack)}`)
+  $('startAsk').textContent = run ? (k === 'mtt' ? `Level ${mLevel(m) + 1}${dot}${num(mLeft(m))} of ${num(m.entries)} left${dot}your chips ${plain(m.table.seats[0].stack)}`
+      : `Level ${levelNo(g) + 1}${dot}${t0left()} of ${g.size} left${dot}your chips ${plain(g.table.seats[0].stack)}`)
     : short ? `The buy-in is ${fmt(buy)} and you have ${fmt(c)}. You can reset your credit in the Menu.`
     : k === 'cash' ? `You play your whole credit: ${fmt(c)}` : `Paid from your credit: ${fmt(c)}`;
   fitVal(btn);
@@ -1863,6 +1958,9 @@ function openTable() {
   if (busy) { starting = true; setTimeout(startGame, 30); return; }   // the table is still drawing: go once it is done
   starting = false;
   if (S.mode !== k && !setMode(k)) return;
+  // a new game gets its table before it is shown: the last one may have had another size
+  if (k === 'sng' && S.sng && S.sng.state !== 'running' && credit() >= S.sngBuyIn && (S.sng.state === 'done' || !sngMatches(S.sng))) { S.sng = newSng(S.sngSize); $('seats').replaceChildren(); finale = null; }
+  if (k === 'mtt' && S.mtt && S.mtt.state !== 'running' && credit() >= S.mttBuyIn && (S.mtt.state === 'done' || !mttMatches(S.mtt))) { S.mtt = newMtt(); $('seats').replaceChildren(); finale = null; }
   const g = k === 'sng' ? S.sng : k === 'mtt' ? S.mtt : null;
   go('table');
   // deal as soon as the table has been drawn
@@ -2159,6 +2257,8 @@ $('start').onclick = startGame;
 $('quit').onclick = askQuit;
 $('quitYes').onclick = doQuit;
 $('quitNo').onclick = () => $('quitDlg').close();
+// so does a tap beside the question
+$('quitDlg').onclick = e => { const r = $('quitDlg').getBoundingClientRect(); if (e.target === $('quitDlg') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) $('quitDlg').close(); };
 $('back').onclick = back;
 $('rebuy').onclick = heroRebuy;
 $('leave').onclick = heroLeave;
@@ -2170,8 +2270,8 @@ const put = (id, html) => { const el = $(id); if (el._html !== html) { el._html 
 const tiles = a => a.map(([v, l, c]) => `<div><b${c ? ` class="${c}"` : ''}>${v}</b><small>${l}</small></div>`).join('');
 function renderTableCard() {
   const t = T(), h = t.hand, g = sngMode() ? S.sng : mttMode() ? S.mtt : null, live = inPlay();
-  const bl = live && h.blinds ? h.blinds : E.blindsOf(t), blinds = [`${fmt(bl.sb)} / ${fmt(bl.bb)}`, bl.ante ? `Blinds, ante ${fmt(bl.ante)}` : 'Blinds'];
-  const pot = [fmt(live ? potShown() : 0), 'Pot'], n = t.seats.length;
+  const bl = live && h.blinds ? h.blinds : E.blindsOf(t), blinds = [`${chip(bl.sb)} / ${chip(bl.bb)}`, bl.ante ? `Blinds, ante ${chip(bl.ante)}` : 'Blinds'];
+  const pot = [chip(live ? potShown() : 0), 'Pot'], n = t.seats.length;
   const state = live || revealing ? 'Hand in progress' : g && g.state === 'ready' ? 'Not started' : g && g.state === 'done' ? 'Finished' : 'Between hands';
   let title, a;
   if (!g) { title = `Cash game \u00b7 ${stake().name}`; a = [blinds, pot, [fmt(shownStack(0)), 'Your stack'], [num(n), 'Players']]; }
@@ -2180,7 +2280,7 @@ function renderTableCard() {
     // while the cards are being shown, who is out is not said yet
     const left = leftNow(g), of = mtt ? g.entries : g.size;
     title = mtt ? 'Tournament' : 'Sit & Go';
-    a = [[g.state === 'done' && !revealing ? '\u2014' : String(k + 1), 'Blind level'], blinds, [fmt(shownStack(0)), 'Your chips'],
+    a = [[g.state === 'done' && !revealing ? '\u2014' : String(k + 1), 'Blind level'], blinds, [chip(shownStack(0)), 'Your chips'],
       g.state === 'done' && g.place && !revealing ? [`${ord(g.place)} of ${num(of)}`, 'You finished'] : [revealing ? '\u2026' : `${num(left)} of ${num(of)}`, 'Players left']];
   }
   put('tableCard', `<div class="mchead"><b>${title.replace('&', '&amp;')}</b><span class="state${live || revealing ? ' on' : ''}">${state}</span></div><div class="tiles">${tiles(a)}</div>`);
@@ -2253,7 +2353,7 @@ $('app').classList.remove('boot');
 
 // Android's back (and the browser's) goes one step back: it closes the finish, the Menu or a question, else it does what the arrow does.
 // The page keeps one history entry of its own for as long as there is a step to go back to; on the start screen there is none, so back leaves the game.
-// After a step with more behind it (or one that is refused, mid-hand) it goes forward onto the same entry: Chrome skips entries made without a touch.
+// After a step with more behind it, it goes forward onto the same entry: Chrome skips entries made without a touch.
 {
   const inside = () => view !== 'home' || !$('finale').hidden || !!document.querySelector('dialog[open]'), onEntry = () => !!(history.state && history.state.step);
   let own = 0;   // the page itself is moving in the history: what arrives then is no press of back

@@ -97,7 +97,7 @@ function checkLayout(label) {
   const parts = ['.top', '#table', '#msg', '#controls', '#panel'].map(s => [s, rect(q(s))]);
   // the board a little below halfway (58 : 42) between the seats above and below that its cards reach across, unless the pot would then come
   // within 8px of a seat; with no such seats on a side (heads-up), pot and board sit in the middle of the felt
-  { const bd = rect(q('#board')), pt0 = rect(q('#pot')), pile = q('.potup') ? parseFloat($('potpile').style.getPropertyValue('--cw')) * 58 / 60 - 4 : 0, half = W.__vr.place.pot.half, pt = { left: Math.min(pt0.left, mid(pt0) - half), right: Math.max(pt0.right, mid(pt0) + half), top: pt0.top - pile, bottom: pt0.bottom }, seats = qa('#seats>*').slice(1).filter(e => e.offsetParent).map(rect);
+  { const bd = rect(q('#board')), pt0 = (r => { const d = parseFloat(W.getComputedStyle(q('#pot')).top) || 0; return { left: r.left, right: r.right, top: r.top - d, bottom: r.bottom - d }; })(rect(q('#pot'))) /* (its place when there are side pots) */, pile = W.__vr.place.pot.air, half = W.__vr.place.pot.half, pt = { left: Math.min(pt0.left, mid(pt0) - half), right: Math.max(pt0.right, mid(pt0) + half), top: pt0.top - pile, bottom: pt0.bottom }, seats = qa('#seats>*').slice(1).filter(e => e.offsetParent).map(rect);
     const across = (a, s) => s.left < a.right && s.right > a.left, m = (bd.top + bd.bottom) / 2;
     const up = seats.filter(s => across(bd, s) && s.bottom <= m), dn = seats.filter(s => across(bd, s) && s.top >= m);
     if (up.length && dn.length) {
@@ -129,14 +129,14 @@ function checkLayout(label) {
   // bets: every player's lies free on the table, left and right in mirror image, chips and amount
   { const bets = qa('.bet'), on = bets.filter(b => b.classList.contains('on')).map(b => [b, rect(b)]);
     for (const [b, r] of on) { ok(b.querySelector('b').textContent && b.querySelector('.pile i'), `${label}: a bet without chips or amount`); ok(inside(r, table, 1), `${label}: a bet leaves the table`);
-      for (const [el, sr] of seats) ok(!overlap(r, sr), `${label}: a bet lies on seat ${el.dataset.seat} (${b.textContent} ${[r.left, r.top, r.right, r.bottom].map(Math.round)} on ${[sr.left, sr.top, sr.right, sr.bottom].map(Math.round)})`); for (const c of ['pot', 'sidepots', 'level', 'board'].filter(id => shown($(id)) && txtRect(id).width).map(txtRect)) ok(!overlap(r, c), `${label}: a bet lies on the pot, its lines or the board (${[r.left, r.top, r.right, r.bottom].map(Math.round)} on ${[c.left, c.top, c.right, c.bottom].map(Math.round)})`);
+      for (const [el, sq] of seats) { const sr = { left: sq.left, top: sq.top, right: sq.right, bottom: sq.bottom - parseFloat(W.getComputedStyle(el).paddingBottom) }; /* (the strip under the box is empty) */ ok(!overlap(r, sr), `${label}: a bet lies on seat ${el.dataset.seat} (${b.textContent} ${[r.left, r.top, r.right, r.bottom].map(Math.round)} on ${[sr.left, sr.top, sr.right, sr.bottom].map(Math.round)})`); } for (const c of ['pot', 'sidepots', 'level', 'board'].filter(id => shown($(id)) && txtRect(id).width).map(txtRect)) ok(!overlap(r, c), `${label}: a bet lies on the pot, its lines or the board (${[r.left, r.top, r.right, r.bottom].map(Math.round)} on ${[c.left, c.top, c.right, c.bottom].map(Math.round)})`);
       ok(r.top >= rect(q('.felt')).top - 1 && r.bottom <= rect(q('.felt')).bottom + 1 && r.left >= rect(q('.felt')).left - 3 && r.right <= rect(q('.felt')).right + 3, `${label}: a bet lies beside the table`);
       for (const [c, o] of on) if (c !== b) ok(!overlap(r, o), `${label}: two bets overlap`); }
     // whose chips they are is plain: nearest to their own player. Where that leaves no room, none lie there and the amount stands in the player's label:
     // allowed only on small tables or with large text (zoom)
     const roomy = !+W.document.documentElement.style.getPropertyValue("--tz").replace(/^1$/, "") && Math.max(W.innerWidth, W.innerHeight) >= 800, gap = (a, b) => Math.hypot(Math.max(b.left - a.right, a.left - b.right, 0), Math.max(b.top - a.bottom, a.top - b.bottom, 0));
-    for (const [b, r] of on) { const i = bets.indexOf(b); if (!i) continue; const d = seats.map(([, sr]) => gap(r, sr)), own = seats.findIndex(([el]) => +el.dataset.seat === i); ok(d[own] <= Math.min(...d) + 3, `${label}: the bet of seat ${i} is ${d[own].toFixed(0)}px from it and ${Math.min(...d).toFixed(0)}px from somebody else`); }
-    const h = hand(); if (h && !W.__vr.busy) h.players.forEach((p, i) => { const b = bets[i]; if (p && p.bet > 0 && b.style.left) if (b.classList.contains('on') || roomy) ok(b.classList.contains('on') && (b.title === W.__vr.E.fmt(p.bet)), `${label}: seat ${i} has bet ${W.__vr.E.fmt(p.bet)}, the table shows ${b.title || 'nothing'}`); }); }
+    for (const [b, r] of on) { const i = bets.indexOf(b); if (!i) continue; const d = seats.map(([el, sr]) => gap(r, { left: sr.left, top: sr.top, right: sr.right, bottom: sr.bottom - (i ? parseFloat(W.getComputedStyle(el).paddingBottom) : 0) })), own = seats.findIndex(([el]) => +el.dataset.seat === i); ok(d[own] <= Math.min(...d) + 3, `${label}: the bet of seat ${i} is ${d[own].toFixed(0)}px from it and ${Math.min(...d).toFixed(0)}px from somebody else`); }
+    const h = hand(); if (h && !W.__vr.busy) h.players.forEach((p, i) => { const b = bets[i]; if (p && p.bet > 0 && b.style.left) if (b.classList.contains('on') || roomy) ok(b.classList.contains('on') && (b.title === (W.__vr.S.mode === 'cash' ? W.__vr.E.fmt(p.bet) : W.__vr.E.fmt(p.bet).replace(/\.00$/, ''))), `${label}: seat ${i} has bet ${W.__vr.E.fmt(p.bet)}, the table shows ${b.title || 'nothing'}`); }); }
   // symmetric and centred: name, board, your seat and the panel on one line; seat k mirrors seat n-k
   // on its side the table is on the left and everything you press on the right: each side has its own centre line
   const beside = rect($('controls')).left >= table.right; if (beside) for (const s of ['#controls', '#msg']) ok(Math.abs(mid(rect(q(s))) - mid(rect($('panel')))) <= 1.5, `${label}: ${s} is not in line with the panel`);
@@ -225,10 +225,16 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(txt('start'), 'SIT DOWN', 'cash: sit down');
     $('start').click(); await idle();
     eq(W.__vr.view, 'table', 'at the table'); ok(hand() && hand().phase === 'betting', 'and the first hand is dealt at once');
-    $('back').click(); await idle();
-    eq(W.__vr.view, 'table', 'no leaving mid-hand'); ok(/Finish this hand first/.test(txt('msg')), 'says why: ' + txt('msg'));
-    // fold, then leave straight away: the others finish the hand, and it counts
+    // Back at any moment, your turn or not: you check while it is free and fold once it is not, the others finish the hand, and it counts
     const chips = () => S().table.seats.reduce((s, x) => s + x.stack, 0) + (hand().phase === 'betting' ? hand().players.reduce((s, p) => s + (p ? p.total : 0), 0) : 0), before = chips();
+    for (const yours of [true, false]) {
+      const put = hand().players[0].total;
+      if (!yours) { W.__vr.fast = false; W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'c', bubbles: true })); ok(hand().phase !== 'betting' || hand().toAct !== 0, 'not your turn'); }
+      const now = hand().players[0].total; $('back').click(); await sleep(30); W.__vr.fast = true; await idle(); eq(W.__vr.view, 'home', 'Back mid-hand goes to the games' + (yours ? '' : ', also when it is not your turn'));
+      eq(hand().phase, 'done', 'the hand is finished'); eq(hand().players[0].total, now, 'nothing more is bet for you'); eq(chips(), before, 'every chip is accounted for');
+      q('.mode[data-go="cash"]').click(); await idle(); $('start').click(); await idle(); ok(hand().phase === 'betting' && !hand().players[0].folded, 'a new hand');
+    }
+    // fold, then leave straight away
     W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'f', bubbles: true }));
     ok(hand().players[0].folded, 'folded'); $('back').click(); await idle();
     eq(W.__vr.view, 'home', 'after folding, Back goes to the games at once');
@@ -248,8 +254,8 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
   const dealPop = async rig => { W.__vr.rig(rig); W.__vr.script([]); const t0 = performance.now(); $('deal').click(); const p = popped(); await idle(); dealPop.ms = performance.now() - t0; return p; };
   await t('first visit: 6 seats, 5,000.00 credit, opponents with 1,000.00, Deal button', async () => {
     eq(qa('.seat').length, 6, 'seats');
-    eq(seat(0).querySelector('.stk').textContent, '5,000.00', 'your stack');
-    for (let i = 1; i < 6; i++) eq(seat(i).querySelector('.stk').textContent, '1,000.00', 'opponent stack');
+    eq(seat(0).querySelector('.stk').textContent, '5,000', 'your stack');
+    for (let i = 1; i < 6; i++) eq(seat(i).querySelector('.stk').textContent, '1,000', 'opponent stack');
     eq(txt('vCredit'), '5,000.00', 'credit'); eq(txt('vRes'), '\u2014', 'last hand');
     ok(visible('dealCtl') && !visible('actCtl'), 'deal controls show');
     ok(/Press Deal/.test(txt('msg')), txt('msg'));
@@ -343,7 +349,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await click('deal');
     eq(S().sng.per, 5, 'the Sit & Go keeps the pace it started with');
     ok(visible('actCtl'), 'a hand is being played');
-    eq(txt('level'), 'Level 1 \u00b7 5 hands left at these blinds', 'tag while playing the first hand');
+    eq(txt('level'), 'Level 1 \u00b7 5 hands left', 'tag while playing the first hand');
     // play hands out by folding until level 2 starts
     for (let n = 0; n < 12 && S().sng.hands < 6; n++) {
       if (visible('actCtl')) await key('f');
@@ -400,7 +406,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
 
   await t('deal: blinds posted, your cards face up, opponents\u2019 cards face down and not in the page', async () => {
     await dealWith(ACES(6));               // button you; SB seat 1, BB seat 2; seats 3, 4, 5 call
-    eq(tag(1), 'SB 1.00', 'small blind tag'); eq(tag(2), 'BB 2.00', 'big blind tag');
+    eq(qa('.bet')[1].title, '1.00', 'small blind in front'); eq(qa('.bet')[2].title, '2.00', 'big blind in front'); ok(seat(1).querySelector('.mk .sb') && seat(2).querySelector('.mk .bb'), 'and their buttons');
     ok(seat(0).querySelector('.mk .d') && seat(1).querySelector('.mk .sb') && seat(2).querySelector('.mk .bb'), 'D, SB and BB markers');
     eq(codes('.seat.hero .slot').join(), 'AS,AH', 'your cards');
     eq(qa('.seat:not(.hero) .slot.down').length, 10, 'ten face-down cards');
@@ -446,7 +452,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(txt('msg'), 'You win 12.00 with Pair of Aces', 'message');
     ok($('msg').classList.contains('win'), 'message is green');
     eq(txt('vRes'), '+10.00', 'last hand'); eq(txt('vCredit'), '5,010.00', 'credit');
-    eq(tag(0), 'Won 12.00', 'your tag');
+    eq(tag(0), 'Won 12', 'your tag');
     eq(tag(3), 'High card', 'opponents\u2019 hands are named');
     eq(qa('.seat:not(.hero) .slot.down').length, 0, 'all hands turned up');
     const lit = codes('.slot.hi').sort();
@@ -459,7 +465,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await dealWith({ button: 0, holes: { 0: ['8S', '9C'], 1: ['8D', '9D'], 2: ['2C', '3D'], 3: ['2H', '3S'], 4: ['2S', 'QC'], 5: ['3H', 'QD'] }, board: ['5D', '6S', '7H', 'KC', 'KH'] });
     await checkDown();
     ok(/^Split pot 12\.00: \S+\s6\.00, You\s6\.00 with Straight, Nine high$/.test(txt('msg')), txt('msg'));
-    eq(txt('vRes'), '+4.00', 'net'); eq(tag(0), 'Won 6.00', 'tag');
+    eq(txt('vRes'), '+4.00', 'net'); eq(tag(0), 'Won 6', 'tag');
   });
 
   await t('fold (F) from the big blind after a raise: lose 2.00, opponents finish the hand', async () => {
@@ -483,11 +489,11 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(txt('sidepots') + txt('pot'), '', 'paid: no pot is left on the table');
     eq(txt('msg'), 'Main pot: You win 40.00 with Pair of Aces \u00b7 Side pot 1: You win 60.00 with Pair of Aces \u00b7 Side pot 2: You win 1,940.00 with Pair of Aces', 'message');
     eq(txt('vRes'), '+1,040.00', 'net'); eq(txt('vCredit'), '6,040.00', 'credit');
-    eq(seat(1).querySelector('.stk').textContent, '0.00', 'seat 1 is out of chips');
+    eq(seat(1).querySelector('.stk').textContent, '0', 'seat 1 is out of chips');
     const gone = [1, 2, 3].map(i => seat(i).querySelector('.nm').textContent);
     await dealWith({ button: 1 }, ['fold', 'fold', 'fold', 'fold', 'fold']);
     for (const i of [1, 2, 3]) {
-      eq(seat(i).querySelector('.stk').textContent.replace(/^9\d\d\.00|^1,000\.00|^99\d\.00/, 'ok'), 'ok', `seat ${i} has a fresh 1,000.00 stack`);
+      eq(seat(i).querySelector('.stk').textContent.replace(/^9\d\d$|^1,000$/, 'ok'), 'ok', `seat ${i} has a fresh 1,000.00 stack`);
       ok(seat(i).querySelector('.nm').textContent !== gone[i - 1], `seat ${i} has a new player`);
     }
   });
@@ -531,13 +537,13 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const sizes = [[280, 653], [320, 568], [355, 640], [360, 780], [412, 915], [844, 390], [1280, 800]], worst = [];
     const cents = s => { const [, n, u] = /([\d,.]+)([KM]?)$/.exec(s); return Math.round(n.replace(/,/g, '') * (u === 'M' ? 1e8 : u === 'K' ? 1e5 : 100)); };
     const look = what => { for (const [w, h] of sizes) { size(w, h); const at = w + 'x' + h + ' ' + what; softly(worst, () => { checkLayout(at); checkButtons($('app'), at, screenBox());
-      S().table.seats.forEach((x, i) => { const s = seat(i).querySelector('.stk'), c = cents(s.textContent); ok(/[KM]$/.test(s.textContent) ? c <= x.stack && c > x.stack * .99 && s.title === E.fmt(x.stack) : s.textContent === E.fmt(x.stack), at + ': seat ' + i + ' says ' + s.textContent + ' for ' + E.fmt(x.stack)); ok(parseFloat(W.getComputedStyle(s).fontSize) >= 9, at + ': ' + s.textContent + ' is too small to read'); });
+      S().table.seats.forEach((x, i) => { const s = seat(i).querySelector('.stk'), c = cents(s.textContent); ok(/[KM]$/.test(s.textContent) ? c <= x.stack && c > x.stack * .99 && cents(s.title) === x.stack : c === x.stack, at + ': seat ' + i + ' says ' + s.textContent + ' for ' + E.fmt(x.stack)); ok(parseFloat(W.getComputedStyle(s).fontSize) >= 9, at + ': ' + s.textContent + ' is too small to read'); });
       ok(!/[KM]$/.test(txt('raise')) && !/[KM]$/.test(txt('call')), at + ': a button does not say the exact amount'); }); } };
     await open(412, 915, fresh({ size: 9 }));
     const st = [0, 15925930, 99999930, 125499900, 1234567890, 2345678901, 999999, 25925930, 3000000000]; st[0] = all - st.reduce((a, b) => a + b, 0);
     W.__vr.stacks(st); await idle(); look('waiting');
     size(280, 653); eq(seat(1).querySelector('.stk').textContent, '159.2K', '159,259.30 where there is no room'); eq(seat(3).querySelector('.stk').textContent, '1.25M', '1,254,999.00 where there is no room');
-    size(1280, 800); eq(seat(3).querySelector('.stk').textContent, '1,254,999.00', 'all digits again when there is room');
+    size(1280, 800); eq(seat(3).querySelector('.stk').textContent, '1,254,999', 'all digits again when there is room');
     await dealWith(ACES(9), ['call', 'raise:1000000000', 'raise:all', 'fold', 'fold', 'fold']); look('betting');
     await key('4'); await key('r'); await checkDown(); look('result');
     await open(412, 915, fresh({ size: 9 })); W.__vr.stacks([all - 8 * 100, ...Array(8).fill(100)]); await idle(); look('one player has nearly every chip');
@@ -589,13 +595,11 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await pressBack(); eq(W.__vr.view, 'home', 'then the settings close');
     $('menuBtn').click(); await settle(); await pressBack(); ok(!$('menu').open, 'the Menu closes on the start screen'); eq(held(), false, 'nothing left');
     $('menuBtn').click(); await settle(); $('menuClose').click(); await settle(); eq(held(), false, 'closed by its own button');
-    // mid-hand: back says what the arrow says, as often as you like
-    await open(412, 923); await dealWith(ACES(6)); await settle(); const mine = codes('.seat.hero .slot').join(), pot = txt('pot');
-    for (let i = 0; i < 3; i++) { await pressBack(); eq(W.__vr.view, 'table', 'still at the table'); ok(txt('msg').startsWith('Finish this hand first, then you can leave the table'), 'message: ' + txt('msg')); eq(held(), true, 'held after press ' + i); }
-    eq(codes('.seat.hero .slot').join(), mine, 'your cards'); eq(txt('pot'), pot, 'pot'); eq(W.__vr.S.table.hand.phase, 'betting', 'the hand goes on'); eq(W.__vr.S.table.hand.players[0].folded, false, 'not folded');
+    // mid-hand: back folds and leaves, as the arrow does
+    await open(412, 923); await dealWith(ACES(6)); await settle();
     $('menuBtn').click(); await settle(); await pressBack(); ok(!$('menu').open && W.__vr.view === 'table', 'the Menu closes over the hand'); eq(W.__vr.S.table.hand.phase, 'betting', 'the hand still goes on');
-    await checkDown(); await settle(); await pressBack(); eq(W.__vr.view, 'home', 'after the hand it leaves the table'); eq(held(), false, 'one step from the table');
-    // the quit question: back is KEEP PLAYING
+    await pressBack(); eq(W.__vr.view, 'home', 'mid-hand it leaves the table'); eq(W.__vr.S.table.hand.phase, 'done', 'the hand is finished without you'); eq(held(), false, 'one step from the table');
+    // the quit question: back closes it
     W.__vr.play('sng'); await idle(); for (let i = 0; i < 40 && W.__vr.S.sng.table.hand && W.__vr.S.sng.table.hand.phase === 'betting'; i++) await key('f');
     await settle(); await pressBack(); eq(W.__vr.view, 'home', 'the Sit & Go waits'); q('[data-go=sng]').click(); await settle();
     $('quit').click(); await settle(); ok($('quitDlg').open, 'the question is asked'); await pressBack(); ok(!$('quitDlg').open, 'the question closes'); eq(W.__vr.view, 'setup', 'on the settings'); eq(W.__vr.S.sng.state, 'running', 'nothing is given up');
@@ -802,7 +806,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     while (hand().toAct === 1 && hand().phase === 'betting') await sleep(30);
     const dt = Date.now() - t0;
     ok(dt >= 500 && dt < 2500, `acted after ${dt}ms`);
-    ok(/^(Fold|Check|Call \d|Raise to \d|All-in \d)/.test(tag(1)), 'readable action tag: ' + tag(1));
+    ok(/^(Fold|Check|All-in|(Call|Bet|Raise) [\d.,KM]+)$/.test(tag(1)), 'readable action in the name box: ' + tag(1)); ok(W.getComputedStyle(seat(1).querySelector('.stk')).visibility === 'hidden' && inside(rect(seat(1).querySelector('.tag')), rect(seat(1).querySelector('.plate'))), 'in the place of the amount');
     W.__vr.fast = true;
     while (hand().phase === 'betting') { if (hand().toAct === 0) await key('f'); else await sleep(30); }
     await idle();
@@ -903,7 +907,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await dealWith(ACES(2), ['raise:all']);
     eq(credit(), 490000, 'buy-in paid');
     eq(txt('lCredit'), 'Chips', 'panel shows chips, not credit');
-    ok(/Level 1Blinds 10\.00 \/ 20\.00/.test($('toast').textContent), 'level 1 pops up: ' + $('toast').textContent);
+    ok(/Level 1Blinds 10 \/ 20/.test($('toast').textContent), 'level 1 pops up: ' + $('toast').textContent);
     eq(txt('lRes'), 'Position / left', 'panel: your place while it runs'); eq(txt('vRes'), `\u2013 / 2`, 'your place by chips, of the 2 still in');
     eq(hand().blinds.bb, 2000, 'big blind 20.00');
     await checkDown();
@@ -934,9 +938,9 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(antes.length, 6, 'every player posts an ante');
     ok(antes.every(e => e.amount === 2500), 'ante 25.00');
     eq(txt('vRes'), '1 / 6', 'your place by chips, of the 6 still in');
-    ok(/Blinds up: level 6, 100\.00 \/ 200\.00, ante 25\.00/.test(txt('msg')), 'level change announced: ' + txt('msg'));
+    ok(/Blinds up: level 6, 100 \/ 200, ante 25 /.test(txt('msg')), 'level change announced: ' + txt('msg'));
     checkLayout('sit & go betting');
-    ok(/^Level 6Blinds 100\.00 \/ 200\.00 \u00b7 ante 25\.00/.test(up), 'level 6 pops up: ' + up);
+    ok(/^Level 6Blinds 100 \/ 200 \u00b7 ante 25$/.test(up), 'level 6 pops up: ' + up);
     await checkDown();
     ok(/Blinds go up in 7 hands .* 6 of 6 left .* pool 600\.00/.test(txt('dealAsk')), 'deal line: ' + txt('dealAsk'));
     await mode('cash');
@@ -993,7 +997,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(credit(), 490000, 'buy-in paid'); eq(qa('.seat').length, 9, 'nine seats');
     eq(g.field.st.length, 991, 'the other 991 players at other tables');
     ok(/Registered for 100\.00: 1,000 players, prize pool 100,000\.00/.test(txt('msg')), txt('msg'));
-    eq(txt('lCredit'), 'Chips', 'chips, not credit'); ok(/^(19,900|19,800|20,000)\.00$/.test(txt('vCredit')), '20,000.00 chips less any blind: ' + txt('vCredit'));
+    eq(txt('lCredit'), 'Chips', 'chips, not credit'); ok(/^(19,900|19,800|20,000)$/.test(txt('vCredit')), '20,000.00 chips less any blind: ' + txt('vCredit'));
     checkLayout('tournament betting');
     const total = () => g.field.st.reduce((a, b) => a + b, 0) + g.table.seats.reduce((a, x) => a + x.stack, 0) + (hand() && hand().phase === 'betting' ? hand().players.reduce((a, p) => a + (p ? p.total : 0), 0) : 0);
     for (let n = 0; n < 6; n++) {
@@ -1138,8 +1142,10 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     ok($('quitDlg').open, 'a confirmation opens');
     const left = g.table.seats.filter(W.__vr.E.canPlay).length;
     ok(new RegExp(`finish ${left}(st|nd|rd|th) of ${g.size}`).test(txt('quitText')), 'it names your place: ' + txt('quitText'));
-    $('quitNo').click(); await sleep(30);
-    ok(!$('quitDlg').open && g.state === 'running', 'Keep playing changes nothing');
+    { const d = $('quitDlg'), r = d.getBoundingClientRect(), tap = (x, y) => d.dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+      eq(qa('#quitDlg button').map(b => b.textContent).join(), 'Quit,BACK', 'two ways on'); ok(W.document.activeElement === $('quitNo'), 'Enter does not quit by accident'); $('quitNo').click(); await sleep(30); ok(!d.open && g.state === 'running', 'BACK changes nothing'); $('quit').click(); await sleep(30);
+      tap(r.left + 4, r.top + 4); ok(d.open, 'a tap on the box itself keeps it open'); tap(r.left + 4, r.top - 20); await sleep(30); }
+    ok(!$('quitDlg').open && g.state === 'running', 'a tap beside it closes it and changes nothing');
     $('quit').click(); await sleep(30); $('quitYes').click(); await idle();
     eq(g.state, 'done', 'the Sit & Go is over for you'); eq(g.place, left, 'finished in the lowest place still open');
     eq(credit(), paid + g.prize, 'credit gets the prize for that place, and nothing else');
@@ -1508,9 +1514,8 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await press(); eq(W.__vr.view, 'home', 'the table goes back to the games'); eq(left.length, 0, 'still in the app'); eq(held(), false, 'one press, one step, nothing left in the history');
     q('[data-go=cash]').click(); await sleep(50); $('menuBtn').click(); await sleep(50); await press(); ok(!$('menu').open && W.__vr.view === 'setup', 'the Menu closes, the settings stay');
     await press(); eq(W.__vr.view, 'home', 'the settings go back to the games'); eq(left.length, 0, 'still in the app');
-    W.__vr.fast = true; W.__vr.go('table'); await sleep(300); await idle(); await dealWith(ACES(6)); for (let i = 0; i < 2; i++) await press();
-    eq(W.__vr.view, 'table', 'mid-hand it stays'); ok(txt('msg').startsWith('Finish this hand first'), txt('msg')); eq(W.__vr.S.table.hand.players[0].folded, false, 'not folded'); eq(left.length, 0, 'still in the app');
-    await checkDown(); await press(); eq(W.__vr.view, 'home', 'after the hand'); eq(left.length, 0, 'still in the app');
+    W.__vr.fast = true; W.__vr.go('table'); await sleep(300); await idle(); await dealWith(ACES(6)); await press();
+    eq(W.__vr.view, 'home', 'mid-hand it leaves the table'); eq(W.__vr.S.table.hand.phase, 'done', 'the hand is finished without you'); eq(left.length, 0, 'still in the app');
     await press(); eq(left.join(' '), 'App,minimizeApp,[object Object]', 'only from the games Back leaves the app');
   });
 
@@ -1633,7 +1638,9 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
         $('table').classList.toggle('tight', tight);
         for (const size of ['', '8px']) {   // as the script shrinks a text that does not fit
           qa('.tag').forEach((e, i) => { e.textContent = TAGS[i][0]; e.className = ('tag on ' + TAGS[i][1]).trim(); e.style.fontSize = size; });
-          eq(qa('.tag.on').length, 6, 'labels'); look(qa('.tag.on'), small);
+          eq(qa('.tag.on').length, 6, 'labels');
+          // a word in the name box stands level with the amount it takes the place of
+          for (const e of qa('.tag.on')) { const a = e.closest('.seat').querySelector('.stk'), at = x => { const r = rect(x); return offMiddle(x) + (r.top + r.bottom) / 2; }, o = at(e) - at(a); n++; if (!(Math.abs(o) <= 1.2)) faults.push(`${k * 100}% "${e.textContent}" ${o.toFixed(2)}px from the amount's line`); }
           $('sidepots').textContent = ''; $('level').textContent = 'Level 7 \u00b7 3 hands left'; $('level').style.fontSize = $('sidepots').style.fontSize = size; look([$('level')], small);
           $('sidepots').textContent = 'Main 300.00 \u00b7 Side 200.00'; look([$('sidepots')], small);
         }
@@ -1672,7 +1679,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     $('menuBtn').click(); await idle(); $('menuClose').click(); await idle(); eq(popped(), '', 'nor when the Menu closes');
     $('back').click(); await idle(); W.__vr.go('table'); await idle(); eq(popped(), '', 'nor back from the games screen');
     W.document.dispatchEvent(new W.Event('visibilitychange')); await idle(); eq(popped(), '', 'nor when the page is seen again');
-    const b = m === 'mtt' ? W.__vr.MTT.level(1) : [1500, 3000], text = `Level 2Blinds ${(b[0] / 100).toFixed(2)} / ${(b[1] / 100).toFixed(2)}`;
+    const b = m === 'mtt' ? W.__vr.MTT.level(1) : [1500, 3000], text = `Level 2Blinds ${b[0] / 100} / ${b[1] / 100}`;
     $('deal').click(); const t0 = performance.now();
     eq(popped(), text, 'with the deal'); await idle();
     ok(/Blinds up: level 2/.test(txt('msg')), 'with its line below: ' + txt('msg')); eq(hand().board.length, 0, 'no board yet');
@@ -1775,6 +1782,18 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await see(() => txt('vCredit') === '5,010.00', 'your credit counted up'); await see(() => !q('.air:not(.pile)') && !qa('.air').length || true, 'landed');
   });
 
+  await t('the name box: a move takes the place of the amount for a moment, then the amount is back; all-in stays', async () => {
+    await calm(); W.__vr.script(['call', 'raise:all', 'fold']); await dealSlow(ACES(6)); await see(() => /^Call \d/.test(tag(3)), 'Call and how much'); const p = rect(seat(3)), stk = seat(3).querySelector('.stk'); eq(W.getComputedStyle(stk).visibility, 'hidden', 'instead of the amount'); { const at = e => { const r = rect(e); return offMiddle(e) + (r.top + r.bottom) / 2; }, off = at(seat(3).querySelector('.tag')) - at(stk); ok(Math.abs(off) < 1, `level with the amount: ${off.toFixed(2)}px off`); }
+    await see(() => tag(3) === '', 'gone again', 4000); eq(W.getComputedStyle(stk).visibility, 'visible', 'the amount is back'); ok(Math.abs(rect(seat(3)).height - p.height) < .1, 'the seat keeps its size');
+    await see(() => !W.__vr.busy, 'your turn'); await sleep(1800); eq(tag(4), 'All-in', 'stays'); eq(tag(5), '', 'a fold does not'); W.__vr.fast = true; await idle();
+  });
+
+  await t('the winner: what was won and the hand take turns in the box until the next deal', async () => {
+    await calm(); W.__vr.script([]); W.__vr.rig(ACES(6)); W.__vr.fast = true; $('deal').click(); await idle(); for (let k = 0; k < 8 && hand().phase === 'betting'; k++) { if (hand().street === 'river') W.__vr.fast = false; hit1('c'); await see(() => !W.__vr.busy || hand().phase === 'done', 'turn'); }
+    await see(() => /^Won /.test(tag(0)), 'what was won'); const won = tag(0); await see(() => tag(0) !== won, 'then the hand', 4000); ok(/Pair|Two|Three|Straight|Flush|Full|Four|High/i.test(tag(0)), 'the hand: ' + tag(0)); ok(seat(0).querySelector('.tag.win'), 'in the same colour');
+    await see(() => tag(0) === won, 'and back', 4000); W.__vr.fast = true; $('deal').click(); await idle(); ok(!/^Won/.test(tag(0)), 'gone with the next hand');
+  });
+
   await t('chips: your bet never lies on or passes over your own cards; a bet nobody called comes back', async () => {
     await calm(); await dealSlow(ACES(2)); await see(() => !W.__vr.busy, 'your turn');
     W.__vr.script(['fold']); ok(q('#chips').compareDocumentPosition($('seats')) & 4, 'the chips lie under the seats and their cards');
@@ -1803,16 +1822,16 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
 
   // the folded cards of the others: two backs, pale as yours, a good half behind the plate; nothing about them is told
   const lowered = at => qa('.seat.folded:not(.hero)').forEach(s => { const c = [...s.querySelectorAll('.hole:not(.was) .slot')], p = rect(s.querySelector('.plate')), n = at + ', seat ' + s.dataset.seat; eq(c.length, 2, n + ': two cards');
-    for (const x of c) { const r = rect(x), part = (r.bottom - p.top) / r.height; ok(part > .54 && part < .63, n + ': a good half behind the plate: ' + part.toFixed(2)); ok(x.classList.contains('down') && !x.dataset.code && !x.querySelector('.face').textContent, n + ': face down, and not in the page'); eq(x.getAttribute('aria-label'), 'face-down card', n + ': nor read out'); eq(W.getComputedStyle(x).filter, 'brightness(0.52) saturate(0.7)', n + ': pale as yours'); ok(r.bottom <= p.bottom, n + ': not out below'); }
+    for (const x of c) { const r = rect(x), part = (r.bottom - p.top) / r.height; ok(part > .61 && part < .7, n + ': about two thirds behind the plate: ' + part.toFixed(2)); ok(x.classList.contains('down') && !x.dataset.code && !x.querySelector('.face').textContent, n + ': face down, and not in the page'); eq(x.getAttribute('aria-label'), 'face-down card', n + ': nor read out'); eq(W.getComputedStyle(x).filter, 'brightness(0.52) saturate(0.7)', n + ': pale as yours'); ok(r.bottom <= p.bottom, n + ': not out below'); }
     ok(+W.getComputedStyle(s.querySelector('.plate')).zIndex > +W.getComputedStyle(s.querySelector('.hole')).zIndex, n + ': the plate in front'); });
   const settled = () => !qa('.seat.folded .hole').some(h => h.getAnimations({ subtree: true }).length);
   await t('folding: the cards sink behind the plate and turn pale, stay there face down until the hand is over; yours stay readable', async () => {
     for (const [w, h, size, m] of [[412, 860, 6, 'cash'], [360, 640, 9, 'sng'], [412, 860, 9, 'mtt'], [844, 390, 6, 'mtt'], [1366, 768, 9, 'cash']]) {
       const at = `${w}x${h} ${m} ${size}`; await open(w, h, fresh({ size, sngSize: size, mttSize: size })); await mode(m); W.__vr.script(Array(size - 2).fill('fold')); W.__vr.rig(ACES(size));
-      W.__vr.fast = false; $('deal').click(); await see(() => q('.seat.folded'), at + ': a fold'); const one = q('.seat.folded .hole'), a = one.getAnimations()[0]; ok(a, at + ': it moves'); ok(a.effect.getComputedTiming().endTime <= 420, at + ': no longer than before');
+      W.__vr.fast = false; $('deal').click(); await see(() => q('.seat.folded'), at + ': a fold'); const one = q('.seat.folded .hole'); eq(q('.seat.folded .tag').textContent, 'Fold', at + ': it says so'); const a = one.getAnimations()[0]; ok(a, at + ': it moves'); ok(a.effect.getComputedTiming().endTime <= 420, at + ': no longer than before');
       const keep = a.currentTime, ys = []; a.pause(); for (const k of [0, .5, .99]) { a.currentTime = a.effect.getComputedTiming().endTime * k; ys.push(rect(one).top); } a.currentTime = keep; a.play(); ok(ys[0] < ys[1] && ys[1] < ys[2], at + ': downwards: ' + ys.map(Math.round));
       await see(() => !W.__vr.busy && settled(), at + ': your turn'); ok(qa('.seat.folded').length >= size - 3, at + ': they folded'); lowered(at); ok(!q('#chips .slot'), at + ': no card in the middle');
-      qa('.seat.folded').forEach(s => { eq(s.querySelector('.tag').textContent, 'Fold', at + ': and it says so'); ok(+W.getComputedStyle(s.querySelector('.nm')).opacity <= .6, at + ': pale'); });
+      qa('.seat.folded').forEach(s => { ok(/^(Fold)?$/.test(s.querySelector('.tag').textContent), at + ': nothing else said'); ok(+W.getComputedStyle(s.querySelector('.nm')).opacity <= .6, at + ': pale'); });
       if (hand().phase === 'betting') { hit1('f'); await see(() => q('.seat.hero.folded'), at + ': you fold'); ok(q('.seat.hero.folded .slot[data-code]:not(.down)'), at + ': your cards still show'); }
       W.__vr.fast = true; await idle(); lowered(at + ', at the end');
     }
@@ -1855,7 +1874,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
       await dealWith(LOSE(2), ['call']); W.__vr.fast = false; const level = m === 'sng' ? txt('level') : ''; let n = 0;
       for (const k of ['4', 'r']) W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: k, bubbles: true }));
       for (let i = 0; i < 700 && !(hand().phase === 'done' && !W.__vr.busy); i++) {
-        if (hand().phase === 'done') { n++; eq(txt('deal'), 'DEAL', m + ': the button while the cards are shown'); ok(visible('dealCtl') && !visible('rebuyCtl') && !visible('brokeCtl'), m + ': you are out, said before the cards'); if (level) ok(/^Level 1/.test(txt('level')), 'the level line went away: ' + txt('level')); }
+        if (hand().phase === 'done') { n++; eq(txt('deal'), 'DEAL', m + ': the button while the cards are shown'); ok(visible('dealCtl') && !visible('rebuyCtl') && !visible('brokeCtl'), m + ': you are out, said before the cards'); if (level) ok(/^(Level 1|Blinds|Next) ?/.test(txt('level')), 'the level line went away: ' + txt('level')); }
         await sleep(20);
       }
       if (m === 'sng' && !o.sngRebuys) eq(txt('level'), 'Level 1', 'the level it ended at stays');
@@ -1869,7 +1888,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
   await t('level line: it keeps the level of the finished hand; the last one says the blinds go up next hand; side pots do not hide it', async () => {
     for (const m of ['sng', 'mtt']) {
       await open(412, 915); await lastOfLevel(m, 6);
-      ok(/^Level 1 \u00b7 blinds go up next hand$/.test(txt('level')), m + ': ' + txt('level')); ok(/^Blinds go up next hand \u00b7 /.test(txt('dealAsk')), m + ': ' + txt('dealAsk'));
+      ok(/^Level 1 \u00b7 blinds up next$/.test(txt('level')), m + ': ' + txt('level')); ok(/^Blinds go up next hand \u00b7 /.test(txt('dealAsk')), m + ': ' + txt('dealAsk'));
       await dealWith({ button: 0 }); ok(/^Level 2 /.test(txt('level')), m + ', next deal: ' + txt('level')); await checkDown();
       ok(/^Blinds go up in \d+ hands? /.test(txt('dealAsk')), m + ': ' + txt('dealAsk'));
     }

@@ -42,8 +42,10 @@ const CHIPS = (() => {
   // how high a stack of n is, for a chip 1 wide
   const height = n => (2 * RY + n * T + 2) / (2 * R + 4);
   // writes the stacks of an amount into el, one element each; nothing is touched when they are the same
-  function draw(el, amount, most = 3, high = HIGH) {
-    const list = stacks(amount, most, high), key = list.map(x => x.color + x.n).join();
+  // pair: one stack alone is split in two, for the two sides of something
+  function draw(el, amount, most = 3, high = HIGH, pair = false) {
+    const list = stacks(amount, most, high); if (pair && list.length === 1 && list[0].n > 1) { const { color, n } = list[0]; list.splice(0, 1, { color, n: Math.ceil(n / 2) }, { color, n: n >> 1 }); }
+    const key = list.map(x => x.color + x.n).join();
     if (el.dataset.chips === key) return;
     el.dataset.chips = key;
     while (el.children.length > list.length) el.lastChild.remove();

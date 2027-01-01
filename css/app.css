@@ -69,7 +69,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 #pot:empty{visibility:hidden}
 #pot{box-shadow:0 2px 0 color-mix(in srgb,var(--deep) 60%,#000),0 4px 8px #0006}
 /* the blind level and the side pots: lines kept under the pot, so they never cover cards or seats */
-#level{display:grid;align-content:center;height:calc(14px*var(--pf,1));overflow-x:clip;font:600 11px/1 Rubik;font-size:calc(11px*var(--pf,1));color:var(--gold2);white-space:nowrap;text-align:center;opacity:.9}
+#level{display:grid;align-content:center;height:calc(14px*var(--pf,1));overflow-x:clip;font:600 11px/1 Rubik;font-size:calc(11px*max(1,var(--pf,1)));color:var(--gold2);white-space:nowrap;text-align:center;opacity:.9}
 #level:empty{display:none}
 /* with room each has its own line, the level first; without, they share one line and take turns of four seconds */
 #table:not(.turns) #level{order:1}#table:not(.turns) #sidepots{order:2}#board{order:3}
@@ -77,7 +77,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 .turns #sidepots:not(:empty)+#level:not(:empty){margin-top:calc(-14px*var(--pf,1) - 5px);animation:turns 8s infinite}
 .turns.lvl #sidepots:not(:empty){animation:turns 8s -4s infinite}
 @keyframes turns{0%,44%{opacity:0}50%,94%{opacity:.95}100%{opacity:0}}
-#sidepots{display:grid;align-content:center;height:calc(14px*var(--pf,1));font:600 11px/1 Rubik;font-size:calc(11px*var(--pf,1));color:var(--tint);white-space:nowrap;text-align:center}
+#sidepots{display:grid;align-content:center;height:calc(14px*var(--pf,1));font:600 11px/1 Rubik;font-size:calc(11px*max(1,var(--pf,1)));color:var(--tint);white-space:nowrap;text-align:center}
 #board{display:flex;gap:calc(var(--bc)*.08)}
 .bslot{position:relative;width:var(--bc);height:calc(var(--bc)*1.4);border-radius:calc(var(--bc)*.09);border:1.5px dashed #ffffff40;background:#00000018;--w:var(--bc)}
 
@@ -115,21 +115,21 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 .slot.lo{filter:brightness(.5) saturate(.6)}
 
 /* seats */
-.seat{position:absolute;transform:translate(-50%,-50%);width:var(--sw);display:flex;flex-direction:column;align-items:center}
+.seat{position:absolute;transform:translate(-50%,-50%);width:var(--sw);padding-bottom:var(--un);--un:calc(21px*var(--pf,1));display:flex;flex-direction:column;align-items:center}
 .hole{position:relative;z-index:1;--w:var(--sc);--step:calc(var(--w)*.62);width:calc(var(--w)*1.62);height:calc(var(--w)*1.4);margin-bottom:calc(var(--w)*-.4)}
 .seat.hero{width:calc(var(--sw)*1.25)}
 .seat.hero .hole{--w:var(--hc);--step:calc(var(--w)*.8);width:calc(var(--w)*1.8);margin-bottom:calc(var(--w)*-.3)}
-.plate{position:relative;z-index:2;width:100%;padding:5px 6px 6px;border-radius:11px;text-align:center;
+.plate{position:relative;z-index:2;width:100%;padding:5px 9px 6px;border-radius:11px;text-align:center;
   background:color-mix(in srgb,var(--deep) 95%,#fff);border:1px solid color-mix(in srgb,var(--deep) 62%,#f5c451);--edge:0 3px 0 -1px color-mix(in srgb,var(--deep) 45%,#000),0 5px 10px #0008;box-shadow:var(--edge);transition:box-shadow .2s,opacity .2s}
-.nm{display:block;font:600 11px/1.15 Rubik;font-size:calc(11px*var(--pf,1));margin-bottom:3px;letter-spacing:.02em;color:var(--tint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm{display:block;font:600 11px/1.15 Rubik;font-size:calc(11px*var(--pf,1));margin-bottom:3px;letter-spacing:.02em;color:var(--tint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-inline:-6px}   /* a long name may use the box's side space */
 .stk{display:block;font:700 12.5px/1.2 Rubik;font-size:calc(12.5px*var(--pf,1));color:var(--gold2);white-space:nowrap}
 .hero .nm{font-size:calc(12px*var(--pf,1))}.hero .stk{font-size:calc(14px*var(--pf,1))}
 /* the text of a fixed-height label is centred by the grid, not by a line height in px: Android's text size setting (85% on some phones)
    scales a line height in px too, but not the label, and the text then sits too high or too low */
-.tag{display:grid;align-content:center;position:relative;z-index:2;margin-top:3px;max-width:calc(100% + var(--tw,16px));height:calc(18px*var(--pf,1));padding:0 7px;border-radius:calc(9px*var(--pf,1));font:600 11px/1 Rubik;font-size:calc(11px*var(--pf,1));white-space:nowrap;overflow:hidden;
-  background:#000a;color:var(--ink);visibility:hidden}
-.tag.on{visibility:visible}
-.tag.win{background:var(--win);color:#062014}.tag.allin{background:var(--lose);color:#2a0606}.tag.fold{color:var(--dim)}
+.tag{display:grid;align-content:center;position:absolute;z-index:3;left:4px;right:4px;bottom:calc(var(--un) + 7px);--fs:calc(12.5px*var(--pf,1));height:calc(var(--fs)*1.2*var(--tz,1));text-align:center;font:700 12.5px/1.2 Rubik;font-size:var(--fs);line-height:calc(var(--fs)*1.2*var(--tz,1));white-space:nowrap;overflow:hidden;color:#fff;visibility:hidden}
+.hero .tag{--fs:calc(14px*var(--pf,1))}
+.tag.on{visibility:visible}.seat.said .stk{visibility:hidden}   /* it stands in the name box on the very line of the amount (7px: the box's padding and border) */
+.tag.win{color:var(--win)}.tag.allin{color:var(--lose)}.tag:is(.say,.win){left:7px;right:7px}.tag.say{font-size:calc(var(--fs)*.86);text-transform:uppercase;letter-spacing:.03em}.tag.fold{color:#b9b0c8}.tag.say-call{color:#7cc4ff}.tag.say-bet{color:#ffcb3d}.tag.say-raise{color:#ff9a3d}   /* check stays white */
 .seat.toact .plate{box-shadow:0 0 0 2px var(--gold),0 0 16px #f5c451aa,var(--edge)}
 .seat.folded .plate :is(.nm,.stk){opacity:.6}   /* the words fade, the plate stays solid: cards and the table's edge lie behind it */
 .plate :is(.nm,.stk){transition:opacity .2s}
@@ -252,6 +252,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 .bet.row{flex-direction:row;gap:3px}
 .bet b{font:700 10px/1 Rubik;font-size:calc(10px*var(--pf,1));color:var(--gold2);text-shadow:0 1px 2px #000,0 0 3px #000c;white-space:nowrap}
 #potpile{position:absolute;inset:0;display:block}
+#pot,#level{position:relative}#table:not(.sides) :is(#pot,#level,#potpile){top:var(--pd,0px)}.shift :is(#pot,#level,#potpile){transition:top .3s ease}   /* (#sidepots keeps its line) */
 #potpile i{position:absolute;transform:translate(-50%,-100%)}
 #chips>.air{position:absolute;left:0;top:0}
 #chips .slot{transition:none}#chips .card{transition:none}
@@ -276,7 +277,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 @keyframes winglow{50%{box-shadow:0 0 0 3px var(--win),0 0 30px #5fe08a;transform:scale(1.06)}}
 /* robot avatars: a little screen beside each computer player's cards; the face shows a mood from what everyone can see */
 .seat:not(.hero) .hole{transform:translateX(calc(var(--w)*.49))}
-.seat.folded:not(.hero) .hole{transform:translate(calc(var(--w)*.49),calc(var(--w)*.415))}   /* 58% of the card's height out of sight */
+.seat.folded:not(.hero) .hole{transform:translate(calc(var(--w)*.49),calc(var(--w)*.49))}   /* 65% of the card's height out of sight */
 /* small cards: the rank and the suit as large as the card allows, one under the other in the part that is seen */
 .seat:not(.hero) .hole .ix{top:4%;left:7%;font-size:calc(var(--w)*.5);line-height:.84;letter-spacing:-.08em}.seat:not(.hero) .hole .ix i{font-size:.92em;letter-spacing:0;line-height:.8}
 .seat:not(.hero) .hole :is(.ix.b,.face .pip){display:none}
@@ -318,7 +319,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
   .brand{font-size:26px}
   #msg{font-size:16px;height:40px}
   #toast b{font-size:19px}#toast span{font-size:17px}
-  .plate{padding:4px 8px 6px}
+  .plate{padding:4px 11px 6px}
 }
 /* Menu tabs: one short page each instead of one long scroll */
 .mtabs{position:sticky;top:-18px;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0 -20px 8px;padding:8px 12px;background:var(--rail);border-bottom:1px solid #f5c45133}
@@ -377,6 +378,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 @media (min-width:900px) and (min-height:600px){.brand{font-size:26px}}
 /* a long stack shrinks its text to fit; the line keeps its height, so every seat stays the same size and mirrored seats stay level */
 .nm{line-height:calc(13px*var(--pf,1))}.stk{line-height:calc(15px*var(--pf,1))}.hero .nm{line-height:calc(14px*var(--pf,1))}.hero .stk{line-height:calc(17px*var(--pf,1))}
+.nm:empty::before,.stk:empty::before{content:"\200b"}   /* still empty, a line is as high as with words: the boxes are measured before they are filled */
 /* game cards on the games screen: each with its own art, a glow of its own colour, a light that sweeps across now and then */
 .mode{position:relative;overflow:hidden;isolation:isolate}
 /* a calm light behind the picture, and a darker ground for the words */
@@ -444,7 +446,7 @@ html.dlg .mode::after,html.dlg .art *{animation-play-state:paused!important}
 .quit{min-height:44px;padding:10px 18px;border-radius:12px;background:none;border:1px solid color-mix(in srgb,var(--tint) 35%,transparent);color:var(--tint);font:600 14px/1.2 Rubik,sans-serif}
 .quit:not(:disabled):hover{background:#ffffff0d}
 .qsheet{max-width:420px;text-align:center}.qsheet p{color:var(--ink);margin:4px 0 18px}
-.qbtns{display:flex;flex-direction:column;align-items:center;gap:10px}
+.qbtns{display:flex;align-items:stretch;gap:14px}.qbtns .deal{flex:1;width:auto;min-width:0;margin:0}.qbtns .quit{flex:1;font-size:16px}
 /* before your turn the three buttons choose your move ahead: outlined while waiting, filled gold once chosen */
 #actCtl.ahead .act{background:var(--deep);color:var(--ink);border:2px dashed color-mix(in srgb,var(--gold) 50%,transparent)}
 #actCtl.ahead .act small{color:color-mix(in srgb,var(--tint) 67%,transparent)}

@@ -19,9 +19,9 @@
 @media (max-width:330px) and (orientation:portrait){#menu{--sx:14px}}
 
 /* seats with less room (a low or very narrow table; set by layout()): a thinner plate, and the tag hangs on its lower edge */
-#table.tight .plate{padding:3px 4px 4px}
-#table.tight .nm{margin-bottom:0}
-#table.tight .tag{margin-top:-5px;height:15px;font-size:10px;padding:0 6px}
+#table.tight .plate{padding:3px 5px 4px}
+#table.tight .nm{margin-bottom:0;margin-inline:-3px}
+#table.tight .seat{--un:10px}#table.tight .tag{bottom:calc(var(--un) + 5px)}#table.tight .tag:is(.say,.win){left:4px;right:4px}
 #table.tight .mk{--m:17px}#table.tight .mk i{font-size:8.5px}
 #table.tight #level,#table.tight #sidepots{height:12px;font-size:10px}
 #table.tight #center{gap:3px}#table.tight.turns #sidepots:not(:empty)+#level:not(:empty){margin-top:-15px}
@@ -138,7 +138,7 @@
 }
 
 /* small labels: measured from the capitals, so their middle is the label's middle at any text size */
-@supports (text-box:trim-both cap alphabetic){.tag,#level,#sidepots,#pot{display:block;align-content:center;text-box:trim-both cap alphabetic}.mk i{display:block;align-content:center;text-align:center;text-box:trim-both cap alphabetic}}
+@supports (text-box:trim-both cap alphabetic){#level,#sidepots,#pot{display:block;align-content:center;text-box:trim-both cap alphabetic}.mk i{display:block;align-content:center;text-align:center;text-box:trim-both cap alphabetic}}
 /* browsers without that (Chrome before 133) round the font's height to whole pixels, which left D, SB and BB up to 1.3px too high: the font's own line height keeps that below half a pixel */
 @supports not (text-box:trim-both cap alphabetic){.mk i{line-height:normal}}
 /* a computer screen has whole pixels only, and rounding a font's height to them left the text of pills and buttons up to 1px too high.

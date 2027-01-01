@@ -274,6 +274,20 @@ test('split pot: odd chip goes to the first winner left of the button', () => {
   assert.equal(h.results[2].won + h.results[3].won, 853);
 });
 
+test('whole chips only (a tournament): the odd chips go one by one to the winners left of the button', () => {
+  for (const [unit, want] of [[100, { 1: 3400, 2: 3300, 0: 3300 }], [0, { 1: 3334, 2: 3333, 0: 3333 }]]) {
+    const t = table([100, 100, 100, 100]); if (unit) t.unit = unit;
+    t.blinds = { sb: 1000, bb: 2500, ante: 0 };
+    deal(t, 0, { 0: ['2S', '3D'], 1: ['2C', '4D'], 2: ['3C', '4H'], 3: ['5C', '5D'] }, ['AS', 'KD', 'QH', 'JC', 'TD']);
+    A(t, 'call'); A(t, 'call'); A(t, 'call'); A(t, 'check');   // 100.00 in the middle
+    A(t, 'check'); A(t, 'check'); A(t, 'fold');                // the fourth gives up: three share it
+    while (t.hand.phase === 'betting') A(t, 'check');
+    assert.equal(t.hand.pots[0].amount, 10000);
+    assert.deepEqual(t.hand.pots[0].shares, want);
+    assert.equal(stacks(t).reduce((a, b) => a + b, 0), 400);
+  }
+});
+
 test('split pot three ways when the board plays', () => {
   const t = table([100, 100, 100]);
   deal(t, 0, { 0: ['2S', '3D'], 1: ['2C', '4D'], 2: ['3C', '4H'] }, ['AS', 'KD', 'QH', 'JC', 'TD']);
@@ -359,6 +373,21 @@ test('bots: post-flop, pot odds decide a call; strong hands bet', () => {
   assert.equal(E.decide(v({ cards: ['AH', 'AD'], toCall: 0, canCheck: true, currentBet: 0, pot: 1000 }), r, { iters: 300 }).type, 'raise', 'set of aces bets');
   assert.equal(E.decide(v({ cards: ['4H', '3D'], toCall: 5000, canCheck: false, currentBet: 5000, pot: 6000 }), r, { iters: 300 }).type, 'fold', 'nothing vs a big bet folds');
   assert.equal(E.decide(v({ cards: ['KH', '7C'], toCall: 100, canCheck: false, currentBet: 100, pot: 2000 }), r, { iters: 300 }).type === 'fold' ? 'fold' : 'plays', 'plays', 'second pair, tiny bet: does not fold');
+});
+
+for (const size of [6, 9, 2]) test(`whole chips only: 1,500 bot-only hands at ${size} seats with rising blinds and antes, no stack is ever left with part of a chip`, () => {
+  const rnd = E.rng32(77 + size), LV = [[10, 20, 0], [15, 30, 0], [25, 50, 0], [75, 150, 20], [100, 200, 25]], stack = () => (200 + Math.floor(rnd() * 3000)) * 100;
+  const t = E.createTable(Array.from({ length: size }, (_, i) => ({ name: 'B' + i, stack: stack(), bot: true, style: ['tight', 'solid', 'loose', 'station'][i % 4] })));
+  t.unit = 100; let odd = 0;
+  for (let n = 0; n < 1500; n++) {
+    const [sb, bb, ante] = LV[n % LV.length]; t.blinds = { sb: sb * 100, bb: bb * 100, ante: ante * 100 };
+    t.seats.forEach(s => { if (s.stack === 0) s.stack = stack(); });
+    E.startHand(t, { seed: Math.floor(rnd() * 2 ** 32) });
+    while (t.hand.phase === 'betting') E.act(t, E.botAction(t, rnd, { iters: 8 }));
+    if (t.hand.pots.some(p => p.winners.length > 1 && p.amount / 100 % p.winners.length)) odd++;
+    assert.ok(t.seats.every(s => s.stack % 100 === 0), 'hand ' + n + ': ' + t.seats.map(s => s.stack / 100));
+  }
+  if (size > 2) assert.ok(odd > 0, 'some pots did not divide evenly');   // two players always put in the same console.log('  ' + size + ' seats: ' + odd + ' uneven splits');
 });
 
 for (const [size, count] of [[6, 2000], [9, 800], [2, 1500]]) test(`chip conservation: ${count} bot-only hands at ${size} seats never make or lose a chip (and the state survives JSON)`, () => {

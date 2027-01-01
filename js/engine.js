@@ -295,14 +295,15 @@ const Engine = (() => {
     h.street = 'showdown';
     const shown = {}, won = {};
     for (const i of live(h)) { const b = best5([...h.players[i].cards, ...h.board]); shown[i] = { score: b.score, name: handName(b), cards: b.cards }; }
-    // odd chips go to the winner closest to the left of the button
+    // odd chips go to the winner closest to the left of the button. tbl.unit: the smallest chip in cents, where chips are never cut (tournaments)
+    const unit = tbl.unit || 1;
     const fromButton = i => (i - h.button - 1 + n) % n;
     h.pots = pots(h).map(pot => {
       const top = Math.max(...pot.eligible.map(i => shown[i].score));
       const winners = pot.eligible.filter(i => shown[i].score === top).sort((a, b) => fromButton(a) - fromButton(b));
-      const each = Math.floor(pot.amount / winners.length), odd = pot.amount - each * winners.length;
+      const each = Math.floor(pot.amount / winners.length / unit) * unit, left = pot.amount - each * winners.length, odd = Math.floor(left / unit);
       const shares = {};
-      winners.forEach((w, k) => { shares[w] = each + (k < odd ? 1 : 0); won[w] = (won[w] || 0) + shares[w]; });
+      winners.forEach((w, k) => { shares[w] = each + (k < odd ? unit : 0) + (k === 0 ? left % unit : 0); won[w] = (won[w] || 0) + shares[w]; });
       return { ...pot, winners, shares, hand: shown[winners[0]].name };
     });
     return results(tbl, won, shown);
