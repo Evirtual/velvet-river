@@ -104,9 +104,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 .pip{position:absolute;inset:0;display:grid;place-items:center;padding-top:8%;font-size:calc(var(--w)*.5);line-height:1}
 /* the frame stays clear of the corner index (it ends at 26% across); the index is never covered */
 .court .pip{inset:24% 30% 20%;padding:0;border:calc(var(--w)*.025) solid #c9952e;border-radius:calc(var(--w)*.06);background:linear-gradient(#fff6dc,#f4dfae);font:400 calc(var(--w)*.3)/1 Bungee,sans-serif}
-.slot.in{animation:deal .32s cubic-bezier(.2,.75,.3,1) var(--d,0ms) both}
-/* out of the dealer's deck: as small as the deck, seen from the moment it leaves it */
-@keyframes deal{0%{transform:translate(var(--fx,0),var(--fy,0)) scale(var(--fs,.6)) rotate(-14deg);opacity:0}1%{opacity:1}100%{transform:none;opacity:1}}
+.slot.in{animation:show .24s ease-out var(--d,0ms) both}
+/* a new card appears where it will lie */
+@keyframes show{from{transform:translateY(calc(var(--w)*-.1));opacity:0}}
+/* the last hand's cards, fading where they lay */
+.was{position:absolute;inset:0}.hole.was{inset:auto;margin:0;transition:none!important}
 .slot.hi{transform:translateY(calc(var(--w)*-.12))}
 .hero .slot.hi{transform:translateY(calc(var(--w)*-.08))}
 .slot.hi .face{box-shadow:0 0 0 2px var(--gold2),0 0 14px #ffe39acc}
@@ -129,7 +131,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 .tag.on{visibility:visible}
 .tag.win{background:var(--win);color:#062014}.tag.allin{background:var(--lose);color:#2a0606}.tag.fold{color:var(--dim)}
 .seat.toact .plate{box-shadow:0 0 0 2px var(--gold),0 0 16px #f5c451aa,var(--edge)}
-.seat.folded .hole{opacity:.22}.seat.folded .plate :is(.nm,.stk){opacity:.6}   /* the words fade, the plate stays solid: cards and the table's edge lie behind it */
+.seat.folded .plate :is(.nm,.stk){opacity:.6}   /* the words fade, the plate stays solid: cards and the table's edge lie behind it */
 .plate :is(.nm,.stk){transition:opacity .2s}
 .seat.away .plate{opacity:.5}
 .seat.won .plate{box-shadow:0 0 0 2px var(--win),0 0 16px #5fe08a99,var(--edge)}
@@ -251,18 +253,14 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 .bet b{font:700 10px/1 Rubik;font-size:calc(10px*var(--pf,1));color:var(--gold2);text-shadow:0 1px 2px #000,0 0 3px #000c;white-space:nowrap}
 #potpile{position:absolute;inset:0;display:block}
 #potpile i{position:absolute;transform:translate(-50%,-100%)}
-#chips>.air,#chips>.going:not(.seat){position:absolute;left:0;top:0}
-.cardfx{position:absolute;border-radius:calc(var(--w,20px)*.1);background:var(--pat),var(--back);background-size:auto;box-shadow:inset 0 0 0 1.5px var(--gold),0 1px 0 #0009,0 2px 4px #0008}
+#chips>.air{position:absolute;left:0;top:0}
 #chips .slot{transition:none}#chips .card{transition:none}
 .seat.going.faceonly .plate{visibility:hidden}
 .seat.gone .av{visibility:hidden}
-/* the dealer's deck, held up behind the plate while cards are given out */
-.deck{position:absolute;z-index:-1;left:50%;top:calc(var(--sc)*-.12);width:var(--sc);height:calc(var(--sc)*1.4);border-radius:calc(var(--sc)*.1);background:var(--pat),var(--back);box-shadow:inset 0 0 0 1.5px var(--gold),0 1px 0 #e9e3d4,0 2px 0 #a89f8c,0 3px 0 #e9e3d4,0 4px 0 #a89f8c,0 6px 6px #0008}
-/* the cards you folded: pale but readable, a little lower, as put down */
+/* folded cards: pale and lower, as put down. Yours stay readable; of the others' more than half is behind the plate */
 .seat.hero .hole{transition:transform .35s,opacity .35s}
 .seat.hero.folded .hole{transform:translateY(calc(var(--hc)*.1)) scale(.95);opacity:1}
-.seat.hero.folded .hole .slot{filter:brightness(.52) saturate(.7)}
-.seat.folded:not(.hero) .hole{opacity:0}
+.seat.folded .hole .slot{filter:brightness(.52) saturate(.7)}
 /* the thinking pulse, from a gold ring with a small glow to a pale gold ring with a wide one. The plate keeps the gold ring; the
    small glow fades out on one layer under it while the bright ring and wide glow fade in on another. Fading is the graphics chip's
    work alone; a moving box-shadow had Chrome restyle and repaint the table every frame of every robot's turn. The ring stays solid
@@ -278,6 +276,7 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 @keyframes winglow{50%{box-shadow:0 0 0 3px var(--win),0 0 30px #5fe08a;transform:scale(1.06)}}
 /* robot avatars: a little screen beside each computer player's cards; the face shows a mood from what everyone can see */
 .seat:not(.hero) .hole{transform:translateX(calc(var(--w)*.49))}
+.seat.folded:not(.hero) .hole{transform:translate(calc(var(--w)*.49),calc(var(--w)*.415))}   /* 58% of the card's height out of sight */
 /* small cards: the rank and the suit as large as the card allows, one under the other in the part that is seen */
 .seat:not(.hero) .hole .ix{top:4%;left:7%;font-size:calc(var(--w)*.5);line-height:.84;letter-spacing:-.08em}.seat:not(.hero) .hole .ix i{font-size:.92em;letter-spacing:0;line-height:.8}
 .seat:not(.hero) .hole :is(.ix.b,.face .pip){display:none}

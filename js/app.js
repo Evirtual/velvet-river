@@ -451,7 +451,7 @@ function layout() {
   put('--cy', to + 'px');
   const key = [w, h, n, bc, to, sw, sc, hc, ys.join(), up, tight, half, TZ].join('|');
   if (!PLACE || PLACE.key !== key || (betsWanted && !PLACE.bet)) {
-    PLACE = { key, w, h, up, pw, tight, pf, sH, sW, mw: Math.round(sc * 0.8) };   // mw: a card in the dealer's hand
+    PLACE = { key, w, h, up, pw, tight, pf, sH, sW };
     PLACE.seats = boxes.map((el, i) => { const p = el.children[i ? 2 : 1]; return { x: i ? xOf(spots[i][0]) : w / 2, y: ys[i], top: ys[i] - (i ? sH : hH) / 2, plate: ys[i] - el.offsetHeight / 2 + p.offsetTop + p.offsetHeight / 2 }; });
     // labels may be a little wider than their player, but never reach the next one's
     { let room = 18; const p = PLACE.seats; for (let i = 1; i < p.length; i++) for (let k = i + 1; k < p.length; k++) if (Math.abs(p[i].y - p[k].y) < sH * .5) room = Math.min(room, Math.abs(p[i].x - p[k].x) - sW); const v = clamp(Math.floor(room - 2), 0, 16) + 'px'; if (tb.style.getPropertyValue('--tw') !== v) { tb.style.setProperty('--tw', v); FITTED = new WeakMap(); } }
@@ -460,7 +460,7 @@ function layout() {
     if (old) Object.assign(PLACE, old);
     else if (betsWanted) placeBets({ half: half + (up ? 0 : pw + 4), board, pot, feltHalf, ft, fb, RAIL, heroHalf: Math.max(sW * 0.625, hc * 0.9), hH, bc });
     if (SPOT_CACHE.size > 30) SPOT_CACHE.clear();
-    if (PLACE.bet) { const { bet, cw, tw, keep } = PLACE; SPOT_CACHE.set(key, { bet, cw, tw, keep }); layBets(); }
+    if (PLACE.bet) { const { bet, cw, tw } = PLACE; SPOT_CACHE.set(key, { bet, cw, tw }); layBets(); }
   }
   { const el = $('toast'), key = [bc, tb.style.getPropertyValue('--th'), TZ].join(); if (el.classList.contains('on') && el.dataset.fit !== key) { el.dataset.fit = key; fitToast(el, /^Level /.test(el.textContent)); } }
   fitAll();   // last: how much room the blinds line has depends on where it ends up
@@ -515,7 +515,7 @@ function placeBets(o) {
       // from a corner seat inwards and past the plate, not beside it: there it would be next to somebody else
       if (n > 2 && Math.abs(dx) > sW * .6 && Math.abs(dy) > sH * .6) return [Math.round(s.x + Math.sign(dx) * (sW / 2 + W * .3)), Math.round(s.y + Math.sign(dy) * (sH / 2 + H2 * .4))];
       return [Math.round(s.x + dx * k), Math.round(s.plate + dy * k)]; };
-    const put = (j, x, y, [W, H2, row]) => { bet[j] = { x, y, row }; blocks.push({ ...box(x - W / 2 - 2, y - H2 / 2 - 2, x + W / 2 + 2, y + H2 / 2 + 2), seat: j }); };
+    const put = (j, x, y, [W, H2, row]) => { bet[j] = { x, y, row }; blocks.push(box(x - W / 2 - 2, y - H2 / 2 - 2, x + W / 2 + 2, y + H2 / 2 + 2)); };
     for (const [i, lean] of n % 2 === 0 ? [[n / 2, 1], [0, -1]] : [[0, -1]]) { let done = false; for (const sh of z.shapes) { const [ix, iy] = ideal(i, sh), p = find(ix, iy, sh[0], sh[1], false, reach, lean, i); if (p) { put(i, p.x, p.y, sh); cost += Math.hypot(p.x - ix, p.y - iy) + (p.inner ? 0 : 26); done = true; break; } } if (!done) cost += 1e4; }
     if (n > 2) {
       const by = small ? 2 : 3, at = orders[0].reduce((l, i) => (l[i] = [], l), []);
@@ -534,9 +534,9 @@ function placeBets(o) {
       cost += best.sum;
       for (const [i, p] of best.took) if (p[0] > 0) { put(i, p[0], p[1], p[3]); put(n - i, w - p[0], p[1], p[3]); }
     }
-    if (!got || cost < got.cost) got = { bet, cost, ...z, keep: blocks.slice(n) };
+    if (!got || cost < got.cost) got = { bet, cost, ...z };
   }
-  Object.assign(PLACE, { bet: got.bet, cw: got.cw, tw: got.tw, keep: got.keep });   // keep: the board, the pot, the line under it and the bets, where folded cards may not come
+  Object.assign(PLACE, { bet: got.bet, cw: got.cw, tw: got.tw });
 }
 // The board's cards sit a little below halfway between the seats above them and the seats below them (the free room
 // splits 58 : 42, so the pot and level line above have room and the table looks balanced) (only seats the cards
@@ -633,14 +633,13 @@ function pile(amount, cw) {
   const e = document.createElement('span'); e.className = 'pile'; e.style.setProperty('--cw', cw + 'px'); CHIPS.draw(e, amount, 2, 4);
   return e;
 }
-// moves a thing over the table along points [x, y, size, turn, opacity] and takes it away at the end. own: it is not one of the chips settleChips lands
-function slide(e, pts, ms, delay = 0, then = null, own = false) {
+// moves chips over the table along points [x, y, size] and takes them away at the end
+function slide(e, pts, ms, delay = 0, then = null) {
   // what sets off later is not there yet
-  if (delay) { const go = () => slide(e, pts, ms, 0, then, own); if (own) setTimeout(go, delay); else later(delay, go); return; }
-  e.classList.add(own ? 'going' : 'air'); $('chips').append(e);
-  e.animate(pts.map(([x, y, k = 1, turn = 0, opacity]) => ({ ...(opacity === undefined ? {} : { opacity }), transform: `translate(${x}px,${y}px) translate(-50%,-50%) scale(${k}) rotate(${turn}deg)` })), { duration: ms, easing: 'cubic-bezier(.35,.1,.25,1)', fill: 'both' });
-  const end = () => { e.remove(); if (then) then(); };
-  if (own) setTimeout(end, ms); else later(ms, end);
+  if (delay) { later(delay, () => slide(e, pts, ms, 0, then)); return; }
+  e.classList.add('air'); $('chips').append(e);
+  e.animate(pts.map(([x, y, k = 1]) => ({ transform: `translate(${x}px,${y}px) translate(-50%,-50%) scale(${k})` })), { duration: ms, easing: 'cubic-bezier(.35,.1,.25,1)', fill: 'both' });
+  later(ms, () => { e.remove(); if (then) then(); });
 }
 const PUSH = 340, GATHER = 400;   // ms: chips in front of a player, bets to the middle
 const potAt = () => [PLACE.w / 2, PLACE.up ? PLACE.pot.y - PLACE.pw * .5 : PLACE.pot.y - 8];
@@ -698,35 +697,31 @@ function bump(el) {
   const pot = el.id === 'pot', e = pot ? el : el.firstElementChild; if (!e) return;   // (an animation of its own starts again without the page being laid out in between)
   e.animate(pot ? [{ transform: 'none' }, { transform: 'scale(1.14)', boxShadow: '0 0 18px #f5c45199', offset: .45 }, { transform: 'none' }] : [{ transform: 'none' }, { transform: 'scale(1.06,.9)', offset: .4 }, { transform: 'none' }], { duration: pot ? 350 : 300, easing: 'ease-out' });
 }
-// ---- cards that leave
 const here = r => { const t = $('table').getBoundingClientRect(); return [r.left - t.left + r.width / 2, r.top - t.top + r.height / 2]; };
-// folded cards go a little towards the middle and are gone before they reach the board, the pot or anybody's chips
-const FOLD = 300;
+// ---- cards that are put down
+// a player who folds lowers their cards until more than half is behind the plate, and they turn pale (the filter of .seat.folded); they stay until the hand is over
 function foldCards(i) {
-  if (!motion() || !PLACE || !PLACE.bet) return;
-  // you put down your cards: they stay readable, pale and a little lower
-  if (i === 0) { seatNode(0).querySelector('.hole').animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-7%)', opacity: 1, offset: .3 }, {}], { duration: 420, easing: 'ease-in-out' }); return; }
-  const cards = [...seatNode(i).querySelectorAll('.hole .slot')].map(s => s.getBoundingClientRect()).filter(r => r.width); if (!cards.length) return;
-  const from = cards.map(here), W = cards[0].width, H2 = cards[0].height, mx = from.reduce((a, p) => a + p[0], 0) / from.length, my = from[0][1], b = PLACE.keep[0], keep = PLACE.keep.filter(k => k.seat === undefined || seen.bets[k.seat] > 0);
-  const dx = PLACE.w / 2 - mx, dy = (b.t + b.b) / 2 - my, far = Math.hypot(dx, dy) || 1, ux = dx / far, uy = dy / far;
-  const clear = d => from.every(([x, y]) => !keep.some(k => k.l < x + ux * d + W / 2 && k.r > x + ux * d - W / 2 && k.t < y + uy * d + H2 / 2 && k.b > y + uy * d - H2 / 2));
-  let d = 0; while (d < PLACE.sH * .7 && clear(d + 1)) d++;
-  cards.forEach((r, k) => {
-    const e = document.createElement('i'), [x, y] = from[k]; e.className = 'cardfx'; e.style.width = r.width + 'px'; e.style.height = r.height + 'px';
-    slide(e, [[x, y, 1, 0, 1], [x + ux * d, y + uy * d, .9, k ? 8 : -8, 0]], FOLD);   // both at once: the seat's own are hidden from this moment
-  });
+  if (!motion()) return;
+  const box = seatNode(i).querySelector('.hole');
+  if (i === 0) box.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-7%)', opacity: 1, offset: .3 }, {}], { duration: 420, easing: 'ease-in-out' });
+  else box.animate([{ transform: 'translate(calc(var(--w)*.49),0)' }, {}], { duration: FOLD, easing: 'cubic-bezier(.35,.1,.25,1)' });
 }
-// a new hand: every card still on the table goes to the new dealer, who deals from there. Called before the state changes; gives back the second half
-function takeCards() {
-  if (!motion() || !PLACE || !PLACE.bet || $('seats').children.length !== PLACE.seats.length) return null;
-  const out = [];
-  for (const s of document.querySelectorAll('#board .slot, .seat:not(.folded) .hole .slot, .seat.hero.folded .hole .slot')) {
-    const r = s.getBoundingClientRect(), c = s.cloneNode(true); if (!r.width) continue;
-    c.className = 'slot' + (s.classList.contains('down') ? ' down' : '') + (s.classList.contains('red') ? ' red' : '') + (s.classList.contains('court') ? ' court' : ''); c.removeAttribute('role'); c.removeAttribute('aria-label');
-    c.style.setProperty('--w', r.width + 'px'); c.style.setProperty('--i', 0); out.push([c, here(r), r.width]);
+const FOLD = 300, GONE = 160;
+// a new hand: the cards of the last one fade where they lie. Gives back what keeps them there once the new hand is drawn (the board may move a little), or null
+function cardsGo() {
+  if (!motion() || view !== 'table') return null;
+  const lay = [];
+  for (const box of [...document.querySelectorAll('#seats .hole'), ...$('board').children]) {
+    const slots = [...box.querySelectorAll(':scope>.slot')]; if (!slots.length) continue;
+    // as they look now: their seat stops being a folded one in a moment
+    const seat = box.matches('.hole'), old = document.createElement('div'); old.className = seat ? 'hole was' : 'was'; old.setAttribute('aria-hidden', 'true');
+    if (seat) { old.style.transform = getComputedStyle(box).transform; old.style.left = box.offsetLeft + 'px'; old.style.top = box.offsetTop + 'px'; }
+    for (const s of slots) { s.style.filter = getComputedStyle(s).filter; s.style.transition = 'none'; s.removeAttribute('data-code'); }
+    const at = slots[0].getBoundingClientRect(); old.append(...slots); if (seat) box.after(old); else box.append(old); lay.push([old, slots[0], at]);
+    old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GONE, easing: 'ease-out', fill: 'both' });
+    setTimeout(() => old.remove(), GONE + 20);
   }
-  if (!out.length) return null;
-  return button => { const to = plateAt(button); for (const [e, p, w] of out) slide(e, [p, [...to, PLACE.mw / w, 90]], 260, 0, null, true); };
+  return lay.length ? () => { for (const [e, r, a] of lay.map(([e, s, a]) => [e, s.getBoundingClientRect(), a])) if (r.width) e.style.translate = `${a.left - r.left}px ${a.top - r.top}px`; } : null;
 }
 // ---- players come and go
 const outward = i => { const s = PLACE.seats[i], k = s.x < PLACE.w * .4 ? -1 : s.x > PLACE.w * .6 ? 1 : 0; return [k * PLACE.sW * 1.3, k ? 0 : -PLACE.sH * 1.1]; };
@@ -734,7 +729,8 @@ const outward = i => { const s = PLACE.seats[i], k = s.x < PLACE.w * .4 ? -1 : s
 function leave(i, faceOnly) {
   if (!motion() || !PLACE || !PLACE.seats[i]) return;
   const c = seatNode(i).cloneNode(true), [dx, dy] = outward(i); c.removeAttribute('data-seat'); c.classList.add('going'); c.classList.remove('gone'); if (faceOnly) c.classList.add('faceonly');
-  c.querySelector('.hole').replaceChildren(); c.querySelector('.tag').remove(); c.querySelector('.mk').remove(); $('chips').append(c);
+  // their last cards fade as they go
+  c.querySelector('.hole').animate([{ opacity: 1 }, { opacity: 0 }], { duration: GONE, easing: 'ease-out', fill: 'both' }); seatNode(i).querySelector('.hole').replaceChildren(); c.querySelector('.tag').remove(); c.querySelector('.mk').remove(); $('chips').append(c);
   c.animate([{ transform: 'translate(-50%,-50%)', opacity: 1 }, { opacity: 1, offset: .5 }, { transform: `translate(-50%,-50%) translate(${dx}px,${dy}px)`, opacity: 0 }], { duration: 460, easing: 'cubic-bezier(.5,0,.8,.6)', fill: 'both' });
   setTimeout(() => c.remove(), 480);
 }
@@ -743,7 +739,7 @@ function arrive(i) {
   const [dx, dy] = outward(i);
   seatNode(i).animate([{ transform: `translate(-50%,-50%) translate(${dx}px,${dy}px)`, opacity: 0 }, { opacity: 1, offset: .5 }, { transform: 'translate(-50%,-50%)', opacity: 1 }], { duration: 440, delay: 260, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'backwards' });
 }
-let dealLead = 0;   // how long the table needs before the first card: cards swept up, a player gone and a new one seated
+let dealLead = 0;   // how long the table needs before the first card: the last cards gone, a player gone and a new one seated
 // ---- the end of a hand: the pot goes in front of the winners, who then take it in; their stacks count up as it arrives
 function payoutMotion(h) {
   if (!motion() || !PLACE || !PLACE.bet) { paying = false; settleChips(); drawPot(); return 0; }
@@ -787,7 +783,7 @@ function popTag(tag) {
   tag.animate([{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.15)', opacity: 1, offset: .6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 300, easing: 'ease-out' });
 }
 
-// Bring the table in line with the state. New cards are dealt one after another; returns how long that takes in ms.
+// Bring the table in line with the state. New cards appear in their places; returns how long that takes in ms.
 // `later`: the chips are already following (or landed): they are left alone
 function renderTable(anim, later = false) {
   const t = T(), h = t.hand, sp = anim && !RM.matches && !fast;
@@ -808,49 +804,31 @@ function renderTable(anim, later = false) {
     while (box.children.length > codes.length) box.lastChild.remove();
   });
   const B = $('board');
-  if (B.dataset.hand !== String(no)) { for (const b of B.children) b.replaceChildren(); B.dataset.hand = no; }
+  if (B.dataset.hand !== String(no)) { for (const b of B.children) { const s = b.querySelector(':scope>.slot'); if (s) s.remove(); } B.dataset.hand = no; }
   [...B.children].forEach((bs, k) => {
     const code = h && h.board[k];
-    const s = bs.firstElementChild;
+    const s = bs.querySelector(':scope>.slot');
     if (code && (!s || s.dataset.code !== code)) { const ns = slotEl(code, 0); bs.replaceChildren(ns); boardNew.push({ s: ns, k }); }
-    else if (!code && s) bs.replaceChildren();
+    else if (!code && s) s.remove();
   });
   layout();
-  // order: hole cards round by round from the left of the button, then hands turned up, then the board street by street
+  // order: everybody's first card, everybody's second, then hands turned up, then the board street by street
   const from = i => h ? (i - h.button - 1 + n) % n : i;
-  holeNew.sort((a, b) => a.k - b.k || from(a.i) - from(b.i));
   const fresh = holeNew.length > 0, chipsIn = later ? 0 : chipsFollow(anim, fresh ? dealLead : 0);
   let tm = fresh && sp ? dealLead : 0; dealLead = 0;
-  // cards come from the dealer: the deck rises behind the dealer's plate while cards are given out
-  const dealer = h ? seatNode(h.button) : null, tbR = $('table').getBoundingClientRect(), D = PLACE && h ? PLACE.seats[h.button] : { x: 0, top: 0 }, dw = parseFloat($('table').style.getPropertyValue('--sc'));
-  const ox = tbR.left + D.x, oy = tbR.top + D.top + dw * .5, holdDeck = (at, until) => {
-    if (!sp || !dealer) return;
-    const e = document.createElement('i'), ms = until - at + 240; e.className = 'deck'; dealer.append(e);
-    e.animate([{ transform: 'translate(-50%,45%)' }, { transform: 'translate(-50%,0)', offset: 120 / ms }, { transform: 'translate(-50%,0)', offset: 1 - 120 / ms }, { transform: 'translate(-50%,45%)' }], { duration: ms, delay: Math.max(0, at - 120), fill: 'both' });
-    setTimeout(() => e.remove(), Math.max(0, at - 120) + ms);
-  };
   let flipEnd = 0;
-  // faceUp: the card lands face down and turns over (your cards, the board)
-  const at0 = new Map(sp ? [...holeNew, ...flips].map(o => [o.s, o.s.getBoundingClientRect()]) : []);   // all places read at once, then all cards sent
-  const dealIn = (s, gap, faceUp) => {
-    if (!sp) return;
-    const r = at0.get(s) || s.getBoundingClientRect();
-    s.style.setProperty('--fx', (ox - r.left - r.width / 2) + 'px'); s.style.setProperty('--fy', (oy - r.top - r.height / 2) + 'px');
-    s.style.setProperty('--d', tm + 'ms'); s.style.setProperty('--fs', (dw / r.width).toFixed(3));
-    s.classList.add('in');
-    setTimeout(cardSound, tm + 120);
-    setTimeout(() => s.classList.remove('in'), tm + 450);   // even if the page runs animations late
-    if (faceUp && s.dataset.code) {
-      // it lands face down: turned at once, never seen turning, so its face can't show before the flip
-      const cd = s.firstElementChild; cd.style.transition = 'none';
-      s.classList.add('down'); void cd.offsetWidth; cd.style.transition = '';
-      const at = tm + 340;
-      setTimeout(() => s.classList.remove('down'), at);
-      flipEnd = Math.max(flipEnd, at + 430);
-    }
-    tm += gap;
+  // a card appears in its own place, at `at`. faceUp: face down first, then it turns over (your cards, the board)
+  const show = (s, at, faceUp) => {
+    s.style.setProperty('--d', at + 'ms'); s.classList.add('in');
+    setTimeout(() => s.classList.remove('in'), at + 330);   // even if the page runs animations late
+    if (!faceUp || !s.dataset.code) return;
+    // turned at once, never seen turning, so its face can't show before the flip
+    const cd = s.firstElementChild; cd.style.transition = 'none';
+    s.classList.add('down'); void cd.offsetWidth; cd.style.transition = '';
+    setTimeout(() => s.classList.remove('down'), at + 240);
+    flipEnd = Math.max(flipEnd, at + 240 + 430);
   };
-  { const at = tm; for (const o of holeNew) dealIn(o.s, holeNew.length > 4 ? 70 : 110, o.i === 0); if (holeNew.length) holdDeck(at, tm); }
+  if (sp && fresh) { for (const o of holeNew) show(o.s, tm + o.k * 90, o.i === 0); tm += 180; }   // the sound is the deck's, in deal()
   if (sp) tm = Math.max(tm, chipsIn);   // the bets are in the middle first
   if (flips.length) {
     // the showdown goes round the table from the left of the button, one player after the other
@@ -860,13 +838,12 @@ function renderTable(anim, later = false) {
       tm += step * (order.length - 1) + 520;
     } else for (const f of flips) flip(f.s, f.code);
   }
-  let street = -1, lifted = -1;
-  for (const o of boardNew) {
+  let street = -1;
+  if (sp) for (const o of boardNew) {
     const g = o.k < 3 ? 0 : o.k;          // flop, turn, river
-    if (street >= 0 && g !== street && sp) tm += 650;   // an all-in run-out: a beat between streets
+    if (street >= 0 && g !== street) tm += 650;   // an all-in run-out: a beat between streets
     street = g;
-    if (g !== lifted) { lifted = g; holdDeck(tm, tm + (g ? 140 : 420)); }
-    dealIn(o.s, 140, true);
+    show(o.s, tm, true); setTimeout(cardSound, tm + 60); tm += 140;
   }
   return sp ? Math.max(flipEnd, chipsIn, tm + (boardNew.length || holeNew.length || flips.length ? 260 : 0)) : 0;
 }
@@ -1691,14 +1668,13 @@ function setAmt(x) {
 function deal() {
   if (busy || inPlay()) return;
   const notes = [], newcomers = [];
-  let sweep = view === 'table' ? takeCards() : null;
   const run = sngMode() ? S.sng : mttMode() ? S.mtt : null;
   if (view === 'table' && run && run.state === 'running') T().seats.forEach((st, i) => { if (i && st.out && !seatNode(i).classList.contains('gone')) leave(i, !(mttMode() && S.mtt.field.st.length)); });
   if (sngMode()) {
     let g = S.sng;
     if (g.state !== 'running') {
       if (credit() < S.sngBuyIn) return;
-      if (g.state === 'done' || !sngMatches(g)) { S.sng = g = newSng(S.sngSize); $('seats').replaceChildren(); sweep = null; }
+      if (g.state === 'done' || !sngMatches(g)) { S.sng = g = newSng(S.sngSize); $('seats').replaceChildren(); }
       S.table.seats[0].stack -= g.buyIn; g.state = 'running';
       notes.push(`Bought in for ${fmt(g.buyIn)}: prize pool ${fmt(g.buyIn * g.entries)}${g.rebuys ? ' plus rebuys' : ''}, your credit is now ${fmt(credit())}`);
     }
@@ -1715,7 +1691,7 @@ function deal() {
     let g = S.mtt;
     if (g.state !== 'running') {
       if (credit() < S.mttBuyIn) return;
-      if (g.state === 'done' || !mttMatches(g)) { S.mtt = g = newMtt(); $('seats').replaceChildren(); sweep = null; }
+      if (g.state === 'done' || !mttMatches(g)) { S.mtt = g = newMtt(); $('seats').replaceChildren(); }
       S.table.seats[0].stack -= g.buyIn; g.state = 'running';
       notes.push(`Registered for ${fmt(g.buyIn)}: ${num(g.entries)} players, prize pool ${fmt(g.buyIn * g.entries)}, your credit is now ${fmt(credit())}`);
     }
@@ -1758,9 +1734,10 @@ function deal() {
   say(notes);
   play('shuffle', .6);
   save();
-  if (sweep) sweep(t.hand.button);
-  dealLead = newcomers.length ? 560 : sweep ? 170 : 0;
+  const gone = cardsGo();
+  dealLead = newcomers.length ? 560 : gone ? 170 : 0;
   pump();
+  if (gone) gone();
   newcomers.forEach(arrive);
 }
 

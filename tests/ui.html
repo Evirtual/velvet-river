@@ -1782,46 +1782,49 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await see(() => hand().phase === 'done' && !W.__vr.busy, 'over'); await see(() => txt('vCredit') === W.__vr.E.fmt(S().table.seats[0].stack), 'all of it back');
   });
 
-  await t('dealing: every card comes from the dealer; the buttons slide on; who is out of chips leaves and a new player comes in', async () => {
-    await calm(); W.__vr.fast = true; W.__vr.script([]);
-    await dealWith({ button: 1 }); await checkDown(); S().table.seats[3].stack = 0; const old = seat(3).querySelector('.n').textContent;
-    await dealSlow({ button: 2 });
-    ok(q('.seat.going .n')?.textContent === old, 'the old player is on the way out: ' + old); ok(seat(3).querySelector('.n').textContent !== old, 'a new one in the seat');
-    ok(seat(3).getAnimations().length, 'and comes in'); ok(q('.mk .d').getAnimations().length, 'the dealer button slides'); ok(q('#chips .going:not(.seat)'), 'the old cards are swept up');
-    const d = rect(seat(2)), s = q('.seat[data-seat="4"] .slot'), x = parseFloat(s.style.getPropertyValue('--fx')), r = rect(seat(4).querySelector('.hole')); ok(Math.abs(mid(r) + x - mid(d)) < d.width, 'cards start at the dealer'); ok(q('.seat[data-seat="2"] .deck'), 'who holds the deck');
-    await see(() => !q('.deck'), 'the deck is put down'); await see(() => !q('.going'), 'nobody left on the way out'); W.__vr.fast = true; await idle();
-  });
-
-  // folded cards on their way out: each is caught as it starts, and looked at along its whole way
-  const foldWatch = () => { const got = [], m = new W.MutationObserver(l => { for (const r of l) for (const e of r.addedNodes) if (e.classList && e.classList.contains('cardfx')) {
-    const a = e.getAnimations()[0], ms = a.effect.getComputedTiming().endTime, t0 = a.currentTime, way = [];
-    for (const k of [0, .25, .5, .75, .99]) { a.currentTime = ms * k; way.push([rect(e), +W.getComputedStyle(e).opacity]); }
-    a.currentTime = t0; got.push({ ms, way, solid: [$('pot'), $('board'), ...qa('.bet.on')].filter(x => rect(x).width).map(x => [x.id || 'chips', rect(x)]) });
-  } }); m.observe($('chips'), { childList: true }); return got; };
-  const noneLeft = m => { ok(!q('.cardfx'), m + ': a folded card still lies on the table'); ok(!q('#muck'), m + ': no pile'); };
-  await t('folding: the cards fade out on a short way to the middle, touch no chips, pot or board, and nothing stays; yours stay readable', async () => {
-    for (const [w, h, size, m] of [[412, 860, 6, 'cash'], [360, 640, 9, 'sng'], [412, 860, 9, 'mtt'], [844, 390, 6, 'mtt'], [1366, 768, 9, 'cash']]) {
-      const at = `${w}x${h} ${m} ${size}`; await open(w, h, fresh({ size, sngSize: size, mttSize: size })); await mode(m); W.__vr.script(Array(size - 2).fill('fold')); W.__vr.rig(ACES(size));
-      W.__vr.fast = false; const got = foldWatch(); $('deal').click(); await sleep(60); await see(() => !W.__vr.busy, at + ': your turn'); await see(() => !q('.cardfx'), at + ': the folded cards are gone');
-      const out = qa('.seat.folded').length; ok(out >= size - 3, at + ': they folded: ' + out); eq(got.length, out * 2, at + ': two cards each');
-      const mx = mid(rect($('table')));
-      for (const g of got) {
-        ok(g.ms <= 420, at + ': no longer than before: ' + g.ms); ok(g.way[0][1] > .95 && g.way[4][1] < .05, at + ': fades out fully'); g.way.forEach((p, i) => i && ok(p[1] <= g.way[i - 1][1], at + ': only fades'));
-        const a = g.way[0][0], z = g.way[4][0]; ok(Math.hypot(mid(z) - mid(a), z.top - a.top) <= rect(seat(1)).height * 1.1, at + ': a short way'); ok(Math.abs(mid(z) - mx) <= Math.abs(mid(a) - mx) + a.width, at + ': not away from the middle');
-        for (const [r, o] of g.way) if (o > .05) for (const [n, b] of g.solid) ok(!overlap(r, b), `${at}: a folded card over the ${n}`);
-      }
-      noneLeft(at); qa('.seat.folded').forEach(s => { eq(W.getComputedStyle(s.querySelector('.hole')).opacity, '0', at + ': no cards at a folded seat'); eq(s.querySelector('.tag').textContent, 'Fold', at + ': and it says so'); ok(+W.getComputedStyle(s.querySelector('.nm')).opacity <= .6, at + ': pale'); });
-      const n = got.length; if (hand().phase === 'betting') { hit1('f'); await see(() => q('.seat.hero.folded'), at + ': you fold'); await sleep(30); eq(got.filter((g, i) => i >= n && rect(seat(0)).top < g.way[0][0].bottom && Math.abs(mid(g.way[0][0]) - mx) < 40).length, 0, at + ': yours stay where they are'); ok(q('.seat.hero.folded .slot[data-code]:not(.down)'), at + ': your cards still show'); }
-      W.__vr.fast = true; await idle(); noneLeft(at + ', after');
+  await t('dealing: cards appear in their own places, no deck and none flying; the last hand fades; the buttons slide on; a player out of chips leaves and a new one comes in', async () => {
+    for (const [w, h, size] of [[412, 860, 6], [360, 640, 9], [844, 390, 6]]) {
+      const at = w + 'x' + h + ' ' + size; await open(w, h, fresh({ size })); W.__vr.fast = true; W.__vr.script([]);
+      await dealWith({ button: 1 }); await checkDown(); S().table.seats[3].stack = 0; const old = seat(3).querySelector('.n').textContent, lay = qa('#board .slot').map(rect);
+      const t0 = performance.now(); await dealSlow({ button: 2 });
+      ok(q('.seat.going .n')?.textContent === old, at + ': the old player is on the way out: ' + old); ok(seat(3).querySelector('.n').textContent !== old, at + ': a new one in the seat');
+      ok(seat(3).getAnimations().length, at + ': and comes in'); ok(q('.mk .d').getAnimations().length, at + ': the dealer button slides');
+      const was = qa('#board .was .slot'); eq(was.length, 5, at + ': the old board fades'); was.forEach((c, i) => ok(Math.abs(rect(c).left - lay[i].left) < 1 && Math.abs(rect(c).top - lay[i].top) < 1, at + ': where it lay ' + [rect(c).left - lay[i].left, rect(c).top - lay[i].top, rect(c.parentElement.parentElement).top, lay[i].height, rect(c).height])); eq(qa('.was [data-code]').length, 0, at + ': and is no longer read');
+      const far = []; let most = 0; await see(() => { for (const c of qa('.seat:not(.going) .hole:not(.was) .slot')) { const i = c.closest('.seat'); if (i === seat(3)) continue; const b = rect(c.parentElement), r = rect(c); if (+W.getComputedStyle(c).opacity > .02 && (r.top < b.top - 12 || r.bottom > b.bottom + 12 || r.left < b.left - 12 || r.right > b.right + 12)) far.push(i.dataset.seat); } for (const i of qa('.seat:not(.going)')) most = Math.max(most, i.querySelectorAll('.hole:not(.was) .slot').length); return !W.__vr.busy || hand().toAct !== 0 && !q('.slot.in') && !q('.slot.down[data-code]:not([data-code=""])'); }, at + ': dealt');
+      eq(far.join(), '', at + ': no card away from its place'); eq(most, 2, at + ': never more than two cards at a seat, the dealer too'); ok(!q('.deck, .cardfx'), at + ': no deck'); ok(performance.now() - t0 < 2600, at + ': quickly');
+      await see(() => !q('.going, .was'), at + ': nothing of the last hand left'); W.__vr.fast = true; await idle();
     }
   });
-  await t('folding in the middle of other things: a turn of the phone, skipping ahead, leaving, a reload, the next deal: no card is left behind', async () => {
-    const begin = async () => { await open(412, 860, fresh({ size: 6 })); W.__vr.rig(ACES(6)); W.__vr.script(['fold', 'fold', 'fold', 'call', 'call']); W.__vr.fast = false; $('deal').click(); await see(() => q('.cardfx'), 'a fold'); };
-    await begin(); frame.style.width = '860px'; frame.style.height = '412px'; await sleep(500); noneLeft('turned'); frame.style.width = '412px'; frame.style.height = '860px'; W.__vr.fast = true; await idle(); noneLeft('turned back');
-    await begin(); W.__vr.fast = true; await idle(); noneLeft('skipped ahead'); eq(qa('.seat.folded').length, 3, 'three folded');
-    const saved = qa('.seat.folded').map(s => s.dataset.seat).join(); await open(412, 860, null, true); noneLeft('after a reload'); eq(qa('.seat.folded').map(s => s.dataset.seat).join(), saved, 'the same ones folded'); W.__vr.fast = true; await idle();
-    hit1('f'); await idle(); $('back').click(); await idle(); noneLeft('you left after folding'); W.__vr.go('table'); await idle(); while (hand().phase === 'betting') await idle();
-    W.__vr.fast = false; W.__vr.script([]); $('deal').click(); await sleep(40); ok(!q('#chips .cardfx'), 'the next deal gathers no folded cards'); W.__vr.fast = true; await idle(); noneLeft('the next hand');
+  await t('board cards appear in their places and turn over; the flop quickly one after another', async () => {
+    await calm(); W.__vr.script([]); await dealSlow(ACES(6)); await see(() => !W.__vr.busy, 'your turn'); hit1('c');
+    const seen = {}, turned = {}; await see(() => { qa('#board .slot').forEach((c, i) => { if (!seen[i] && +W.getComputedStyle(c).opacity > .05) { seen[i] = performance.now(); ok(c.classList.contains('down'), 'face down first'); } if (!turned[i] && !c.classList.contains('down')) turned[i] = performance.now(); ok(Math.abs(mid(rect(c)) - mid(rect(c.parentElement))) < 2, 'in its place'); }); return Object.keys(turned).length === 3; }, 'the flop');
+    ok(seen[1] - seen[0] > 50 && seen[2] - seen[1] > 50, 'one after another'); ok(turned[2] - seen[0] < 1200, 'quickly'); for (const i of [0, 1, 2]) ok(turned[i] > seen[i], 'then turned'); W.__vr.fast = true; await idle();
+  });
+
+  // the folded cards of the others: two backs, pale as yours, a good half behind the plate; nothing about them is told
+  const lowered = at => qa('.seat.folded:not(.hero)').forEach(s => { const c = [...s.querySelectorAll('.hole:not(.was) .slot')], p = rect(s.querySelector('.plate')), n = at + ', seat ' + s.dataset.seat; eq(c.length, 2, n + ': two cards');
+    for (const x of c) { const r = rect(x), part = (r.bottom - p.top) / r.height; ok(part > .54 && part < .63, n + ': a good half behind the plate: ' + part.toFixed(2)); ok(x.classList.contains('down') && !x.dataset.code && !x.querySelector('.face').textContent, n + ': face down, and not in the page'); eq(x.getAttribute('aria-label'), 'face-down card', n + ': nor read out'); eq(W.getComputedStyle(x).filter, 'brightness(0.52) saturate(0.7)', n + ': pale as yours'); ok(r.bottom <= p.bottom, n + ': not out below'); }
+    ok(+W.getComputedStyle(s.querySelector('.plate')).zIndex > +W.getComputedStyle(s.querySelector('.hole')).zIndex, n + ': the plate in front'); });
+  const settled = () => !qa('.seat.folded .hole').some(h => h.getAnimations({ subtree: true }).length);
+  await t('folding: the cards sink behind the plate and turn pale, stay there face down until the hand is over; yours stay readable', async () => {
+    for (const [w, h, size, m] of [[412, 860, 6, 'cash'], [360, 640, 9, 'sng'], [412, 860, 9, 'mtt'], [844, 390, 6, 'mtt'], [1366, 768, 9, 'cash']]) {
+      const at = `${w}x${h} ${m} ${size}`; await open(w, h, fresh({ size, sngSize: size, mttSize: size })); await mode(m); W.__vr.script(Array(size - 2).fill('fold')); W.__vr.rig(ACES(size));
+      W.__vr.fast = false; $('deal').click(); await see(() => q('.seat.folded'), at + ': a fold'); const one = q('.seat.folded .hole'), a = one.getAnimations()[0]; ok(a, at + ': it moves'); ok(a.effect.getComputedTiming().endTime <= 420, at + ': no longer than before');
+      const keep = a.currentTime, ys = []; a.pause(); for (const k of [0, .5, .99]) { a.currentTime = a.effect.getComputedTiming().endTime * k; ys.push(rect(one).top); } a.currentTime = keep; a.play(); ok(ys[0] < ys[1] && ys[1] < ys[2], at + ': downwards: ' + ys.map(Math.round));
+      await see(() => !W.__vr.busy && settled(), at + ': your turn'); ok(qa('.seat.folded').length >= size - 3, at + ': they folded'); lowered(at); ok(!q('#chips .slot'), at + ': no card in the middle');
+      qa('.seat.folded').forEach(s => { eq(s.querySelector('.tag').textContent, 'Fold', at + ': and it says so'); ok(+W.getComputedStyle(s.querySelector('.nm')).opacity <= .6, at + ': pale'); });
+      if (hand().phase === 'betting') { hit1('f'); await see(() => q('.seat.hero.folded'), at + ': you fold'); ok(q('.seat.hero.folded .slot[data-code]:not(.down)'), at + ': your cards still show'); }
+      W.__vr.fast = true; await idle(); lowered(at + ', at the end');
+    }
+  });
+  await t('folding in the middle of other things: a turn of the phone, skipping ahead, leaving, a reload, the showdown, the next deal', async () => {
+    const begin = async () => { await open(412, 860, fresh({ size: 6 })); W.__vr.rig(ACES(6)); W.__vr.script(['fold', 'fold', 'fold', 'call', 'call']); W.__vr.fast = false; $('deal').click(); await see(() => q('.seat.folded'), 'a fold'); };
+    await begin(); frame.style.width = '860px'; frame.style.height = '412px'; await sleep(500); await see(settled, 'still'); lowered('turned'); frame.style.width = '412px'; frame.style.height = '860px'; W.__vr.fast = true; await idle(); await see(settled, 'still'); lowered('turned back');
+    await begin(); W.__vr.fast = true; await idle(); await see(settled, 'still'); lowered('skipped ahead'); eq(qa('.seat.folded').length, 3, 'three folded');
+    const saved = qa('.seat.folded').map(s => s.dataset.seat).join(); await open(412, 860, null, true); ok(settled(), 'after a reload they do not move'); lowered('after a reload'); eq(qa('.seat.folded').map(s => s.dataset.seat).join(), saved, 'the same ones folded'); W.__vr.fast = true; await idle();
+    W.__vr.script([]); await checkDown(); lowered('at the showdown');
+    W.__vr.fast = false; $('deal').click(); await sleep(40); eq(qa('.seat.folded').length, 0, 'nobody has folded yet'); eq(qa('.hole.was').length, 6, 'the old cards fade'); await see(() => !q('.was'), 'gone'); await see(() => !q('.slot.in'), 'dealt');
+    for (const i of [1, 2, 3, 4, 5]) if (!seat(i).classList.contains('folded')) { const r = rect(seat(i).querySelector('.slot')), p = rect(seat(i).querySelector('.plate')); ok((r.bottom - p.top) / r.height < .35, 'seat ' + i + ': in the normal place'); } W.__vr.fast = true; await idle();
   });
   await t('robots turn their cards one after the other', async () => {
     await calm(); W.__vr.script([]); await dealSlow(ACES(6)); await see(() => !W.__vr.busy, 'your turn'); W.__vr.script(Array(5).fill('call')); hit1('4'); hit1('r');
