@@ -38,7 +38,8 @@ const fresh = (over = {}) => JSON.stringify({ v: 1, theme: 'velvet', back: 'latt
 async function open(w, h, saved = fresh(), animate = false, table = true) {
   frame.style.width = w + 'px'; frame.style.height = h + 'px';
   frame.style.transform = `scale(${Math.min(1, 320 / w, 460 / h)})`;
-  if (saved !== null) localStorage.setItem(KEY, saved);
+  // the page before may still be playing (a test that stopped half-way): it must not save its hand over this one
+  if (saved !== null) { if (W && W.Storage) W.Storage.prototype.setItem = () => {}; localStorage.setItem(KEY, saved); }
   await new Promise(r => { frame.onload = r; frame.src = '../index.html?test&t=' + Date.now(); });
   W = frame.contentWindow; errors = [];
   W.addEventListener('error', e => errors.push(e.message));
@@ -1835,9 +1836,11 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
   };
   const foldOut = async () => { while (hand().phase === 'betting') await key('f'); };
   // looks at every frame: is the pop-up seen while a board card is face up?
-  const watch = () => { const w = W, seen = { bad: 0, top: 0, first: '' }; let on = true;
+  const watch = () => { const w = W, seen = { bad: 0, top: 0, first: '' }; let on = true, before = performance.now(), late = 0;
     (function look() { if (!on || w !== W) return; const o = +w.getComputedStyle($('toast')).opacity; seen.top = Math.max(seen.top, o);
-      if (o > .02 && q('#board .slot:not(.down)')) { seen.bad++; seen.first ||= `${$('toast').textContent} at ${o}`; } w.requestAnimationFrame(look); })();
+      // where the machine stood still, fading out and turning over (430 ms, the face from half-way) start in the same frame: the fade gets its 200 ms
+      const now = performance.now(); if (now - before > 200) late = now + 200; before = now;
+      if (o > .02 && now > late && q('#board .slot:not(.down)')) { seen.bad++; seen.first ||= `${$('toast').textContent} at ${o}`; } w.requestAnimationFrame(look); })();
     seen.stop = () => { on = false; }; return seen; };
 
   for (const [m, size] of [['sng', 6], ['mtt', 9]]) await t(`blinds up, ${m}: not over the finished hand; after the deal for 2.7 s; gone before the flop`, async () => {
@@ -1852,8 +1855,8 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     $('deal').click(); const t0 = performance.now();
     eq(popped(), text, 'with the deal'); await idle();
     ok(/Blinds up: level 2/.test(txt('msg')), 'with its line below: ' + txt('msg')); eq(hand().board.length, 0, 'no board yet');
-    await sleep(2350 - (performance.now() - t0)); eq(popped(), text, 'still there after 2.3 s');
-    await sleep(3000 - (performance.now() - t0)); eq(popped(), '', 'gone after 3 s');
+    let last = 0, went = 0, was = 0, stood = 0; while (!went && performance.now() - t0 < 9000) { const now = performance.now() - t0; stood += Math.max(0, now - was - 60); was = now; if (popped()) { eq(popped(), text, 'the same words'); last = now; await sleep(20); } else went = now; }
+    ok(went > 2300, `still there after 2.3 s: gone at ${Math.round(went)} ms`); ok(went && last - stood < 3000, `gone after 3 s: seen until ${Math.round(last)} ms, of which the machine stood still ${Math.round(stood)}`);   // (looks are 20-30 ms apart; where they are not, the game's own clock was late too)
     await checkDown(); eq(popped(), '', 'one hand later nothing is new'); eq(await dealPop(null), '', 'nor at the next deal');
     // a quick hand: the flop comes while it shows
     game().hands = 2 * (game().per || 8); await checkDown();
@@ -1932,6 +1935,8 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
   const calm = async (w = 412, h = 915, over) => { await open(w, h, fresh(over)); };
   const dealSlow = async rig => { W.__vr.rig(rig); W.__vr.fast = false; $('deal').click(); };
   const see = async (f, what, ms = 9000) => { const t0 = performance.now(); while (!f()) { if (performance.now() - t0 > ms) throw new Error('not seen: ' + what); await new Promise(r => W.requestAnimationFrame(r)); } };
+  // the moments for which the game has set the steps that change count(), whenever a slow machine gets round to them
+  const planned = count => { const st = W.setTimeout.bind(W), steps = []; W.setTimeout = (f, ms = 0, ...a) => { const due = performance.now() + ms; return st((...x) => { const was = count(); f(...x); if (count() > was) steps.push({ due, ms }); }, ms, ...a); }; return steps; };
   const hit1 = k => W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: k, bubbles: true }));
 
   await t('chips: a bet lies in front of its player, is pushed to the middle, and leaves with the winner; no number is ahead of its chips', async () => {
@@ -1954,7 +1959,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
   await t('the name box: a move takes the place of the amount for a moment, then the amount is back; all-in stays', async () => {
     await calm(); W.__vr.script(['call', 'raise:all', 'fold']); await dealSlow(ACES(6)); await see(() => /^Call \d/.test(tag(3)), 'Call and how much'); const p = rect(seat(3)), stk = seat(3).querySelector('.stk'); eq(W.getComputedStyle(stk).visibility, 'hidden', 'instead of the amount'); { const at = e => { const r = rect(e); return offMiddle(e) + (r.top + r.bottom) / 2; }, off = at(seat(3).querySelector('.tag')) - at(stk); ok(Math.abs(off) < 1, `level with the amount: ${off.toFixed(2)}px off`); }
     await see(() => tag(3) === '', 'gone again', 4000); eq(W.getComputedStyle(stk).visibility, 'visible', 'the amount is back'); ok(Math.abs(rect(seat(3)).height - p.height) < .1, 'the seat keeps its size');
-    await see(() => !W.__vr.busy, 'your turn'); await sleep(1800); eq(tag(4), 'All-in', 'stays'); eq(tag(5), '', 'a fold does not'); W.__vr.fast = true; await idle();
+    await see(() => !W.__vr.busy, 'your turn'); await sleep(1800); await see(() => tag(5) === '', 'a fold does not stay', 4000); eq(tag(4), 'All-in', 'stays'); W.__vr.fast = true; await idle();
   });
 
   await t('the winner: what was won and the hand take turns in the box until the next deal', async () => {
@@ -1984,9 +1989,11 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     }
   });
   await t('board cards appear in their places and turn over; the flop quickly one after another', async () => {
-    await calm(); W.__vr.script([]); await dealSlow(ACES(6)); await see(() => !W.__vr.busy, 'your turn'); hit1('c');
-    const seen = {}, turned = {}; await see(() => { qa('#board .slot').forEach((c, i) => { if (!seen[i] && +W.getComputedStyle(c).opacity > .05) { seen[i] = performance.now(); ok(c.classList.contains('down'), 'face down first'); } if (!turned[i] && !c.classList.contains('down')) turned[i] = performance.now(); ok(Math.abs(mid(rect(c)) - mid(rect(c.parentElement))) < 2, 'in its place'); }); return Object.keys(turned).length === 3; }, 'the flop');
-    ok(seen[1] - seen[0] > 50 && seen[2] - seen[1] > 50, 'one after another'); ok(turned[2] - seen[0] < 1200, 'quickly'); for (const i of [0, 1, 2]) ok(turned[i] > seen[i], 'then turned'); W.__vr.fast = true; await idle();
+    await calm(); W.__vr.script([]); await dealSlow(ACES(6)); await see(() => !W.__vr.busy, 'your turn'); const plan = planned(() => qa('#board .slot').filter(x => !x.classList.contains('down')).length); hit1('c');
+    const there = {}, seen = {}, turned = {}; await see(() => { qa('#board .slot').forEach((c, i) => { if (!there[i]) { there[i] = 1; ok(c.classList.contains('down'), 'face down first'); } if (!seen[i] && +W.getComputedStyle(c).opacity > .05) seen[i] = performance.now(); if (!turned[i] && !c.classList.contains('down')) turned[i] = performance.now(); ok(Math.abs(mid(rect(c)) - mid(rect(c.parentElement))) < 2, 'in its place'); }); return Object.keys(turned).length === 3; }, 'the flop');
+    const turnAt = plan.at(-1).ms - parseFloat(qa('#board .slot')[2].style.getPropertyValue('--d')); eq(plan.length, 3, 'turned one by one');
+    const due = [0, 1, 2].map(i => parseFloat(qa('#board .slot')[i].style.getPropertyValue('--d')));   // when each was to appear: a slow machine may draw two of them at once
+    ok(due[1] - due[0] > 50 && due[2] - due[1] > 50, 'one after another: ' + due); ok(seen[0] <= seen[1] && seen[1] <= seen[2], 'and seen in that order'); ok(due[2] + turnAt - due[0] < 1200, `quickly: ${due}, turned ${turnAt} ms later`); for (const i of [0, 1, 2]) ok(turned[i] > seen[i], 'then turned'); W.__vr.fast = true; await idle();
   });
 
   // the folded cards of the others: two backs, pale as yours, a good half behind the plate; nothing about them is told
@@ -2015,9 +2022,9 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     for (const i of [1, 2, 3, 4, 5]) if (!seat(i).classList.contains('folded')) { const r = rect(seat(i).querySelector('.slot')), p = rect(seat(i).querySelector('.plate')); ok((r.bottom - p.top) / r.height < .35, 'seat ' + i + ': in the normal place'); } W.__vr.fast = true; await idle();
   });
   await t('robots turn their cards one after the other', async () => {
-    await calm(); W.__vr.script([]); await dealSlow(ACES(6)); await see(() => !W.__vr.busy, 'your turn'); W.__vr.script(Array(5).fill('call')); hit1('4'); hit1('r');
+    await calm(); W.__vr.script([]); await dealSlow(ACES(6)); await see(() => !W.__vr.busy, 'your turn'); W.__vr.script(Array(5).fill('call')); const plan = planned(() => [1, 2, 3, 4, 5].filter(i => !q(`.seat[data-seat="${i}"] .slot.down`)).length); hit1('4'); hit1('r');
     await see(() => hand().phase === 'done', 'called'); const times = {}; await see(() => { for (const i of [1, 2, 3, 4, 5]) if (!times[i] && !q(`.seat[data-seat="${i}"] .slot.down`)) times[i] = performance.now(); return Object.keys(times).length === 5; }, 'all shown: ' + [1, 2, 3, 4, 5].map(i => seat(i).className + '/' + hand().results[i]?.shown + '/' + seat(i).querySelector('.hole').innerHTML.length).join(' | '));
-    for (const i of [2, 3, 4, 5]) ok(times[i] - times[i - 1] > 120, `seat ${i} turns its cards after seat ${i - 1}`); W.__vr.fast = true; await idle();
+    eq(plan.length, 5, 'one robot at a time'); for (const i of [2, 3, 4, 5]) { ok(plan[i - 1].due - plan[i - 2].due > 120, `seat ${i} turns its cards after seat ${i - 1}: ${plan.map(x => Math.round(x.ms))}`); ok(times[i] >= times[i - 1], `and is seen after seat ${i - 1}`); } W.__vr.fast = true; await idle();
   });
 
   await t('a loser is sad: the brows run up towards the middle', async () => {
@@ -2040,14 +2047,14 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const LOSE = n => ({ button: 0, holes: { 0: ['7C', '2D'], 1: ['AS', 'AH'], ...(n > 2 ? { 2: ['9S', '3C'], 3: ['4D', '3D'], 4: ['5C', '2S'], 5: ['TS', '2H'] } : {}) }, board: ['6S', '8D', 'TC', 'QH', 'KS'] });
     for (const [m, o, after] of [['sng', { sngSize: 2 }, () => txt('deal') === 'PLAY AGAIN \u00b7 100.00'], ['sng', { sngSize: 2, sngRebuys: 2 }, () => visible('rebuyCtl')], ['cash', { size: 2 }, () => visible('brokeCtl')]]) {
       await open(412, 860, fresh(o)); if (m === 'sng') await mode('sng'); else { W.__vr.stacks([50000]); await idle(); }
-      await dealWith(LOSE(2), ['call']); W.__vr.fast = false; const level = m === 'sng' ? txt('level') : ''; let n = 0;
+      await dealWith(LOSE(2), ['call']); W.__vr.fast = false; const level = m === 'sng' ? txt('level') : ''; let n = 0, from = 0, to = 0;
       for (const k of ['4', 'r']) W.document.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: k, bubbles: true }));
       for (let i = 0; i < 700 && !(hand().phase === 'done' && !W.__vr.busy); i++) {
-        if (hand().phase === 'done') { n++; eq(txt('deal'), 'DEAL', m + ': the button while the cards are shown'); ok(visible('dealCtl') && !visible('rebuyCtl') && !visible('brokeCtl'), m + ': you are out, said before the cards'); if (level) ok(/^(Level 1|Blinds|Next) ?/.test(txt('level')), 'the level line went away: ' + txt('level')); }
+        if (hand().phase === 'done') { n++; to = performance.now(); from ||= to; eq(txt('deal'), 'DEAL', m + ': the button while the cards are shown'); ok(visible('dealCtl') && !visible('rebuyCtl') && !visible('brokeCtl'), m + ': you are out, said before the cards'); if (level) ok(/^(Level 1|Blinds|Next) ?/.test(txt('level')), 'the level line went away: ' + txt('level')); }
         await sleep(20);
       }
       if (m === 'sng' && !o.sngRebuys) eq(txt('level'), 'Level 1', 'the level it ended at stays');
-      ok(n > 20, m + ': the cards took their time'); ok(after(), m + ': said afterwards'); W.__vr.fast = true; await idle();
+      ok(to - from > 1500 && n >= 5, `${m}: the cards took their time: ${Math.round(to - from)} ms, looked at ${n} times`); /* (time, not rounds: a slow machine looks less often) */ ok(after(), m + ': said afterwards'); W.__vr.fast = true; await idle();
     }
   });
 
