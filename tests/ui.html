@@ -7,7 +7,7 @@ h1{font-size:18px;margin:0 0 4px}p{margin:0 0 12px;color:#999}
 table{border-collapse:collapse;width:100%;max-width:980px}td{padding:4px 8px;border-bottom:1px solid #333;vertical-align:top}
 .pass{color:#5ad17a}.fail{color:#ff6b6b;font-weight:600}
 #stage{position:fixed;right:8px;bottom:8px;border:1px solid #444;background:#000;transform-origin:100% 100%}
-#sum{font-weight:700;margin:8px 0}
+#sum{font-weight:700;margin:8px 0}td:last-child{color:#999;white-space:nowrap}
 </style></head><body>
 <h1>Velvet River &mdash; UI tests</h1>
 <p>Plays the real app in a frame through its <code>?test</code> hook, with stacked decks and scripted opponents: blinds, betting, presets,
@@ -16,6 +16,7 @@ side pots, showdown, split pots, reload, keys, credit reset, the games screen, t
 <div id="sum">Running&hellip;</div>
 <table id="out"></table>
 <iframe id="stage" title="app under test"></iframe>
+<script>const openWindow = window.open.bind(window);   // (the open() below starts the game)</script>
 <script src="sizes.js"></script>
 <script>
 const KEY = 'velvetRiver6';
@@ -77,11 +78,53 @@ const checkDown = async () => { let n = 0; while (hand().phase === 'betting') { 
 
 const results = [];
 const ONLY = new URLSearchParams(location.search).get('only');   // ui.html?only=text runs only the tests with that text in their name
+/* All tests one after another take about ten minutes, so several helpers share them: this page again (?helper=1...), each in a window of its own
+   (so each has its own Back) and at a name of its own (h1.localhost, h2.localhost... are all this computer), so each has its own saved game and process. The helpers go through the same list and
+   ask this page for every group of tests whether it is still free. A group starts with a test that opens the game afresh
+   (as its first step, or marked "on its own"); the tests after it that go on
+   from there belong to it. This page collects the results and checks that every test ran exactly once.
+   ui.html?only=text and ui.html?helpers=0 run in this page alone, and so does a browser that lets no windows open (the kit's runner does) */
+const ARGS = new URLSearchParams(location.search), HELPER = +ARGS.get('helper') || 0, HELPERS = ARGS.has('helpers') ? +ARGS.get('helpers') : 4;
+const SHARED = !HELPER && !ONLY && HELPERS > 0 && /^https?:$/.test(location.protocol) && /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+const LONGEST = 240000, ALL = 570000;   // one test; all of them (the kit's runner waits 600 s and then prints nothing, so this page says by then what ran and what did not)
+const tell = m => opener && opener.postMessage({ velvet: HELPER, ...m }, '*');
+const answers = {}; if (HELPER) addEventListener('message', e => { if (e.source === opener && e.data.group in answers) answers[e.data.group](e.data.yours); });
+const take = group => new Promise(r => { answers[group] = r; tell({ group }); });
+let seen = 0, mine = false, together = false;   // together: the sizes, which share one set-up
+function addRow(at, { name, good, why, ms }) {
+  const row = out.insertRow(at); row.innerHTML = `<td class="${good ? 'pass">pass' : 'fail">FAIL'}</td><td></td><td></td><td>${ms == null ? '' : (ms / 1000).toFixed(1) + ' s'}</td>`;
+  row.cells[1].textContent = name; row.cells[2].textContent = why; return row;
+}
 async function t(name, fn) {
   if (ONLY && !name.includes(ONLY)) return;
-  const row = out.insertRow();
-  try { await fn(); if (errors.length) throw new Error('page error: ' + errors.join(' | ')); row.innerHTML = `<td class="pass">pass</td><td>${name}</td><td></td>`; results.push(true); }
-  catch (e) { row.innerHTML = `<td class="fail">FAIL</td><td>${name}</td><td>${String(e.message).replace(/</g, '&lt;')}</td>`; results.push(false); console.error(name, e); }
+  const nr = together ? 1e6 + results.length : seen++;
+  if (HELPER && !together) { if (!nr || /^async \([^)]*\) => \{\s*(\/\* on its own|await (open|calm)\((?![^\n]*, null))/.test(fn.toString())) mine = await take(nr); if (!mine) return; }
+  const t0 = performance.now(); let late, why = ''; if (HELPER) tell({ now: name });
+  try { await Promise.race([fn(), new Promise((_, no) => { late = setTimeout(() => no(new Error(`not done after ${LONGEST / 1000} s`)), LONGEST); })]); if (errors.length) throw new Error('page error: ' + errors.join(' | ')); }
+  catch (e) { why = String(e.message) || 'error'; console.error(name, e); } finally { clearTimeout(late); }
+  const res = { name, good: !why, why, ms: performance.now() - t0 }; results.push(res.good); addRow(-1, res); if (HELPER) tell({ nr, res });
+}
+function sumUp(good, all, missing = '') {
+  const sum = document.getElementById('sum'); sum.textContent = `${good} / ${all} passed${missing}`;
+  sum.className = good === all && !missing ? 'pass' : 'fail'; document.title = sum.textContent;
+}
+function share() {
+  const taken = new Map(), rows = [], now = {}, done = {}, twice = [], wins = []; let over = false; const heard = new Set(), home = k => `${location.protocol}//h${k}.localhost${location.port ? ':' + location.port : ''}`;
+  const end = why => { if (over) return; over = true; clearTimeout(limit); clearTimeout(start);
+    const counts = [...new Set(Object.values(done))], want = counts.length === 1 ? counts[0] + SIZES.length : 0, good = rows.filter(r => r.res.good).length;
+    for (const k in now) if (!(k in done)) addRow(-1, { name: now[k], good: false, why: `helper ${k} was still at this test` });
+    wins.forEach(w => w.close());
+    sumUp(good, rows.length, why || (!want || rows.length !== want ? `; ${want ? want - rows.length : 'some'} not run` : twice.length ? '; fail: run twice: ' + twice.join(', ') : '')); };
+  const alone = () => { over = true; wins.forEach(w => w && w.close()); location.replace('ui.html?helpers=0'); };
+  const limit = setTimeout(() => end(`; not run to the end in ${ALL / 1000} s`), ALL);
+  const start = setTimeout(() => { if (heard.size < HELPERS) alone(); }, 20000);   // a browser that does not know these names: all in this page
+  addEventListener('message', e => { const m = e.data, k = m && m.velvet; if (over || !k || e.origin !== home(k) || !wins[k - 1]) return;
+    heard.add(k);
+    if ('group' in m) { const yours = !taken.has(m.group); if (yours) taken.set(m.group, k); wins[k - 1].postMessage({ group: m.group, yours }, home(k)); }
+    else if (m.now) now[k] = m.now;
+    else if (m.res) { if (rows.some(r => r.nr === m.nr)) twice.push(m.res.name); let at = rows.findIndex(r => r.nr > m.nr); if (at < 0) at = rows.length; rows.splice(at, 0, m); addRow(at, m.res); document.getElementById('sum').textContent = `Running\u2026 ${rows.length} done`; }
+    else if (m.end != null) { done[k] = m.end; if (Object.keys(done).length === HELPERS) end(''); } });
+  for (let k = 1; k <= HELPERS; k++) { const w = openWindow(`${home(k)}${location.pathname}?helper=${k}`, 'helper' + k, 'width=1280,height=900'); wins.push(w); if (!w) { clearTimeout(limit); clearTimeout(start); return alone(); } }
 }
 
 // ---- layout checks ----
@@ -186,6 +229,8 @@ const BOARD = ['6S', '8D', 'TC', 'QH', 'KS'];
 const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(Object.entries(WEAK).filter(([k]) => +k < n)) }, board: BOARD });
 
 (async () => {
+  if (SHARED) return share();
+  if (HELPER) tell({ hello: 1 });
   // Opened from disk (or a host that isolates frames) the page can't reach into the app frame, so no test
   // could run. Say that instead of reporting failures that aren't about the app.
   let blocked = location.protocol === 'file:' ? 'it was opened as a file' : '';
@@ -203,7 +248,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     return;
   }
 
-  await t('small phones held upright: every bet has its chips on the table, yours in the middle above your cards, left and right the same, in all three games', async () => {
+  await t('small phones held upright: every bet has its chips on the table, yours in the middle above your cards, left and right the same, in all three games', async () => { /* on its own */
     const worst = [];
     for (const [w, h] of [[320, 568], [320, 640], [360, 592], [360, 640], [360, 680], [360, 740], [375, 667], [375, 740], [390, 664], [412, 680]]) for (const n of [6, 9]) { const all = [];
       for (const m of ['cash', 'sng', 'mtt']) { const at = w + 'x' + h + ' ' + n + ' ' + m; await open(w, h, fresh({ size: n, sngSize: n, mttSize: n })); W.__vr.setMode(m); W.__vr.go('table'); await idle(); W.__vr.script([]); $('deal').click(); await idle();
@@ -596,7 +641,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     size(412, 915); if (worst.length) throw new Error(worst.length + ' faults: ' + worst.slice(0, 8).join(' | '));
   });
 
-  await t('amounts at the table, in all three games and at every size: with their cents; under a bet, in a box and with a move shorter only where there is no room, never upwards, the exact amount as tooltip; never cut', async () => {
+  await t('amounts at the table, in all three games and at every size: with their cents; under a bet, in a box and with a move shorter only where there is no room, never upwards, the exact amount as tooltip; never cut', async () => { /* on its own */
     const AMOUNTS = [85050, 361850, 3361850, 12550000, 158704800, 999999900, 2000000000], worst = [], money = W.__vr.E.fmt;
     const short = c => { const m = c >= 1e8, p = m && c < 1e10 ? 100 : 10; return Math.floor(c / (m ? 1e8 : 1e5) * p + 1e-9) / p + (m ? 'M' : 'K'); }, bare = s => s.replace(/\.00$/, '');
     for (const m of ['cash', 'sng', 'mtt']) for (const [w, h] of [[320, 568], [360, 640], [375, 667], [412, 915], [640, 360], [844, 390], [870, 411], [1280, 800]]) {
@@ -613,9 +658,9 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     }
     if (worst.length) throw new Error(worst.length + ' faults: ' + worst.slice(0, 10).join(' | '));
   });
-  await t('a long amount keeps 4px from the boxes, cards, card places and the pot, and a table wider than high follows the sideways rules, also on a tablet held upright', async () => {
+  for (const [w, h] of [[360, 640], [375, 667], [411, 870], [600, 960], [768, 1024], [820, 1180], [1024, 1366], [640, 360], [870, 411]]) await t(`a long amount keeps 4px from the boxes, cards, card places and the pot, and a table wider than high follows the sideways rules, also on a tablet held upright: ${w}x${h}`, async () => { /* on its own */
     const worst = [], note = f => { try { f(); } catch (e) { worst.push(e.message); } };
-    for (const m of ['cash', 'sng']) for (const n of [6, 9]) for (const [w, h] of [[360, 640], [375, 667], [411, 870], [600, 960], [768, 1024], [820, 1180], [1024, 1366], [640, 360], [870, 411]]) {
+    for (const m of ['cash', 'sng']) for (const n of [6, 9]) {
       await open(w, h, fresh({ size: n, sngSize: n, stakes: 'low' })); const at = `${w}x${h} ${m} ${n}`; if (m === 'sng') { await mode(m); W.__vr.script([]); await click('deal'); while (hand().phase === 'betting') await key('f'); }
       const T = m === 'sng' ? S().sng.table : S().table, look = street => { const things = qa('.seat .plate, .seat .hole:not(.was) .slot, #pot, #board>*').map(e => [e, rect(e)]).filter(x => x[1].width);
         for (const d of qa('.bet.on')) { const b = d.querySelector('b'), q = rect(b); for (const [e, c] of things) if (q.top < c.bottom - 1 && q.bottom > c.top + 1) note(() => ok(Math.max(c.left - q.right, q.left - c.right) >= 3.6, `${at} ${street}: ${b.textContent} is ${Math.max(c.left - q.right, q.left - c.right).toFixed(1)}px from ${e.id || e.className || 'a card place'}`)); } };
@@ -627,7 +672,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     }
     if (worst.length) throw new Error(worst.length + ' faults: ' + worst.slice(0, 8).join(' | '));
   });
-  await t('Sit & Go and tournament: chips are whole in every text, also in the rules, the Menu, the lists and while you pick an amount; money keeps its cents', async () => {
+  await t('Sit & Go and tournament: chips are whole in every text, also in the rules, the Menu, the lists and while you pick an amount; money keeps its cents', async () => { /* on its own */
     const rules = W.document.body.cloneNode(true).innerHTML;
     for (const bad of ['1,500.00 in tournament', '1,500.00 chips', '20,000.00 in tournament', '25.00 at 100', '15.00 / 30.00', '75.00 / 150.00', '100.00 / 200.00']) ok(!rules.includes(bad), 'the rules say ' + bad);
     for (const m of ['sng', 'mtt']) { await open(412, 915, fresh({ size: 6, sngSize: 6, mttSize: 6 })); await mode(m); W.__vr.script([]); await click('deal');
@@ -644,7 +689,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const look = () => { for (const x of [txt('pot'), txt('call'), txt('raise'), txt('vCredit'), txt('vPot'), ...qa('.bet.on').map(e => e.title), ...qa('.seat .stk').map(e => e.dataset.full)]) for (const n of x.match(/\d[\d,]*(\.\d+)?/g) || []) ok(/\.\d\d$/.test(n), 'an amount without cents: ' + x); }; look();
     const sum = () => S().table.seats.reduce((a, x) => a + x.stack, 0) + (hand().phase === 'betting' ? hand().players.reduce((a, p) => a + p.total, 0) : 0), all = sum(); await key('r'); while (hand().phase === 'betting') await key('c'); eq(sum(), all, 'nothing made or lost');
   });
-  await t('the heading under the table fits: Position / left in full at every size, also with small text', async () => {
+  await t('the heading under the table fits: Position / left in full at every size, also with small text', async () => { /* on its own */
     for (const m of ['sng', 'mtt']) for (const [w, h] of [[320, 568], [360, 640], [411, 870], [411, 918], [600, 960], [870, 411], [918, 411], [640, 360], [1280, 800]]) for (const z of [1, .85]) { await open(w, h, fresh()); if (z !== 1) { const e = W.document.createElement('style'); e.textContent = `#tz{font-size:${z * 100}px!important}`; W.document.head.append(e); W.dispatchEvent(new W.Event('resize')); } await mode(m); W.__vr.script([]); await click('deal'); const l = $('lRes'); ok(/^(Position|Place) \/ left$/.test(l.textContent), l.textContent); ok(l.scrollWidth <= l.clientWidth, `${w}x${h} ${m}, text ${z}: "${l.textContent}" is ${l.scrollWidth} wide, the room ${l.clientWidth}`); ok(parseFloat(W.getComputedStyle(l).fontSize) >= 8, 'readable'); }
   });
   await t('the start screen rests: no blur around or on a moving part, all still for six of every nine seconds, and still under the open Menu', async () => {
@@ -1718,7 +1763,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     n.replaceWith(line); line.append(foot, n); const base = rect(foot).bottom; line.replaceWith(n);   // an empty inline block stands on the baseline
     const r = rect(box); return base - cap / 2 - (r.top + r.bottom) / 2;
   };
-  await t('the title\u2019s second line says what is being played: whole at every size and text size, clear of the buttons, in the height of the row, only at the table', async () => {
+  await t('the title\u2019s second line says what is being played: whole at every size and text size, clear of the buttons, in the height of the row, only at the table', async () => { /* on its own */
     const worst = [];
     for (const [w, h] of [[280, 653], [320, 568], [360, 640], [393, 852], [411, 870], [430, 932], [640, 360], [844, 390], [870, 411], [768, 1024], [1280, 800], [1920, 1080]]) for (const k of [1, .85, 1.3]) for (const [m, a, b, less] of [['mtt', 'Tournament', '10,000 players', '10K'], ['sng', 'Sit & Go', '6 players', ''], ['cash', 'Cash', '25 / 50 \u00b7 9 players', '25 / 50']]) {
       await open(w, h, fresh({ size: 9, sngSize: 6, mttSize: 9, mttField: 10000, stakes: 'high' })); if (k !== 1) { scaleText(k); } W.__vr.go('home'); ok(!shown($('playing')), 'not on the games page'); await mode(m); W.dispatchEvent(new W.Event('resize')); await idle();
@@ -2031,14 +2076,11 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     W.__vr.go('home'); await idle(); clear(); W.__vr.go('setup', 'mtt'); await idle(); clear();
   });
 
-  if (!ONLY || 'size'.startsWith(ONLY.slice(0, 4))) await sizeTests();
+  if (!ONLY || 'size'.startsWith(ONLY.slice(0, 4))) { if (!HELPER || await take('sizes')) { together = true; await sizeTests(); } }
 
   restore();
-  const pass = results.filter(Boolean).length;
-  const sum = document.getElementById('sum');
-  sum.textContent = `${pass} / ${results.length} passed`;
-  sum.className = pass === results.length ? 'pass' : 'fail';
-  document.title = sum.textContent;
+  if (HELPER) tell({ end: seen });
+  sumUp(results.filter(Boolean).length, results.length);
 })();
 </script>
 </body></html>
