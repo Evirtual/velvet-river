@@ -1673,6 +1673,7 @@ function after() {
   if (h && h.phase === 'done') { settle(h); revealing = true; note = ''; }
   save(); pump();
 }
+const unsettled = g => { const h = g.table.hand; return g.state === 'running' && !g.offer && !!h && h.phase === 'done' && g.table.seats.some((s, i) => h.players[i] && s.stack === 0 && !s.out); };
 // after each Sit & Go hand: who is out, in which place, and whether it is over for you
 function settleSng(h) {
   const g = S.sng, t = g.table, n = t.seats.length;
@@ -1889,6 +1890,8 @@ function deal() {
     rig = null;
   }
   E.startHand(t, opts);
+  // the blinds alone can put everybody all-in: then the hand is over as soon as it is dealt, and nobody acts after whom it would be settled
+  if (t.hand.phase === 'done') { settle(t.hand); revealing = true; }
   say(notes);
   play('shuffle', .6);
   save();
@@ -2440,6 +2443,10 @@ addEventListener('resize', () => { layout(); fitFinale(); });
 applyTheme();
 pump(false);
 $('stepRule').textContent = fmt(STEP);
+// a Sit & Go or tournament saved before such hands were settled (see deal): who is out, and your prize
+if (S.sng && unsettled(S.sng)) settleSng(S.sng.table.hand);
+if (S.mtt && unsettled(S.mtt)) settleMtt(S.mtt.table.hand);
+finale = null;
 go(inPlay() ? 'table' : 'home');   // the lobby first, unless a hand was left in play
 $('app').classList.remove('boot');
 

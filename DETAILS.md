@@ -71,7 +71,8 @@ checks the big tournament.
 UI tests run in a browser: `npm run serve`, then open http://127.0.0.1:5191/tests/ui.html. They play the real
 app in a frame through a `?test`-only hook with stacked decks and scripted opponents, and check layout at
 355×640, 412×923 and 1280×800 for 2, 6 and 9 seats, and every page, table, dialog and Menu tab at 27 screen sizes from 280×653 to 3440×1440 (`tests/sizes.js`; only those: `/tests/ui.html?only=size`). Your saved game is put back afterwards. Opened as a file,
-the page says "Not run" instead of reporting failures.
+the page says "Not run" instead of reporting failures. The tests are shared by four windows, each with its own saved game (`h1.localhost` to `h4.localhost`);
+where pop-ups are blocked, or with `?helpers=0`, they run one after another in the page itself, which takes about ten minutes.
 
 Shared tooling comes from [arcade-kit](https://github.com/Evirtual/arcade-kit), a dev dependency pinned to a release tag (`npm install` fetches it). The local server, the offline file list and the UI test runner run from the package, and the test-and-deploy pipeline is its reusable workflow. `sw.js` and `js/version.js` are copied in by `npm run kit`; do not edit them here, CI fails if they differ from the pinned kit. To move to a newer kit: `npx arcade-kit bump vX.Y.Z` (see the kit's README).
 
