@@ -295,7 +295,7 @@ const Engine = (() => {
     h.street = 'showdown';
     const shown = {}, won = {};
     for (const i of live(h)) { const b = best5([...h.players[i].cards, ...h.board]); shown[i] = { score: b.score, name: handName(b), cards: b.cards }; }
-    // odd chips go to the winner closest to the left of the button. tbl.unit: the smallest chip in cents, where chips are never cut (tournaments)
+    // odd chips go to the winner closest to the left of the button. tbl.unit: the smallest chip in cents; what is less than one goes to the first of them
     const unit = tbl.unit || 1;
     const fromButton = i => (i - h.button - 1 + n) % n;
     h.pots = pots(h).map(pot => {

@@ -498,3 +498,28 @@ test('skill levels: every level is honest, and over many hands experts beat regu
   console.log(`  skill, big blinds won per 100 hands over ${N} hands: beginner ${bb100('rookie').toFixed(1)}, regular ${bb100('regular').toFixed(1)}, expert ${bb100('expert').toFixed(1)}`);
   assert.ok(bb100('expert') > bb100('regular') && bb100('regular') > bb100('rookie'));
 });
+
+test('steps of 0.05 (the cash tables): an uneven split pays in 0.05, the odd ones go left of the button, and what is under 0.05 to the first winner', () => {
+  const t = table([49.7733, 49.7733, 49.7733, 100].map(x => x * 100)); t.unit = 5;   // three stacks of 4,977.33
+  t.blinds = { sb: 1000, bb: 2500, ante: 0 };
+  deal(t, 0, { 0: ['2S', '3D'], 1: ['2C', '4D'], 2: ['3C', '4H'], 3: ['5C', '5D'] }, ['AS', 'KD', 'QH', 'JC', 'TD']);
+  const all = stacks(t).reduce((a, b) => a + b, 0) * 100 + t.hand.players.reduce((a, p) => a + p.total, 0);
+  const legal = E.legal(t); A(t, 'call'); E.act(t, { type: 'raise', to: E.legal(t).maxTo }); assert.ok(legal);
+  while (t.hand.phase === 'betting') A(t, t.hand.toAct === 3 ? 'fold' : 'call');   // everybody in with an exact 4,977.33
+  const pot = t.hand.pots[0]; assert.deepEqual([...pot.winners].sort(), [0, 1, 2]); assert.equal(t.hand.players[0].total, 497733, 'a call and an all-in are exact');
+  const s = pot.shares; assert.equal(s[0] % 5, 0); assert.equal(s[2] % 5, 0); assert.ok(s[1] >= s[2] && s[2] >= s[0] && s[1] - s[0] < 10, JSON.stringify(s));
+  assert.equal(s[0] + s[1] + s[2], pot.amount); assert.equal(Math.round(stacks(t).reduce((a, b) => a + b, 0) * 100), Math.round(all), 'nothing made or lost');
+});
+
+for (const size of [2, 6, 9]) test(`steps of 0.05: 1,200 bot-only hands at ${size} seats with odd old cents in the stacks; every bet is in steps unless it is a call, an all-in or the least allowed; nothing made or lost`, () => {
+  const rnd = E.rng32(500 + size), BL = [[50, 100], [100, 200], [500, 1000], [2500, 5000]], stack = bb => Math.floor(bb * (2 + rnd() * 120)) + Math.floor(rnd() * 100);
+  const t = E.createTable(Array.from({ length: size }, (_, i) => ({ name: 'B' + i, stack: stack(100), bot: true, style: ['tight', 'solid', 'loose', 'station'][i % 4] }))); t.unit = 5; let side = 0, odd = 0;
+  for (let n = 0; n < 1200; n++) {
+    const [sb, bb] = BL[n % 4]; t.blinds = { sb, bb, ante: 0 }; t.seats.forEach(s => { if (s.stack === 0) s.stack = stack(bb); });
+    const all = t.seats.reduce((a, s) => a + s.stack, 0); E.startHand(t, { seed: Math.floor(rnd() * 2 ** 32) });
+    while (t.hand.phase === 'betting') { const L = E.legal(t), a = E.botAction(t, rnd, { iters: 8 }); if (a.type === 'raise') assert.ok(a.to % 5 === 0 || a.to === L.maxTo || a.to === L.minTo, 'hand ' + n + ': ' + a.to); E.act(t, a); }
+    assert.equal(t.seats.reduce((a, s) => a + s.stack, 0), all, 'hand ' + n); if (t.hand.pots.length > 1) side++; if (t.seats.some(s => s.stack % 5)) odd++;
+    for (const p of t.hand.pots) if (p.winners.length > 1) { const v = Object.values(p.shares); assert.equal(v.reduce((a, b) => a + b, 0), p.amount); assert.ok(v.filter(x => x % 5).length <= 1, 'only one of them gets what is under 0.05'); assert.ok(Math.max(...v) - Math.min(...v) < 10); }
+  }
+  assert.ok(odd > 0, 'odd cents stay in play'); if (size > 2) assert.ok(side > 0, 'side pots too');   // (an uneven split: the test before this one)
+});

@@ -100,7 +100,13 @@ function checkLayout(label) {
   { const bd = rect(q('#board')), pt0 = (r => { const d = parseFloat(W.getComputedStyle(q('#pot')).top) || 0; return { left: r.left, right: r.right, top: r.top - d, bottom: r.bottom - d }; })(rect(q('#pot'))) /* (its place when there are side pots) */, pile = W.__vr.place.pot.air, half = W.__vr.place.pot.half, pt = { left: Math.min(pt0.left, mid(pt0) - half), right: Math.max(pt0.right, mid(pt0) + half), top: pt0.top - pile, bottom: pt0.bottom }, seats = qa('#seats>*').slice(1).filter(e => e.offsetParent).map(rect);
     const across = (a, s) => s.left < a.right && s.right > a.left, m = (bd.top + bd.bottom) / 2;
     const up = seats.filter(s => across(bd, s) && s.bottom <= m), dn = seats.filter(s => across(bd, s) && s.top >= m);
-    if (up.length && dn.length) {
+    const wd = W.__vr.place.wide, tt = rect($('table')).top;
+    if (wd) {   // sideways, and on small upright phones, the board splits the free room 58 : 42 too, unless the bets over and under it need their room
+      const ga = bd.top - tt - wd.above, gb = wd.below - (bd.bottom - tt);
+      ok(Math.abs(ga / (ga + gb) - 0.58) <= 0.03 || pt0.top - tt <= wd.roof + 3 || bd.bottom - tt >= wd.floor - 3, `${label}: the board is ${ga.toFixed(0)}px below and ${gb.toFixed(0)}px above the seats, with room to spare`);
+      const tightest = W.__vr.place.pot.bc <= 28 ? 12 : 6;   // (the lowest tables, where the cards get no smaller: the bets move together)
+      ok(pt0.top - tt >= wd.roof - tightest && bd.bottom - tt <= wd.floor + tightest, `${label}: no room for the bets over the pot or under the board: ${(pt0.top - tt - wd.roof).toFixed(1)}, ${(wd.floor - bd.bottom + tt).toFixed(1)}`);
+    } else if (up.length && dn.length) {
       const ga = bd.top - Math.max(...up.map(s => s.bottom)), gb = Math.min(...dn.map(s => s.top)) - bd.bottom;
       const potRoof = Math.max(0, ...seats.filter(s => across(pt, s) && s.bottom <= pt.top + 1).map(s => s.bottom));
       ok(Math.abs(ga / (ga + gb) - 0.58) <= 0.03 || Math.abs(pt.top - potRoof - 8) <= 3 || gb <= 8.5, `${label}: board is ${ga.toFixed(0)}px below the seats above it and ${gb.toFixed(0)}px above the seats below, pot ${pt0.top.toFixed(0)} pile ${pile.toFixed(0)} roof ${potRoof.toFixed(0)}`);
@@ -127,15 +133,18 @@ function checkLayout(label) {
     if (b.width > 5.32 * 35) for (const y of [b.top, b.bottom]) ok(b.width / 2 <= half(y) - 9, `${label}: the board lies ${(b.width / 2 - half(y) + 9).toFixed(1)}px over the edge of the table`);
     const mine = rect(q('.seat.hero .hole')), lift = parseFloat(W.getComputedStyle($('table')).getPropertyValue('--hc')) * .08; if (!q('.seat.hero.folded')) ok(rect(q('.seat.hero')).top - lift >= b.bottom - .5, `${label}: your winning cards would touch the board`); }
   // bets: every player's lies free on the table, left and right in mirror image, chips and amount
-  { const bets = qa('.bet'), on = bets.filter(b => b.classList.contains('on')).map(b => [b, rect(b)]);
+  { const bets = qa('.bet'), on = bets.filter(b => b.classList.contains('on')).map(b => [b, seenOf(b)]);
+    // what is seen of a bet: its chips, and the amount, which may lie a little beside them where it is long
+    function partsOf(b) { return [...b.querySelectorAll('.pile i'), b.querySelector('b')].map(rect).filter(q => q.width); }
+    function seenOf(b, q = partsOf(b)) { return { left: Math.min(...q.map(x => x.left)), right: Math.max(...q.map(x => x.right)), top: Math.min(...q.map(x => x.top)), bottom: Math.max(...q.map(x => x.bottom)) }; }
     for (const [b, r] of on) { ok(b.querySelector('b').textContent && b.querySelector('.pile i'), `${label}: a bet without chips or amount`); ok(inside(r, table, 1), `${label}: a bet leaves the table`);
-      for (const [el, sq] of seats) { const sr = { left: sq.left, top: sq.top, right: sq.right, bottom: sq.bottom - parseFloat(W.getComputedStyle(el).paddingBottom) }; /* (the strip under the box is empty) */ ok(!overlap(r, sr), `${label}: a bet lies on seat ${el.dataset.seat} (${b.textContent} ${[r.left, r.top, r.right, r.bottom].map(Math.round)} on ${[sr.left, sr.top, sr.right, sr.bottom].map(Math.round)})`); } for (const c of ['pot', 'sidepots', 'level', 'board'].filter(id => shown($(id)) && txtRect(id).width).map(txtRect)) ok(!overlap(r, c), `${label}: a bet lies on the pot, its lines or the board (${[r.left, r.top, r.right, r.bottom].map(Math.round)} on ${[c.left, c.top, c.right, c.bottom].map(Math.round)})`);
+      for (const [el, sq] of seats) { const sr = { left: sq.left, top: sq.top, right: sq.right, bottom: sq.bottom - parseFloat(W.getComputedStyle(el).paddingBottom) }; /* (the strip under the box is empty) */ ok(!partsOf(b).some(q => overlap(q, sr)), `${label}: a bet lies on seat ${el.dataset.seat} (${b.textContent} ${[r.left, r.top, r.right, r.bottom].map(Math.round)} on ${[sr.left, sr.top, sr.right, sr.bottom].map(Math.round)})`); } for (const c of ['pot', 'sidepots', 'level', 'board'].filter(id => shown($(id)) && txtRect(id).width).map(txtRect)) ok(!partsOf(b).some(q => overlap(q, c)), `${label}: a bet lies on the pot, its lines or the board (${[r.left, r.top, r.right, r.bottom].map(Math.round)} on ${[c.left, c.top, c.right, c.bottom].map(Math.round)})`);
       ok(r.top >= rect(q('.felt')).top - 1 && r.bottom <= rect(q('.felt')).bottom + 1 && r.left >= rect(q('.felt')).left - 3 && r.right <= rect(q('.felt')).right + 3, `${label}: a bet lies beside the table`);
       for (const [c, o] of on) if (c !== b) ok(!overlap(r, o), `${label}: two bets overlap`); }
     // whose chips they are is plain: nearest to their own player. Where that leaves no room, none lie there and the amount stands in the player's label:
     // allowed only on small tables or with large text (zoom)
     const roomy = !+W.document.documentElement.style.getPropertyValue("--tz").replace(/^1$/, "") && Math.max(W.innerWidth, W.innerHeight) >= 800, gap = (a, b) => Math.hypot(Math.max(b.left - a.right, a.left - b.right, 0), Math.max(b.top - a.bottom, a.top - b.bottom, 0));
-    for (const [b, r] of on) { const i = bets.indexOf(b); if (!i) continue; const d = seats.map(([el, sr]) => gap(r, { left: sr.left, top: sr.top, right: sr.right, bottom: sr.bottom - (i ? parseFloat(W.getComputedStyle(el).paddingBottom) : 0) })), own = seats.findIndex(([el]) => +el.dataset.seat === i); ok(d[own] <= Math.min(...d) + 3, `${label}: the bet of seat ${i} is ${d[own].toFixed(0)}px from it and ${Math.min(...d).toFixed(0)}px from somebody else`); }
+    for (const [b, r] of on) { const i = bets.indexOf(b); if (!i) continue; const far = x => seats.map(([el, sr]) => gap(x, { left: sr.left, top: sr.top, right: sr.right, bottom: sr.bottom - (i ? parseFloat(W.getComputedStyle(el).paddingBottom) : 0) })), own = seats.findIndex(([el]) => +el.dataset.seat === i), chips = far(seenOf(b, partsOf(b).slice(0, -1))), all = far(r), d = all[own] <= Math.min(...all) + 3 ? all : chips; /* the chips tell whose they are, also where a long amount reaches further */ ok(d[own] <= Math.min(...d) + 3, `${label}: the bet of seat ${i} is ${d[own].toFixed(0)}px from it and ${Math.min(...d).toFixed(0)}px from somebody else`); }
     const h = hand(); if (h && !W.__vr.busy) h.players.forEach((p, i) => { const b = bets[i]; if (p && p.bet > 0 && b.style.left) if (b.classList.contains('on') || roomy) ok(b.classList.contains('on') && (b.title === (W.__vr.S.mode === 'cash' ? W.__vr.E.fmt(p.bet) : W.__vr.E.fmt(p.bet).replace(/\.00$/, ''))), `${label}: seat ${i} has bet ${W.__vr.E.fmt(p.bet)}, the table shows ${b.title || 'nothing'}`); }); }
   // symmetric and centred: name, board, your seat and the panel on one line; seat k mirrors seat n-k
   // on its side the table is on the left and everything you press on the right: each side has its own centre line
@@ -167,7 +176,8 @@ function checkLayout(label) {
   for (const b of qa('.ctl:not(.off) button')) ok(inside(rect(b), view), `${label}: button ${b.id || b.textContent} off screen`);
   // readable: board cards at least 30px wide on a phone, your own cards bigger than the opponents'
   const bc = rect(q('.bslot')).width;
-  ok(bc >= (W.innerWidth < 300 ? 27 : 30), `${label}: board cards only ${bc.toFixed(0)}px wide`);
+  // (sideways the bets need their room too: a little less there, and least where the phone's bars leave a very low table)
+  ok(bc >= (W.innerWidth < 300 ? 27 : W.innerWidth <= W.innerHeight ? W.innerWidth < 480 && $('table').clientHeight < 420 ? 28 : 30 : $('table').clientHeight < 340 ? 25 : 28), `${label}: board cards only ${bc.toFixed(0)}px wide`);
 }
 
 // a deck where you hold aces and nobody else can improve: board 6S 8D TC QH KS, opponents hold 2s, 3s and 4s
@@ -192,6 +202,41 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     document.title = 'UI tests not run';
     return;
   }
+
+  await t('small phones held upright: every bet has its chips on the table, yours in the middle above your cards, left and right the same, in all three games', async () => {
+    const worst = [];
+    for (const [w, h] of [[320, 568], [320, 640], [360, 592], [360, 640], [360, 680], [360, 740], [375, 667], [375, 740], [390, 664], [412, 680]]) for (const n of [6, 9]) { const all = [];
+      for (const m of ['cash', 'sng', 'mtt']) { const at = w + 'x' + h + ' ' + n + ' ' + m; await open(w, h, fresh({ size: n, sngSize: n, mttSize: n })); W.__vr.setMode(m); W.__vr.go('table'); await idle(); W.__vr.script([]); $('deal').click(); await idle();
+        softly(worst, () => { const P = W.__vr.place, b = P.bet, mid = P.w / 2; ok(b && b.length === n, at + ': places'); b.forEach((x, i) => ok(x, at + ': the bet of seat ' + i + ' has no place')); if (b.some(x => !x)) return;
+          ok(Math.abs(b[0].x - mid) < 4, at + ': yours is ' + Math.round(b[0].x - mid) + 'px beside the middle'); ok(P.pot.bc >= 28, at + ': the open cards are ' + P.pot.bc + 'px wide');
+          for (let i = 1; i < n / 2; i++) ok(Math.abs(b[i].x + b[n - i].x - P.w) < 1.5 && Math.abs(b[i].y - b[n - i].y) < 1, at + ': seats ' + i + ' and ' + (n - i) + ' mirror each other');
+          if (n === 6 && w > 320) { ok(Math.abs(b[3].x - mid) < 4 && !b[3].row, at + ': the top bet is under its player'); for (const i of [1, 2]) ok(Math.abs(b[i].x - P.seats[i].x - P.sW * .46) < 5, at + ': seat ' + i + ' has it diagonally'); } checkLayout(at); });
+        all.push(W.__vr.place.bet.map(x => x && Math.round(x.x))); }
+      if (n === 6) softly(worst, () => ok(all.every(a => a.every((x, i) => Math.abs(x - all[0][i]) <= 2)), w + 'x' + h + ' ' + n + ': the same in the three games: ' + all.join(' | '))); }
+    if (worst.length) throw new Error(worst.length + ' faults: ' + worst.slice(0, 10).join(' | '));
+  });
+
+  await t('held sideways: every bet lies in its own place, the same in the three games, with the pot\u2019s chips on its name', async () => {
+    for (const [w, h] of [[870, 411], [844, 390], [640, 360], [667, 375], [918, 363], [851, 345], [1366, 657]]) for (const n of [2, 6, 9]) {
+      const seen = [];
+      for (const m of ['cash', 'sng', ...(n > 2 ? ['mtt'] : [])]) {
+        await open(w, h, fresh({ size: n, sngSize: n, mttSize: n })); await mode(m); await dealWith({ button: 0 });
+        const P = W.__vr.place, at = `${w}\u00d7${h}, ${n} seats, ${m}: `, mid = P.w / 2, { seats, bet, sW, sH } = P;
+        ok(P.wide && bet.every(b => b && !b.row), at + 'a place for everybody, with the amount under the chips');
+        const board = rect($('board')), tt = rect($('table')), pot = rect($('pot'));
+        const near = (i, x, y, what) => ok(Math.abs(bet[i].x - x) <= 3 && y(bet[i].y), at + `seat ${i}: ${what}: ${[bet[i].x, bet[i].y]} at ${[seats[i].x.toFixed(), seats[i].y.toFixed()]}`);
+        near(0, mid, y => y > board.bottom - tt.top && y < seats[0].top, 'your chips between the board and your cards, in the middle');
+        for (const i of n === 9 ? [4, 5] : n === 6 ? [3] : [1]) near(i, seats[i].x, y => y > seats[i].y && y < seats[i].y + sH / 2 + 24 * P.pf, 'straight under the box at the top');
+        if (n === 9) { for (const i of [1, 8]) near(i, seats[i].x, y => y < seats[i].top, 'above the cards beside you');
+          for (const i of [2, 7]) ok(Math.abs(bet[i].y - seats[i].plate) <= 4 && Math.abs(bet[i].x - mid) < Math.abs(seats[i].x - mid) - sW / 2, at + `seat ${i}: beside the box: ${[bet[i].x, bet[i].y]} at ${seats[i].plate}`); }
+        for (let i = 1; i < n / 2; i++) ok(Math.abs(bet[i].x + bet[n - i].x - P.w) <= 1 && Math.abs(bet[i].y - bet[n - i].y) <= 1, at + 'left and right mirror each other');
+        if (qa('#potpile i').length) for (const c of qa('#potpile i').map(rect)) ok(Math.abs(c.bottom - pot.top) <= 3 && c.left > pot.left && c.right < pot.right, at + 'the pot\u2019s chips stand on its name');
+        seen.push(bet);
+      }
+      ok(seen.every(b => b.every((p, i) => Math.abs(p.x - seen[0][i].x) <= 1 && Math.abs(p.y - seen[0][i].y) <= 1)), `${w}\u00d7${h}, ${n} seats: the same places in every game`);
+    }
+    await open(412, 923);
+  });
 
   await t('games screen: the app opens on three games; each opens its settings; Back and Esc go back; one button sits you down', async () => {
     await open(393, 851, fresh(), false, false);
@@ -223,6 +268,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(W.__vr.view, 'home', 'Esc goes back too');
     q('.mode[data-go="cash"]').click(); await idle();
     eq(txt('start'), 'SIT DOWN', 'cash: sit down');
+    W.__vr.script([]);   // the others only check or call: nobody goes broke, so no new player brings chips to the table
     $('start').click(); await idle();
     eq(W.__vr.view, 'table', 'at the table'); ok(hand() && hand().phase === 'betting', 'and the first hand is dealt at once');
     // Back at any moment, your turn or not: you check while it is free and fold once it is not, the others finish the hand, and it counts
@@ -254,8 +300,8 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
   const dealPop = async rig => { W.__vr.rig(rig); W.__vr.script([]); const t0 = performance.now(); $('deal').click(); const p = popped(); await idle(); dealPop.ms = performance.now() - t0; return p; };
   await t('first visit: 6 seats, 5,000.00 credit, opponents with 1,000.00, Deal button', async () => {
     eq(qa('.seat').length, 6, 'seats');
-    eq(seat(0).querySelector('.stk').textContent, '5,000', 'your stack');
-    for (let i = 1; i < 6; i++) eq(seat(i).querySelector('.stk').textContent, '1,000', 'opponent stack');
+    eq(seat(0).querySelector('.stk').textContent, '5,000.00', 'your stack');
+    for (let i = 1; i < 6; i++) eq(seat(i).querySelector('.stk').textContent, '1,000.00', 'opponent stack');
     eq(txt('vCredit'), '5,000.00', 'credit'); eq(txt('vRes'), '\u2014', 'last hand');
     ok(visible('dealCtl') && !visible('actCtl'), 'deal controls show');
     ok(/Press Deal/.test(txt('msg')), txt('msg'));
@@ -341,7 +387,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
   });
 
   await t('Sit & Go: you pick 5 hands a level; the tag under the board counts the hands left while you play, then the blinds rise', async () => {
-    await open(355, 640, fresh({ size: 2 }));
+    await open(355, 640, fresh({ size: 2 })); W.__vr.script([]);   // the other one never folds before you can act
     await setup('sng');
     q('.peropt[data-per="5"]').click(); await idle();
     eq(q('.peropt[aria-pressed="true"]').dataset.per, '5', 'pressed choice');
@@ -452,7 +498,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(txt('msg'), 'You win 12.00 with Pair of Aces', 'message');
     ok($('msg').classList.contains('win'), 'message is green');
     eq(txt('vRes'), '+10.00', 'last hand'); eq(txt('vCredit'), '5,010.00', 'credit');
-    eq(tag(0), 'Won 12', 'your tag');
+    eq(tag(0), 'Won 12.00', 'your tag');
     eq(tag(3), 'High card', 'opponents\u2019 hands are named');
     eq(qa('.seat:not(.hero) .slot.down').length, 0, 'all hands turned up');
     const lit = codes('.slot.hi').sort();
@@ -465,7 +511,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     await dealWith({ button: 0, holes: { 0: ['8S', '9C'], 1: ['8D', '9D'], 2: ['2C', '3D'], 3: ['2H', '3S'], 4: ['2S', 'QC'], 5: ['3H', 'QD'] }, board: ['5D', '6S', '7H', 'KC', 'KH'] });
     await checkDown();
     ok(/^Split pot 12\.00: \S+\s6\.00, You\s6\.00 with Straight, Nine high$/.test(txt('msg')), txt('msg'));
-    eq(txt('vRes'), '+4.00', 'net'); eq(tag(0), 'Won 6', 'tag');
+    eq(txt('vRes'), '+4.00', 'net'); eq(tag(0), 'Won 6.00', 'tag');
   });
 
   await t('fold (F) from the big blind after a raise: lose 2.00, opponents finish the hand', async () => {
@@ -489,11 +535,11 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     eq(txt('sidepots') + txt('pot'), '', 'paid: no pot is left on the table');
     eq(txt('msg'), 'Main pot: You win 40.00 with Pair of Aces \u00b7 Side pot 1: You win 60.00 with Pair of Aces \u00b7 Side pot 2: You win 1,940.00 with Pair of Aces', 'message');
     eq(txt('vRes'), '+1,040.00', 'net'); eq(txt('vCredit'), '6,040.00', 'credit');
-    eq(seat(1).querySelector('.stk').textContent, '0', 'seat 1 is out of chips');
+    eq(seat(1).querySelector('.stk').textContent, '0.00', 'seat 1 is out of chips');
     const gone = [1, 2, 3].map(i => seat(i).querySelector('.nm').textContent);
     await dealWith({ button: 1 }, ['fold', 'fold', 'fold', 'fold', 'fold']);
     for (const i of [1, 2, 3]) {
-      eq(seat(i).querySelector('.stk').textContent.replace(/^9\d\d$|^1,000$/, 'ok'), 'ok', `seat ${i} has a fresh 1,000.00 stack`);
+      eq(seat(i).querySelector('.stk').textContent.replace(/^9\d\d\.00|^1,000\.00|^99\d\.00/, 'ok'), 'ok', `seat ${i} has a fresh 1,000.00 stack`);
       ok(seat(i).querySelector('.nm').textContent !== gone[i - 1], `seat ${i} has a new player`);
     }
   });
@@ -537,19 +583,70 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const sizes = [[280, 653], [320, 568], [355, 640], [360, 780], [412, 915], [844, 390], [1280, 800]], worst = [];
     const cents = s => { const [, n, u] = /([\d,.]+)([KM]?)$/.exec(s); return Math.round(n.replace(/,/g, '') * (u === 'M' ? 1e8 : u === 'K' ? 1e5 : 100)); };
     const look = what => { for (const [w, h] of sizes) { size(w, h); const at = w + 'x' + h + ' ' + what; softly(worst, () => { checkLayout(at); checkButtons($('app'), at, screenBox());
-      S().table.seats.forEach((x, i) => { const s = seat(i).querySelector('.stk'), c = cents(s.textContent); ok(/[KM]$/.test(s.textContent) ? c <= x.stack && c > x.stack * .99 && cents(s.title) === x.stack : c === x.stack, at + ': seat ' + i + ' says ' + s.textContent + ' for ' + E.fmt(x.stack)); ok(parseFloat(W.getComputedStyle(s).fontSize) >= 9, at + ': ' + s.textContent + ' is too small to read'); });
+      S().table.seats.forEach((x, i) => { const s = seat(i).querySelector('.stk'), c = cents(s.textContent); ok(/[KM]$/.test(s.textContent) ? c <= x.stack && c > x.stack * .99 && s.title === E.fmt(x.stack) : s.textContent === E.fmt(x.stack), at + ': seat ' + i + ' says ' + s.textContent + ' for ' + E.fmt(x.stack)); ok(parseFloat(W.getComputedStyle(s).fontSize) >= 9, at + ': ' + s.textContent + ' is too small to read'); });
       ok(!/[KM]$/.test(txt('raise')) && !/[KM]$/.test(txt('call')), at + ': a button does not say the exact amount'); }); } };
     await open(412, 915, fresh({ size: 9 }));
     const st = [0, 15925930, 99999930, 125499900, 1234567890, 2345678901, 999999, 25925930, 3000000000]; st[0] = all - st.reduce((a, b) => a + b, 0);
     W.__vr.stacks(st); await idle(); look('waiting');
     size(280, 653); eq(seat(1).querySelector('.stk').textContent, '159.2K', '159,259.30 where there is no room'); eq(seat(3).querySelector('.stk').textContent, '1.25M', '1,254,999.00 where there is no room');
-    size(1280, 800); eq(seat(3).querySelector('.stk').textContent, '1,254,999', 'all digits again when there is room');
+    size(1280, 800); eq(seat(3).querySelector('.stk').textContent, '1,254,999.00', 'all digits again when there is room');
     await dealWith(ACES(9), ['call', 'raise:1000000000', 'raise:all', 'fold', 'fold', 'fold']); look('betting');
     await key('4'); await key('r'); await checkDown(); look('result');
     await open(412, 915, fresh({ size: 9 })); W.__vr.stacks([all - 8 * 100, ...Array(8).fill(100)]); await idle(); look('one player has nearly every chip');
     size(412, 915); if (worst.length) throw new Error(worst.length + ' faults: ' + worst.slice(0, 8).join(' | '));
   });
 
+  await t('amounts at the table, in all three games and at every size: with their cents; under a bet, in a box and with a move shorter only where there is no room, never upwards, the exact amount as tooltip; never cut', async () => {
+    const AMOUNTS = [85050, 361850, 3361850, 12550000, 158704800, 999999900, 2000000000], worst = [], money = W.__vr.E.fmt;
+    const short = c => { const m = c >= 1e8, p = m && c < 1e10 ? 100 : 10; return Math.floor(c / (m ? 1e8 : 1e5) * p + 1e-9) / p + (m ? 'M' : 'K'); }, bare = s => s.replace(/\.00$/, '');
+    for (const m of ['cash', 'sng', 'mtt']) for (const [w, h] of [[320, 568], [360, 640], [375, 667], [412, 915], [640, 360], [844, 390], [870, 411], [1280, 800]]) {
+      await open(w, h, fresh({ size: 9, sngSize: 9, mttSize: 9, stakes: 'micro' })); const at = w + 'x' + h + ' ' + m, cash = m === 'cash', amounts = cash ? AMOUNTS : AMOUNTS.map(a => a - a % 100), fmt = c => cash ? money(c) : money(c).replace(/\.00$/, ''), few = c => c < 100000 ? fmt(c) : short(c);
+      if (!cash) { await mode(m); W.__vr.script([]); await click('deal'); while (hand().phase === 'betting') await key('f'); }
+      const T = cash ? S().table : S()[m].table; T.seats.forEach(x => { x.stack = 5000000000; }); W.__vr.save(); W.__vr.rig({ button: 7 }); W.__vr.script(amounts.map(a => 'raise:' + a)); $('deal').click(); await idle();
+      softly(worst, () => { ok(hand().phase === 'betting' && hand().toAct === 0, at + ': your turn'); const bets = qa('.bet'), texts = bets.map(b => b.querySelector('b'));
+        amounts.forEach((a, k) => { const i = k + 1, g = seat(i).querySelector('.tag'); ok(bets[i].classList.contains('on'), at + ': seat ' + i + ' has chips'); eq(bets[i].title, fmt(a), at + ': the tooltip of seat ' + i); ok([fmt(a), bare(fmt(a)), bare(few(a))].includes(texts[i].textContent), at + ': the bet of seat ' + i + ' says ' + texts[i].textContent + ' for ' + fmt(a));
+          ok(['', 'Raise', 'Raise ' + fmt(a), 'Raise ' + few(a)].includes(g.textContent), at + ': seat ' + i + ' says ' + g.textContent); ok(g.scrollWidth <= g.clientWidth + .5, at + ': cut: ' + g.textContent); if (g.textContent) ok(parseFloat(W.getComputedStyle(g).fontSize) >= 8.9 || g.dataset.told || g.textContent === 'Raise', at + ': too small for a second and a half: ' + g.textContent); });
+        const on = texts.filter((b, i) => bets[i].classList.contains('on')); on.forEach((b, i) => { const q = rect(b); ok(parseFloat(W.getComputedStyle(b).fontSize) >= 7, at + ': ' + b.textContent + ' has letters of ' + W.getComputedStyle(b).fontSize);
+          for (const c of on.slice(i + 1)) ok(!overlap(q, rect(c)), at + ': ' + b.textContent + ' runs into ' + c.textContent); for (const e of [...qa('.seat .plate'), $('pot')]) { const c = rect(e); ok(!(q.left < c.right - 1 && q.right > c.left + 1 && q.top < c.bottom - 1 && q.bottom > c.top + 1), at + ': ' + b.textContent + ' lies on ' + (e.id || 'a box')); } });
+        T.seats.forEach((x, i) => { const e = seat(i).querySelector('.stk'), full = fmt(x.stack); ok(e.textContent === full || (e.textContent === few(x.stack) && e.title === full), at + ': seat ' + i + ' says ' + e.textContent + ' for ' + full); });
+        for (const [what, x] of [['the pot', txt('pot')], ['call', txt('call')], ['raise', txt('raise')], ['in pot', txt('vPot')], ['the message', txt('msg')]]) { const n = x.match(/\d[\d,]*(\.\d+)?/g) || []; ok(n.length && n.every(y => /\.\d\d$/.test(y) === cash), at + ': ' + what + ' says ' + x); } });
+    }
+    if (worst.length) throw new Error(worst.length + ' faults: ' + worst.slice(0, 10).join(' | '));
+  });
+  await t('a long amount keeps 4px from the boxes, cards, card places and the pot, and a table wider than high follows the sideways rules, also on a tablet held upright', async () => {
+    const worst = [], note = f => { try { f(); } catch (e) { worst.push(e.message); } };
+    for (const m of ['cash', 'sng']) for (const n of [6, 9]) for (const [w, h] of [[360, 640], [375, 667], [411, 870], [600, 960], [768, 1024], [820, 1180], [1024, 1366], [640, 360], [870, 411]]) {
+      await open(w, h, fresh({ size: n, sngSize: n, stakes: 'low' })); const at = `${w}x${h} ${m} ${n}`; if (m === 'sng') { await mode(m); W.__vr.script([]); await click('deal'); while (hand().phase === 'betting') await key('f'); }
+      const T = m === 'sng' ? S().sng.table : S().table, look = street => { const things = qa('.seat .plate, .seat .hole:not(.was) .slot, #pot, #board>*').map(e => [e, rect(e)]).filter(x => x[1].width);
+        for (const d of qa('.bet.on')) { const b = d.querySelector('b'), q = rect(b); for (const [e, c] of things) if (q.top < c.bottom - 1 && q.bottom > c.top + 1) note(() => ok(Math.max(c.left - q.right, q.left - c.right) >= 3.6, `${at} ${street}: ${b.textContent} is ${Math.max(c.left - q.right, q.left - c.right).toFixed(1)}px from ${e.id || e.className || 'a card place'}`)); } };
+      for (const big of [...(w === 870 ? [50000, 250000] : []), 2500000, 12550000, 125000000]) { T.seats.forEach(x => { x.stack = 9000000000; }); W.__vr.save(); W.__vr.rig({ button: n - 2 }); W.__vr.script(['raise:' + big, ...Array(n - 2).fill('call')]); $('deal').click(); await idle(); note(() => eq(qa('.bet.on').length, n, at + ': everybody has a bet')); look('before the flop');
+        for (const e of qa('.act')) { const k = e.querySelector('small'), c = rect(k), letters = [], walk = W.document.createTreeWalker(e.firstElementChild, 4); while (walk.nextNode()) { const g = W.document.createRange(); g.selectNodeContents(walk.currentNode); letters.push(...g.getClientRects()); } if (c.width && W.getComputedStyle(k).visibility === 'visible') note(() => ok(!letters.some(q => q.right > c.left && q.bottom > c.top + 3), at + ': the key letter lies on ' + e.textContent)); }
+        W.__vr.script(['raise:' + big, ...Array(n).fill('call')]); await key('c'); look('flop'); W.__vr.script([]); for (let k = 0; k < 8 && hand().phase === 'betting'; k++) await key('c'); }
+      const P = W.__vr.place; if (P.h < P.w * .97) note(() => ok(P.wide, at + ': a table of ' + P.w + 'x' + P.h + ' follows the sideways rules'));
+      if (n === 6 && P.w > 700) note(() => ok(Math.abs(P.bet[3].x - P.w / 2) <= 3, at + ': the top bet lies under its player'));
+    }
+    if (worst.length) throw new Error(worst.length + ' faults: ' + worst.slice(0, 8).join(' | '));
+  });
+  await t('Sit & Go and tournament: chips are whole in every text, also in the rules, the Menu, the lists and while you pick an amount; money keeps its cents', async () => {
+    const rules = W.document.body.cloneNode(true).innerHTML;
+    for (const bad of ['1,500.00 in tournament', '1,500.00 chips', '20,000.00 in tournament', '25.00 at 100', '15.00 / 30.00', '75.00 / 150.00', '100.00 / 200.00']) ok(!rules.includes(bad), 'the rules say ' + bad);
+    for (const m of ['sng', 'mtt']) { await open(412, 915, fresh({ size: 6, sngSize: 6, mttSize: 6 })); await mode(m); W.__vr.script([]); await click('deal');
+      for (let k = 0; k < 6; k++) { while (hand() && hand().phase === 'betting') { for (const a of ['1', '2', '3', 'c']) { await key(a); const say = [txt('raise'), txt('call'), $('amt').getAttribute('aria-valuetext') || '', txt('msg').replace(/(for|pool|now) \d[\d,]*\.\d\d/g, ''), txt('pot'), txt('vCredit'), txt('vPot'), ...qa('.tag.on, .stk, .bet.on b').map(e => e.textContent), ...qa('.bet.on, .stk, #pot, .act').map(e => e.title)].filter(x => /\d\.\d/.test(x)); eq(say.join(' | '), '', m + ': chips with decimals'); if (!hand() || hand().phase !== 'betting' || hand().toAct !== 0) break; } }
+        $('menuBtn').click(); await sleep(0); eq(qa('#oppList .has, #tableCard .tiles b').map(e => e.textContent).filter(x => /\.\d/.test(x)).join(' | '), '', m + ': the Menu shows chips with decimals'); $('menu').close();
+        eq(/\d\.\d/.test(txt('msg').replace(/: \d[\d,]*\.\d\d added to your credit|for \d[\d,]*\.\d\d of/g, '')), false, m + ': the result: ' + txt('msg')); if ($('deal').disabled || $('deal').closest('.off')) break; await key('d'); if (!hand() || hand().phase !== 'betting') break; } }
+  });
+  await t('cash: bets go in steps of 0.05, old odd cents stay, a call and an all-in are exact; every amount keeps its cents', async () => {
+    await open(412, 915, fresh()); S().table.seats[0].stack = 497733; S().table.seats[2].stack = 100018; W.__vr.save(); await open(412, 915, JSON.stringify(S())); W.__vr.rig({ button: 3 }); W.__vr.script(['call', 'call', 'raise:777', 'call', 'call']); await click('deal');
+    eq(hand().startStacks[0], 497733, 'nothing is rounded'); ok(!/rounded/.test(txt('msg')), 'and nothing said about it'); eq(S().table.unit, 5, 'the smallest step'); eq($('stepRule').textContent, '0.05', 'the rules say so');
+    for (const k of ['1', '2', '3']) { await key(k); ok(W.__vr.amt % 5 === 0 || W.__vr.amt === W.__vr.E.legal(S().table).minTo, 'quick button ' + k + ': ' + W.__vr.amt); }
+    const a = $('amt'), L = W.__vr.E.legal(S().table); for (const v of [1234, 1237, 1238, 50001, 123456]) { a.value = v; a.dispatchEvent(new W.Event('input')); eq(W.__vr.amt, Math.round(v / 5) * 5, 'the slider at ' + v); }
+    a.value = a.max; a.dispatchEvent(new W.Event('input')); eq(W.__vr.amt, L.maxTo, 'all the way is exactly all-in'); eq(L.maxTo % 5, 3, 'also with odd cents'); ok(/^All-in 4,97\d\.\d3$/.test(txt('raise').replace(/R$/, '')), txt('raise')); await key('4'); eq(W.__vr.amt, L.maxTo, 'the All-in button');
+    const look = () => { for (const x of [txt('pot'), txt('call'), txt('raise'), txt('vCredit'), txt('vPot'), ...qa('.bet.on').map(e => e.title), ...qa('.seat .stk').map(e => e.dataset.full)]) for (const n of x.match(/\d[\d,]*(\.\d+)?/g) || []) ok(/\.\d\d$/.test(n), 'an amount without cents: ' + x); }; look();
+    const sum = () => S().table.seats.reduce((a, x) => a + x.stack, 0) + (hand().phase === 'betting' ? hand().players.reduce((a, p) => a + p.total, 0) : 0), all = sum(); await key('r'); while (hand().phase === 'betting') await key('c'); eq(sum(), all, 'nothing made or lost');
+  });
+  await t('the heading under the table fits: Position / left in full at every size, also with small text', async () => {
+    for (const m of ['sng', 'mtt']) for (const [w, h] of [[320, 568], [360, 640], [411, 870], [411, 918], [600, 960], [870, 411], [918, 411], [640, 360], [1280, 800]]) for (const z of [1, .85]) { await open(w, h, fresh()); if (z !== 1) { const e = W.document.createElement('style'); e.textContent = `#tz{font-size:${z * 100}px!important}`; W.document.head.append(e); W.dispatchEvent(new W.Event('resize')); } await mode(m); W.__vr.script([]); await click('deal'); const l = $('lRes'); ok(/^(Position|Place) \/ left$/.test(l.textContent), l.textContent); ok(l.scrollWidth <= l.clientWidth, `${w}x${h} ${m}, text ${z}: "${l.textContent}" is ${l.scrollWidth} wide, the room ${l.clientWidth}`); ok(parseFloat(W.getComputedStyle(l).fontSize) >= 8, 'readable'); }
+  });
   await t('the start screen rests: no blur around or on a moving part, all still for six of every nine seconds, and still under the open Menu', async () => {
     await open(412, 915, fresh(), true, false);
     for (const a of W.document.getAnimations()) if (a.effect.getComputedTiming().iterations !== Infinity) a.finish();
@@ -1247,17 +1344,17 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     const R = e => e.getBoundingClientRect();
     for (const [w, h, size] of [[412, 923, 6], [375, 812, 6], [375, 812, 9], [355, 640, 9], [375, 608, 6], [412, 560, 6], [412, 608, 6], [412, 620, 6], [375, 608, 9]]) {
       await open(w, h, fresh({ size }));
-      const P = W.__vr.place, pt0 = R($('pot')), pt = { left: W.innerWidth / 2 - P.pot.half, right: W.innerWidth / 2 + P.pot.half, top: pt0.top - (P.up ? P.pw * 58 / 60 - 4 : 0) };   // with the chips on it, as wide as it can get
+      const P = W.__vr.place, pt0 = R($('pot')), pt = { left: W.innerWidth / 2 - P.pot.half, right: W.innerWidth / 2 + P.pot.half, top: P.wide && P.up ? R($('table')).top + P.pot.top : pt0.top - (P.up ? P.pw * 58 / 60 - 4 : 0) };   // with the chips on it, as wide as it can get
       const bd = R($('board')), seats = qa('#seats>*').slice(1).map(R);
       const across = (a, s) => s.left < a.right && s.right > a.left, mid = (bd.top + bd.bottom) / 2;
       const up = seats.filter(s => across(bd, s) && s.bottom <= mid), dn = seats.filter(s => across(bd, s) && s.top >= mid);
       const ga = bd.top - Math.max(...up.map(s => s.bottom)), gb = Math.min(...dn.map(s => s.top)) - bd.bottom;
       const potRoof = Math.max(0, ...seats.filter(s => across(pt, s) && s.bottom <= pt.top + 1).map(s => s.bottom));
-      ok(pt.top - potRoof >= (bd.height <= 42.5 ? 5.5 : 7.5), `${w}x${h} ${size} seats: the pot is ${(pt.top - potRoof).toFixed(1)}px from a seat`);
+      ok(pt.top - potRoof >= (P.wide ? 7.5 - parseFloat(W.getComputedStyle(seat(1)).paddingBottom) /* (the strip under the boxes is empty) */ : bd.height <= 42.5 ? 5.5 : 7.5), `${w}x${h} ${size} seats: the pot is ${(pt.top - potRoof).toFixed(1)}px from a seat`);
       if (!up.length || !dn.length) continue;   // no seat on one side: only the pot's room counts (5.5px where the cards are at their smallest, 30px)
       ok(gb >= 8, `${w}x${h} ${size} seats: the board is ${gb.toFixed(1)}px from the seats below`);
       // 58 : 42, unless the pot would then come within 8px of a seat above it
-      ok(Math.abs(ga / (ga + gb) - 0.58) <= 0.03 || Math.abs(pt.top - potRoof - 8) <= 3, `${w}x${h} ${size} seats: ${ga.toFixed(1)}px above the board, ${gb.toFixed(1)}px below`);
+      ok(Math.abs(ga / (ga + gb) - 0.58) <= 0.03 || Math.abs(pt.top - potRoof - 8) <= 3 || (P.wide && (bd.bottom - R($('table')).top >= P.wide.floor - 3 || pt0.top - R($('table')).top <= P.wide.roof + 3)), `${w}x${h} ${size} seats: ${ga.toFixed(1)}px above the board, ${gb.toFixed(1)}px below`);
       { const tr = R($('toast')), off = (tr.top + tr.bottom) / 2 - (bd.top + bd.bottom) / 2; ok(Math.abs(off) <= 1.5, `${w}x${h} ${size} seats: the pop-up pill is ${off.toFixed(1)}px off the cards' row`); }
     }
     await open(375, 812);
@@ -1537,7 +1634,7 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
   });
 
   await t('dragging the raise slider draws only its own amount and buttons again', async () => {
-    await open(412, 923, fresh()); $('deal').click(); await idle(); const a = $('amt'); ok(!a.disabled, 'you can raise');
+    await open(412, 923, fresh()); W.__vr.script([]); $('deal').click(); await idle(); const a = $('amt'); ok(!a.disabled, 'you can raise');
     let other = 0; const mo = new W.MutationObserver(l => { for (const m of l) { const n = m.target.nodeType === 3 ? m.target.parentElement : m.target; if (!n.closest('#actCtl')) other++; } });
     mo.observe(W.document.getElementById('app'), { subtree: true, childList: true, characterData: true, attributes: true });
     a.value = a.max; a.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(0); mo.disconnect();
@@ -1621,6 +1718,21 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
     n.replaceWith(line); line.append(foot, n); const base = rect(foot).bottom; line.replaceWith(n);   // an empty inline block stands on the baseline
     const r = rect(box); return base - cap / 2 - (r.top + r.bottom) / 2;
   };
+  await t('the title\u2019s second line says what is being played: whole at every size and text size, clear of the buttons, in the height of the row, only at the table', async () => {
+    const worst = [];
+    for (const [w, h] of [[280, 653], [320, 568], [360, 640], [393, 852], [411, 870], [430, 932], [640, 360], [844, 390], [870, 411], [768, 1024], [1280, 800], [1920, 1080]]) for (const k of [1, .85, 1.3]) for (const [m, a, b, less] of [['mtt', 'Tournament', '10,000 players', '10K'], ['sng', 'Sit & Go', '6 players', ''], ['cash', 'Cash', '25 / 50 \u00b7 9 players', '25 / 50']]) {
+      await open(w, h, fresh({ size: 9, sngSize: 6, mttSize: 9, mttField: 10000, stakes: 'high' })); if (k !== 1) { scaleText(k); } W.__vr.go('home'); ok(!shown($('playing')), 'not on the games page'); await mode(m); W.dispatchEvent(new W.Event('resize')); await idle();
+      softly(worst, () => { const at = `${w}x${h} ${m} ${k * 100}%: `, larger = k < 1 && ((w > h && w < 1000) || w < 300) /* (small text, little room: this page shows the line larger than a phone does, which scales it once more) */, e = $('playing'), q = rect(e), says = [...e.children].map(x => x.textContent), row = rect(W.document.querySelector('.top')), title = W.document.querySelector('.brand>span'); ok(shown(e), at + 'there');
+        ok(says[0] === a && (says[2] === b || says[2] === less || (larger && !says[2]) || (m === 'mtt' && w > h && says[2] === '10K players')), at + 'says ' + says.join('')); if (w >= 375 && k <= 1 && !(w < 700 && w > h) && !larger) eq(says[2], b, at + 'all of it');
+        for (const x of qa('.top button')) if (x.offsetParent) ok(!overlap(q, rect(x)) , at + 'runs into #' + x.id); ok(larger || q.left - rect($('back')).right >= 3 && rect($('rulesBtn')).left - q.right >= 3, at + 'too near a button'); ok(Math.abs(mid(q) - (rect($('back')).right + rect($('rulesBtn')).left) / 2) < 2, at + 'in the middle');
+        ok(q.top >= row.top - 1 && q.bottom <= row.bottom + 1.5, at + `out of the row: ${(q.top - row.top).toFixed(1)} to ${(q.bottom - row.top).toFixed(1)} of ${row.height}`); ok(parseFloat(W.getComputedStyle(e).fontSize) * Math.max(1, k) >= 9.9 /* (a size set here is not scaled by this page, a phone does) */, at + 'letters of ' + W.getComputedStyle(e).fontSize); if (shown(title)) ok(rect(title).bottom <= q.top + 2, at + 'the name lies on it');
+        eq(e.getAttribute('aria-live'), null, at + 'read once, not announced again'); });
+    }
+    if (worst.length) throw new Error(worst.length + ' faults: ' + worst.slice(0, 10).join(' | '));
+    // the game at this table, not the choice for the next one
+    await open(411, 870, fresh({ size: 6, mttField: 1000, mttSize: 6 })); await mode('mtt'); W.__vr.script([]); await click('deal'); S().mttField = 10000; W.__vr.go('home'); W.__vr.go('table'); await idle(); ok(/^Tournament \u00b7 1,000 players$/.test(txt('playing')), txt('playing'));
+    await open(411, 870, fresh({ size: 6, stakes: 'micro' })); W.__vr.go('table'); await idle(); eq(txt('playing'), 'Cash \u00b7 0.50 / 1 \u00b7 6 players', 'the small stakes');
+  });
   for (const [w, h] of [[280, 653], [412, 883], [412, 919], [844, 390], [1366, 768]]) await t(`labels ${w}x${h}: the text is in the middle of its label, also with the phone's text at 85% or 130%`, async () => {
     const big = w > 1000, faults = [];
     for (const k of big ? [1] : [1, .85, 1.3]) {
@@ -1796,9 +1908,9 @@ const ACES = n => ({ button: 0, holes: { 0: ['AS', 'AH'], ...Object.fromEntries(
 
   await t('chips: your bet never lies on or passes over your own cards; a bet nobody called comes back', async () => {
     await calm(); await dealSlow(ACES(2)); await see(() => !W.__vr.busy, 'your turn');
-    W.__vr.script(['fold']); ok(q('#chips').compareDocumentPosition($('seats')) & 4, 'the chips lie under the seats and their cards');
+    W.__vr.script(Array(5).fill('fold')); ok(q('#chips').compareDocumentPosition($('seats')) & 4, 'the chips lie under the seats and their cards');
     hit1('4'); hit1('r'); await see(() => qa('.bet')[0].title === '5,000.00' || hand().phase === 'done', 'all-in in front');
-    await see(() => hand().phase === 'done' && !W.__vr.busy, 'over'); await see(() => txt('vCredit') === W.__vr.E.fmt(S().table.seats[0].stack), 'all of it back');
+    await see(() => hand().phase === 'done' && !W.__vr.busy, 'over'); eq(hand().refunds.length, 1, 'nobody called: the rest comes back'); await see(() => txt('vCredit') === W.__vr.E.fmt(S().table.seats[0].stack), 'all of it back');
   });
 
   await t('dealing: cards appear in their own places, no deck and none flying; the last hand fades; the buttons slide on; a player out of chips leaves and a new one comes in', async () => {

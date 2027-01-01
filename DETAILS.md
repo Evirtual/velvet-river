@@ -29,7 +29,10 @@ How the game works inside. The short version is in the [README](README.md).
   switched off) follows only public events, so it never gives a hand away.
 - Full rules: button and blinds (heads-up the button posts the small blind), minimum bet and raise, an all-in
   short of a full raise does not reopen the betting, uncalled bets are returned, side pots, split pots with
-  the odd cent (the odd chip in a Sit & Go or a tournament) to the first winner left of the button. All of it is in the Menu under Rules.
+  the odd chip to the first winner left of the button. All of it is in the Menu under Rules.
+- Amounts: cash tables show two decimals, and bets and split pots go in steps of 0.05 (`STEP` in `js/app.js`); a call and an
+  all-in are always exact, and odd cents already in a stack stay. Sit & Go and tournament chips are whole numbers; buy-ins,
+  prizes and your credit keep their cents.
 - Opponents never see your cards or the deck. Before the flop they play a starting-hand range set by their
   style (Tight, Solid, Loose, Caller); after it they estimate their chance by dealing random hands for the
   cards they can't see and compare it with the pot odds. They act after a short pause, and their seat shows

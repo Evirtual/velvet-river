@@ -122,7 +122,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-
 .plate{position:relative;z-index:2;width:100%;padding:5px 9px 6px;border-radius:11px;text-align:center;
   background:color-mix(in srgb,var(--deep) 95%,#fff);border:1px solid color-mix(in srgb,var(--deep) 62%,#f5c451);--edge:0 3px 0 -1px color-mix(in srgb,var(--deep) 45%,#000),0 5px 10px #0008;box-shadow:var(--edge);transition:box-shadow .2s,opacity .2s}
 .nm{display:block;font:600 11px/1.15 Rubik;font-size:calc(11px*var(--pf,1));margin-bottom:3px;letter-spacing:.02em;color:var(--tint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-inline:-6px}   /* a long name may use the box's side space */
-.stk{display:block;font:700 12.5px/1.2 Rubik;font-size:calc(12.5px*var(--pf,1));color:var(--gold2);white-space:nowrap}
+.stk{display:block;font:700 12.5px/1.2 Rubik;font-size:calc(12.5px*var(--pf,1));color:var(--gold2);white-space:nowrap;margin-inline:-3px}.stk[data-snug]{margin-inline:-7px}#table.tight .stk{margin-inline:-1px}#table.tight .stk[data-snug]{margin-inline:-4px}   /* an amount has more room than the name; snug: all of the box, before it is said in few letters */
 .hero .nm{font-size:calc(12px*var(--pf,1))}.hero .stk{font-size:calc(14px*var(--pf,1))}
 /* the text of a fixed-height label is centred by the grid, not by a line height in px: Android's text size setting (85% on some phones)
    scales a line height in px too, but not the label, and the text then sits too high or too low */
@@ -333,6 +333,11 @@ dialog::backdrop{background:linear-gradient(#000a calc(100% - min(150px,24vh)),v
 .top{grid-template-columns:1fr auto 1fr;gap:6px}
 .top .tl{display:flex;gap:4px}
 #muteBtn{justify-self:end}
+/* under the name, at the table: what is being played. Both stand in the height of the buttons */
+.name{display:grid;justify-items:center;align-content:center;min-width:0;height:40px}
+#playing{margin:0;width:max-content;font:600 12px/1.2 Rubik;font-size:calc(12px/max(1,var(--tz,1)));color:var(--tint);opacity:.85;white-space:pre;text-align:center}#playing[hidden]{display:none}#playing i{font-style:normal}
+#app:not(.lobby) .brand{line-height:.86}#app:not(.lobby) .name{row-gap:3px}
+#playing.two span{display:block}#playing.two i{display:none}
 #app.home #back{display:none}
 
 /* lobby: the three games, then the chosen game's settings and one button to play */
@@ -454,6 +459,7 @@ html.dlg .mode::after,html.dlg .art *{animation-play-state:paused!important}
 #actCtl.ahead .act[aria-pressed="true"] small{color:#3a2400aa}
 /* keyboard hints only where there is a keyboard: on a touch screen the letters under the buttons and the menu's Keys list mean nothing */
 @media (hover:none) and (pointer:coarse){.act small,.keys{display:none}}
+@media (max-width:699px){.act small{display:none}}   /* (no room beside the amounts) */
 /* a winning card lifts by 12% of its width: the board keeps that much room, plus 6px, under the pot and the level line */
 #board{margin-top:calc(var(--bc)*.12 + 6px)}
 /* opponents' faces up to 30% bigger (--avk, set by the layout from the seat width); they grow up and to the left, so the cards beside them and the name plate below keep their places */

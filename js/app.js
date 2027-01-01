@@ -6,6 +6,9 @@ const TEST = new URLSearchParams(location.search).has('test');
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
 const $ = id => document.getElementById(id);
 const fmt = E.fmt;
+// bets, raises and split pots go in steps of the smallest chip, in cents: this at the cash tables, a whole chip (100) in a Sit & Go or a tournament.
+// A call and an all-in are always the exact amount
+const STEP = 5;
 const sfmt = c => c > 0 ? '+' + fmt(c) : c < 0 ? '\u2212' + fmt(-c) : fmt(0);
 // the system's cryptographic random numbers, fetched a block at a time (a call for each was slow); each is used once, then wiped
 const RANDOM = new Uint32Array(1024); let randomAt = RANDOM.length;
@@ -75,7 +78,7 @@ function newTable(size, credit) {
 function newSng(size) {
   const t = newTable(size, SNG.chips);
   t.seats.forEach(s => { s.stack = SNG.chips; s.rebuys = 0; });
-  t.blinds = blindsAt(0);
+  t.blinds = blindsAt(0); t.unit = 100;
   return { size, state: 'ready', table: t, hands: 0, place: null, prize: 0, out: [], lastOut: [], lastRebuy: [],
     buyIn: S.sngBuyIn, rebuys: S.sngRebuys, per: S.sngPer, entries: size, offer: false };
 }
@@ -350,7 +353,7 @@ function readTextSize() {
   if (z !== TZ) { TZ = z; document.documentElement.style.setProperty('--tz', z); }
 }
 function layout() {
-  readTextSize();
+  readTextSize(); renderPlaying();
   fitNow();   // the buttons' texts first: they decide how high the table is
   const tb = $('table'), w = tb.clientWidth, h = tb.clientHeight, n = T().seats.length;
   if (!w || !h) return;
@@ -358,12 +361,16 @@ function layout() {
   tb.classList.toggle('tight', tight);
   const big = parseFloat(getComputedStyle(tb).getPropertyValue('--k')) || 1;   // big monitors: how much larger (css/fit.css)
   const portrait = h > w * 0.9 && !(SIDEWAYS.matches && h < 360), spots = SPOTS[portrait ? 'p' : 'l'][n];
+  const wide = (innerWidth > innerHeight && h < w * 1.12) || (w >= 480 && h < w * .97), upright = h > w && !wide;   // a phone held sideways, a laptop: every bet has its own place here too, and the board's cards take what is left
+  const phone = wide && h < 440, low1 = wide && h < 360;   // phones sideways, and the smallest of them: everything a little lower, so the board's cards stay easy to read
   const st = tb.style, NINE = 0.93;   // nine on an upright phone: the players a little smaller, so the board has air beside it
   // a low table is limited by its height, but its seats still need the width a stack of 19,900.00 can be read at
-  const sw = Math.round(tight ? clamp(w * (n === 9 ? 0.19 : 0.25), 48, 72) : clamp(Math.min(w * (n === 9 ? (portrait ? 0.19 * NINE : 0.12) : portrait ? 0.25 : 0.14), h * 0.24), n === 9 && portrait ? 60 : 62, 132 * big));
-  const sc = Math.round(clamp(Math.min(sw * 0.38, h * (portrait ? 0.06 : 0.085)), 20, 48 * big));
-  const hc = Math.round(clamp(Math.min(w * 0.16, h * 0.14), 38, 96 * big));
-  const pf = tight ? 1 : clamp(sw / 100, n === 9 && portrait ? 0.95 : 1, 1.6);   // larger seats have larger letters
+  const lowKey = [w, h, n].join(), held = !wide && w < 480 && innerHeight > innerWidth, lower = held && SMALLER.has(lowKey);   // a small upright phone where smaller cards alone do not make the room (found below)
+  const less = (wide && (n === 9 || h < 340)) || lower ? 0.9 : 1;   // nine sideways, and everybody on a very low screen: the players a little smaller, and their letters half as much, so the table has air
+  const sw = Math.round(less * (tight ? clamp(w * (n === 9 ? 0.19 : 0.25), 48, 72) : clamp(Math.min(w * (n === 9 ? (portrait ? 0.19 * NINE : 0.12) : portrait ? 0.25 : 0.14), h * 0.24), n === 9 && portrait ? 60 : 62, 132 * big)));
+  const sc = Math.round(clamp(Math.min(sw * 0.38, h * (portrait ? 0.06 : 0.085)), less < 1 ? 17 : 20, 48 * big));
+  const hc = Math.round(clamp(Math.min(w * 0.16, h * (low1 || lower ? 0.112 : phone ? 0.125 : 0.14)), (wide && tight) || lower ? 33 : 38, 96 * big));
+  const pf = (tight ? 1 : clamp(sw / 100, n === 9 && portrait ? 0.95 : 1, 1.6)) * (1 + less) / 2;   // larger seats have larger letters
   // a changed variable restyles the whole table: written only when it is another value
   const put = (k, v) => { if (st.getPropertyValue(k) !== v) st.setProperty(k, v); };
   put('--sw', sw + 'px'); put('--sc', sc + 'px'); put('--hc', hc + 'px'); put('--pf', pf.toFixed(2));
@@ -386,17 +393,17 @@ function layout() {
   const out = n === 9 && portrait ? clamp(sW + 1 - w * 0.2, 0, 6) : 0;
   const xOf = px => clamp(px / 100 * w + (px === 15 ? -out : px === 85 ? out : 0), sW / 2 + 2, w - sW / 2 - 2);
   // the felt runs under the seats, so they sit on its rail; on an upright phone it is wide, so the board lies inside the rail
-  const side = Math.min(...spots.map(([px], i) => i ? xOf(px) : w / 2)), fx = Math.round(n === 2 ? w * (portrait ? 0.03 : 0.1) : side * (portrait ? 0.36 : 0.85));
+  const side = Math.min(...spots.map(([px], i) => i ? xOf(px) : w / 2)), fx = Math.round(n === 2 ? w * (portrait ? 0.03 : 0.1) : side * (portrait ? 0.36 : low1 && n === 6 ? 0.45 : 0.85));
   const ft = Math.round(T0 + sH * 0.45), fb = h - Math.round(hH * 0.45), RAIL = 12;
   const fr = n === 9 && portrait && h < 460 ? 64 : 999;   // nine players on a small phone: squarer corners, so there is felt for everyone's chips
   put('--fr', fr + 'px');
   // half the width of the felt, y px from the top of the table
   const feltHalf = y => { const W = w - 2 * fx, r = Math.min(W / 2, (fb - ft) / 2, fr), over = Math.abs(y - (ft + fb) / 2) - ((fb - ft) / 2 - r); return W / 2 - r + (over <= 0 ? r : over < r ? Math.sqrt(r * r - over * over) : 0); };
-  const line = tight ? 12 : 14 * pf, gap = tight ? 3 : 5, tour = sngMode() || mttMode();
+  const line = tight || phone ? 12 : 14 * pf, gap = tight || phone ? 3 : 5, tour = sngMode() || mttMode();
   // above the pot is free room as high as a pile (`up`); side pots and the blind level have a line each. On a table without room for that,
   // the board keeps its size instead, and the two lines take turns in one place
   const pileW = bc => clamp(bc * 0.42, 13, 40 * big), pileH = bc => pileW(bc) * CHIPS.height(4) - 4;
-  function solve(up, two) {
+  function solve(up, two, cap) {
     const blockH = bc => bc * 1.4 + (bc * 0.36 + 6) + line + gap * 2 + (tight ? 3 : 6) + bc * 0.12 + (two ? line + gap : 0) + (up ? pileH(bc) : 0);   // pot, lines, board and the gaps, and room for a winning card to lift
     let bc = Math.round(Math.min(w * 0.15, h * 0.15, 104 * big, cap)), ys = null, cy = (topB + heroT) / 2;
     const place = (bt, bb) => spots.map(([, a]) => a === 'hero' ? h - 2 - hH / 2 : a === 'top' ? T0 + sH / 2 : a === 'bottom' ? h - 2 - sH / 2 : a === 'mid' ? cy
@@ -421,7 +428,22 @@ function layout() {
   }
   // the largest cards that leave the pot its 8px, where your own seat holds the board up (found below)
   const capKey = [w, h, n, sH, hH, tight].join(), cap = CARD_CAP.get(capKey) || Infinity;
-  const least = solve(false, false), fits = [[true, tour], [false, tour], [true, false]].map(o => solve(...o)).find(r => r.bc >= least.bc - 1) || least;
+  const least = solve(false, false, cap); let fits = [[true, tour], [false, tour], [true, false]].map(o => solve(...o, cap)).find(r => r.bc >= least.bc - 1) || least;
+  if (wide) { fits = { ...least, up: true, two: false }; }
+  // sideways: the top player's bet, the pot with its chips on top, the line, the board and your own bet lie under each other. At a table of nine the two bets at the top have the pot's chips between them
+  const roofW = T0 + sH - (tight ? 9 : 20 * pf), heroW = h - 2 - hH, betW = tight ? 10 : low1 ? 11 : held ? Math.round(clamp(sc * .5, 11, 26) * 2) / 2 : Math.round(clamp(sc * .5, 11, 26) * (n === 9 ? 1.15 : phone ? 1.06 : 1.15) * 2) / 2, bets = (phone && (n !== 9 || low1)) || (held && h < 480) ? 3 : 4, betH = betW * CHIPS.height(bets) + 10 * pf * TZ + 1, highW = h > 480 ? 4 : held || (phone && (n !== 9 || low1)) ? 2 : 3;
+  // and beside the board is room for the bets of the players at the sides
+  const betsW = Math.max(betW * 2 + 2, (phone ? 33 : 46) * pf * TZ), besideW = n === 2 ? 1e4 : n === 9 ? w / 2 - xOf(spots[2][0]) - sW / 2 - betsW - (phone ? 10 : 16) : w / 2 - xOf(spots[1][0]) - sW * .46 - betsW / 2 - 8;
+  if (wide) fits.bc = Math.min(least.bc, cap, Math.round(h * .125), Math.max(phone && n === 9 ? 31 : 38, Math.floor(besideW / 2.66)));
+  const overPot = bc => { const p = pileW(bc) * CHIPS.height(highW) - 2; return n === 9 ? Math.max(betH + 7, p + 3) : betH + 7 + p; }, underBoard = betH + 11;
+  const crowded = (bc, air = 0) => air + overPot(bc) + bc * .36 + 6 + line + gap * 2 + bc * 1.52 + underBoard > heroW - roofW;
+  // a small upright phone, where the bets would not all find their places beside cards this large: the same there. Cards down to 28px, then the players smaller too
+  const slim = held && n > 2 && crowded(solve(false, false, Infinity).bc, 36), packed = wide || slim;
+  if (slim) { fits = { ...solve(false, false, Infinity), up: true, two: false }; fits.bc = Math.min(fits.bc, cap, n === 6 ? Math.max(28, Math.round(h * .115)) : 99); }
+  if (packed) while (fits.bc > (slim ? 28 : 25) && crowded(fits.bc)) fits.bc--;
+  const small = () => { if (SMALLER.size > 60) SMALLER.clear(); SMALLER.add(lowKey); return layout(); };
+  if (slim && !lower && crowded(fits.bc)) return small();
+  if (wide && n === 9) fits.bc = Math.max(Math.min(fits.bc, 28), Math.round(fits.bc * .92));   // a little smaller than they could be, for the same reason, but always easy to read
   const { bc, cy, ys } = fits, two = fits.two || !tour;
   tb.classList.toggle('turns', !two);
   boxes.forEach((el, i) => {
@@ -434,39 +456,40 @@ function layout() {
   const was = parseFloat(st.getPropertyValue('--cy')) || 0;
   if (!was) st.setProperty('--cy', cy + 'px');
   // the pot's name as wide as it will be: from its letters, so nothing has to be measured again
-  const h0 = H(), edgeX = n === 6 && h > w ? Math.min(...spots.slice(1).map(([x]) => xOf(x))) : 0,
+  const h0 = H(), edgeX = n === 6 && upright ? Math.min(...spots.slice(1).map(([x]) => xOf(x))) : 0,
     capX = edgeX ? Math.max(48, w / 2 - edgeX - sw * .46 - Math.max(23, 23 * pf * TZ) - 6) : Infinity, half0 = Math.min(capX, Math.max(bc, potHalf(h0 ? E.potTotal(h0) : 0, bc))), half = Math.min(capX, w < 380 ? Math.ceil(half0 / 4) * 4 : Math.ceil(half0 / 12) * 12), pw = pileW(bc);   // in steps, so the bets keep their places while the pot grows
-  const from = was || cy, middle = () => centreBoard(cy, cy - from, fits.up ? pileH(bc) : 0, half);
+  const from = was || cy, middle = () => packed ? centreWide(cy - from, roofW + overPot(bc), heroW - underBoard, cy, topB, heroT) : centreBoard(cy, cy - from, fits.up ? pileH(bc) : 0, half);
   let to = middle();
   // no room for 8px both over the pot and under the board: the seats beside you that hold the board up go down by what is missing, as far as they can
-  if (potLack > 0.5) {
+  if (potLack > 0.5 && !packed) {
     let moved = false;
     spots.forEach(([, a], i) => { const y = a === 'below' ? Math.min(h - 2 - sH / 2, ys[i] + Math.ceil(potLack)) : ys[i]; if (y > ys[i]) { ys[i] = y; boxes[i].style.top = y + 'px'; moved = true; } });
     if (moved) to = middle();
   }
-  if (potLack > 0.5 && bc > 30) { if (CARD_CAP.size > 60) CARD_CAP.clear(); CARD_CAP.set(capKey, bc - 1); return layout(); }   // cards a pixel smaller, until it has them
+  if (slim && !lower && potLack > 0.5 && bc <= 28) return small();
+  if (potLack > 0.5 && bc > (wide ? 20 : slim ? 28 : 30)) { if (CARD_CAP.size > 60) CARD_CAP.clear(); CARD_CAP.set(capKey, bc - 1); return layout(); }   // cards a pixel smaller, until it has them
   // the game's pop-up pills sit level with the board's cards, not with the pot and cards together
   const t = tb.getBoundingClientRect(), at = e => { const b = e.getBoundingClientRect(); return { l: b.left - t.left, r: b.right - t.left, t: b.top - t.top + to - from, b: b.bottom - t.top + to - from }; };
   const board = at($('board')), pot = at($('pot')); { const d = potTop(); pot.t -= d; pot.b -= d; }
   // on an upright screen, while there are no side pots, the pot and the level stand lower, in the line kept free for them (nine in a cash game: the pot stays clear of the chips beside it)
-  const pd = h > w && two && (n !== 9 || tour) ? $('sidepots').offsetHeight + (tight ? 3 : 5) : 0; potDown = pd; put('--pd', pd + 'px');
+  const pd = upright && !slim && two && (n !== 9 || tour) ? $('sidepots').offsetHeight + (tight ? 3 : 5) : 0; potDown = pd; put('--pd', pd + 'px');
   put('--by', +((board.t + board.b) / 2).toFixed(2) + 'px'); put('--th', Math.floor(2 * (heroT - (board.t + board.b) / 2) - 8) + 'px');
   put('--cy', to + 'px');
   // the pot's chips stand on top of its name, as high as the room under the top players' boxes allows; beside it only where there is none
   const POT_AIR = -2, potH = k => pw * CHIPS.height(k) + POT_AIR, above = pot.t - (T0 + sH - (tight ? 9 : 20 * pf)) - (n % 2 ? 2 : clamp(sc * .5, 11, 26) * CHIPS.height(4) + 10 * pf * TZ + 12);
-  const fit = room => h > w && [4, 3, 2].find(k => potH(k) <= room) || 0, high = fits.up ? 4 : fit(above), low = (high && n !== 9) || tb.classList.contains('sides') ? 0 : pd, live = n === 9 ? low : 0, up = high || (low && fit(above + low));   // (on small phones they fit only while the pot stands low)
+  const fit = room => packed ? highW : upright && [4, 3, 2].find(k => potH(k) <= room) || 0, high = fits.up && !packed ? 4 : fit(above), low = (high && n !== 9) || tb.classList.contains('sides') ? 0 : pd, live = n === 9 ? low : 0, up = high || (low && fit(above + low));   // (on small phones they fit only while the pot stands low)
   const key = [w, h, n, bc, to, pd, low, sw, sc, hc, ys.join(), up, tight, half, TZ].join('|');
   if (!PLACE || PLACE.key !== key || (betsWanted && !PLACE.bet)) {
-    PLACE = { key, w, h, up, pw, tight, pf, sH, sW };
+    PLACE = { key, w, h, up, pw, tight, pf, sH, sW, high: packed ? bets : 4, held, apart: slim && n === 9 ? 16 : 2, wide: packed && { roof: roofW + overPot(bc), floor: heroW - underBoard, above: topB, below: heroT } };
     PLACE.seats = boxes.map((el, i) => { const p = el.children[i ? 2 : 1]; return { x: i ? xOf(spots[i][0]) : w / 2, y: ys[i], top: ys[i] - (i ? sH : hH) / 2, plate: ys[i] - el.offsetHeight / 2 + p.offsetTop + p.offsetHeight / 2 }; });
     // labels may be a little wider than their player, but never reach the next one's
     { let room = 18; const p = PLACE.seats; for (let i = 1; i < p.length; i++) for (let k = i + 1; k < p.length; k++) if (Math.abs(p[i].y - p[k].y) < sH * .5) room = Math.min(room, Math.abs(p[i].x - p[k].x) - sW); const v = clamp(Math.floor(room - 2), 0, 16) + 'px'; if (tb.style.getPropertyValue('--tw') !== v) { tb.style.setProperty('--tw', v); FITTED = new WeakMap(); } }
-    PLACE.pot = { cap: capX, bc, y: up ? pot.t - POT_AIR : pot.b, half, top: up ? pot.t + low - potH(up) : pot.t, t: pot.t + live, air: fits.up ? pileH(bc) : 0 };
+    PLACE.pot = { cap: capX, bc, y: up ? pot.t - POT_AIR : pot.b, half, top: up ? pot.t + low - potH(up) : pot.t, t: pot.t + live, air: fits.up && !packed ? pileH(bc) : 0 };
     const old = SPOT_CACHE.get(key);
     if (old) Object.assign(PLACE, old);
-    else if (betsWanted) placeBets({ half: half + (up ? 0 : pw + 4), board, pot: { ...pot, t: pot.t + live, b: pot.b + live }, feltHalf, low: n === 9 ? 0 : pd, ft, fb, RAIL, heroHalf: Math.max(sW * 0.625, hc * 0.9), hH, bc });
+    else if (betsWanted) placeBets({ half: half + (up ? 0 : pw + 4), board, pot: { ...pot, t: pot.t + live, b: pot.b + live }, feltHalf, low: n === 9 ? 0 : pd, ft, fb, RAIL, heroHalf: Math.max(sW * 0.625, hc * 0.9), hH, bc, wide: (wide || (slim && n === 6)) && betW, high: packed ? bets : 4 });
     if (SPOT_CACHE.size > 30) SPOT_CACHE.clear();
-    if (PLACE.bet) { const { bet, cw, tw } = PLACE; SPOT_CACHE.set(key, { bet, cw, tw }); layBets(); }
+    if (PLACE.bet) { const { bet, cw, tw, solid, letter } = PLACE; SPOT_CACHE.set(key, { bet, cw, tw, solid, letter }); layBets(); }
   }
   potSize();
   { const el = $('toast'), key = [bc, tb.style.getPropertyValue('--th'), TZ].join(); if (el.classList.contains('on') && el.dataset.fit !== key) { el.dataset.fit = key; fitToast(el, /^Level /.test(el.textContent)); } }
@@ -478,17 +501,17 @@ let around = null, step = 0;   // steps away from a point, the nearest first
 function placeBets(o) {
   const small = PLACE.w < 380 && PLACE.seats.length === 9, by = small ? 2 : 3;
   if (step !== by) { step = by; around = []; for (let y = -180; y <= 180; y += by) for (let x = -180; x <= 180; x += by) { const d = Math.hypot(x, y); if (d <= 180) around.push([x, y, d]); } around.sort((a, b) => a[2] - b[2]); }
-  const { w, h, seats, sW, sH, pf } = PLACE, n = seats.length, cx = w / 2, cyB = (o.board.t + o.board.b) / 2, sc = parseFloat($('table').style.getPropertyValue('--sc'));
-  const lineW = sngMode() || mttMode() ? 62 * pf * TZ * (PLACE.tight ? .9 : 1) : o.bc * (n === 6 ? 1.3 : 2.1);   // (cash: only side pots, which get shorter beside a bet: fitPots)
-  const middle = i => n === 9 && h > w && (i === 2 || i === 7);   // the two in the middle of the long sides
+  const { w, h, seats, sW, sH, pf } = PLACE, upright = (h > w || PLACE.held) && !o.wide, n = seats.length, cx = w / 2, cyB = (o.board.t + o.board.b) / 2, sc = parseFloat($('table').style.getPropertyValue('--sc'));
+  const lineW = o.wide ? Math.max(62 * pf * TZ, o.bc * 1.3) : sngMode() || mttMode() ? 62 * pf * TZ * (PLACE.tight ? .9 : 1) : o.bc * (n === 6 ? 1.3 : 2.1);   // (cash: only side pots, which get shorter beside a bet: fitPots)
+  const middle = i => n === 9 && upright && (i === 2 || i === 7);   // the two in the middle of the long sides
   // a seat ends a strip below its box (css: --un); these players' chips may lie in it
-  const first = Math.min(...seats.slice(1).map(s => s.y)), top = i => i > 0 && n > 2 && h > w && seats[i].y < first + 2;
-  const corner = i => h > w && ((n === 6 && Math.abs(cx - seats[i].x) > sW && cyB - seats[i].plate > sH * .6) || (n === 9 && (i === 3 || i === 6)));   // the upper ones at the sides
-  const lower = i => n === 6 && h > w && Math.abs(cx - seats[i].x) > sW && seats[i].plate - cyB > sH * .6;   // and the two beside you, their mirror image
-  const strip = i => top(i) || corner(i) || (n === 9 && h <= w) ? PLACE.tight ? 9 : 20 * pf : 0;
+  const first = Math.min(...seats.slice(1).map(s => s.y)), top = i => i > 0 && (o.wide ? n !== 9 || i === 4 || i === 5 : n > 2 && upright) && seats[i].y < first + 2;
+  const corner = i => upright && ((n === 6 && Math.abs(cx - seats[i].x) > sW && cyB - seats[i].plate > sH * .6) || (n === 9 && (i === 3 || i === 6)));   // the upper ones at the sides
+  const lower = i => n === 6 && upright && Math.abs(cx - seats[i].x) > sW && seats[i].plate - cyB > sH * .6;   // and the two beside you, their mirror image
+  const strip = i => top(i) || corner(i) || (n === 9 && h <= w) || o.wide ? PLACE.tight ? 9 : 20 * pf : 0;
   const box = (l, t, r, b) => ({ l, t, r, b }), blocks = seats.map((s, i) => i ? box(s.x - sW / 2 - (small ? 2 : 6), s.y - sH / 2 - 2, s.x + sW / 2 + (small ? 2 : 6), s.y + sH / 2 + 1 - strip(i)) : box(cx - o.heroHalf - 8, h - 2 - o.hH - 6, cx + o.heroHalf + 8, h));
   blocks.push(box(o.board.l - 3, o.board.t - o.bc * 0.12 - 2, o.board.r + 3, o.board.b + 3), box(cx - o.half - 3, PLACE.pot.t - 2, cx + o.half + 3, o.pot.b + 2), box(cx - o.half + 3, o.pot.b, cx + o.half - 3, o.pot.b + 2 + o.low), box(cx - PLACE.pw * 1.5 - 4, PLACE.pot.top - 2, cx + PLACE.pw * 1.5 + 4, o.pot.b),
-    ...(n === 9 && h > w && !PLACE.tight && (sngMode() || mttMode()) ? [box(cx - lineW, o.pot.b, cx + lineW, o.pot.b + 5 + 14 * pf), box(cx - o.bc * 1.4, o.pot.b, cx + o.bc * 1.4, o.board.t)] : [box(cx - (n === 9 && h > w ? Math.min(lineW, o.bc * 1.4) : lineW), o.pot.b, cx + (n === 9 && h > w ? Math.min(lineW, o.bc * 1.4) : lineW), o.board.t)]));   // under the pot: the line with the side pots or the level
+    ...(n === 9 && upright && !PLACE.tight && (sngMode() || mttMode()) ? [box(cx - lineW, o.pot.b, cx + lineW, o.pot.b + 5 + 14 * pf), box(cx - o.bc * 1.4, o.pot.b, cx + o.bc * 1.4, o.board.t)] : [box(cx - (n === 9 && upright ? Math.min(lineW, o.bc * 1.4) : lineW), o.pot.b, cx + (n === 9 && upright ? Math.min(lineW, o.bc * 1.4) : lineW), o.board.t)]));   // under the pot: the line with the side pots or the level
   const free = (x, y, W, H2) => { const l = x - W / 2, r = x + W / 2, t = y - H2 / 2, b = y + H2 / 2; return l > 1 && r < w - 1 && t > 1 && b < h - 1 && !blocks.some(k => k.l < r && k.r > l && k.t < b && k.b > t); };
   // chips lie nearer to the player who bet them than to anybody else, or not at all: a wrong owner is worse than none
   const gap = (x, y, W, H2, k) => Math.hypot(Math.max(k.l - x - W / 2, x - W / 2 - k.r, 0), Math.max(k.t - y - H2 / 2, y - H2 / 2 - k.b, 0));
@@ -508,14 +531,14 @@ function placeBets(o) {
     }
     return best;
   }
-  const letter = 10 * pf * TZ, base = clamp(sc * 0.5 / (n === 9 && h > w ? 0.93 : 1), 11, 26);   // (the chips keep their size)
+  const letter = 10 * pf * TZ, base = clamp(sc * 0.5 / (n === 9 && upright ? 0.93 : 1), 11, 26);   // (the chips keep their size)
   const sizes = [];
-  for (const k of n === 9 && h > w ? [1.3, 1.15, 1, .8] : [1.6, 1.3, 1, .8]) for (const tw of [46, 36, 27]) {
-    if (n === 6 && h > w && k > (w < 380 ? 1 : 1.3)) continue;   // larger ones would fit, but look too heavy
-    if (n === 2 && h > w && k > 1.3) continue;   // the same size in every game
+  for (const k of o.wide ? [o.wide / base, .8] : n === 9 && upright ? [1.3, 1.15, 1, .8] : [1.6, 1.3, 1, .8]) for (const tw of o.wide ? [46, 36, 33, 27] : [46, 36, 27]) {
+    if (n === 6 && upright && k > (w < 380 ? 1 : 1.3)) continue;   // larger ones would fit, but look too heavy
+    if (n === 2 && upright && k > 1.3) continue;   // the same size in every game
     if (small && (k > 1 || (k === 1 && tw > 36))) continue;   // no use trying
     if ((k === 1.6 && tw < 46) || ((k === 1.3 || k === 1.15) && tw < 36) || (k === .8 && tw > 36)) continue;
-    const cw = Math.round(base * k * 2) / 2, t = tw * pf * TZ, tall = cw * CHIPS.height(4);
+    const cw = Math.round(base * k * 2) / 2, t = tw * pf * TZ, tall = cw * CHIPS.height(o.high);
     // the amount under the chips, or beside them where the room is low
     sizes.push({ k, cw, tw: t, shapes: [[Math.max(cw * 2 + 2, t), tall + letter + 1, false], [cw * 2 + 4 + t, Math.max(tall, letter), true]] });
   }
@@ -524,12 +547,20 @@ function placeBets(o) {
   const orders = (function all(a) { return a.length < 2 ? [a] : a.flatMap((x, k) => all([...a.slice(0, k), ...a.slice(k + 1)]).map(r => [x, ...r])); })(Array.from({ length: Math.ceil(n / 2) - 1 }, (_, k) => k + 1));
   const solid = blocks.length, reach = Math.round(sH * 1.1 + 20); let got = null;
   for (const z of sizes) {
-    blocks.length = solid; const bet = Array(n).fill(null); let cost = (n === 9 && h > w ? 8 : 45) * sizes.indexOf(z);   // smaller chips count as a longer way
+    blocks.length = solid; const bet = Array(n).fill(null); let cost = (n === 9 && (upright || o.wide) ? 8 : 45) * sizes.indexOf(z);   // smaller chips count as a longer way
     if (got && cost >= got.cost) break;
     const ideal = (i, [W, H2]) => { const s = seats[i], dx = cx - s.x, dy = cyB - s.plate;
+      if (o.wide) {
+        const under = s.y + sH / 2 - strip(i) + H2 / 2 + 3, over = s.y - sH / 2 - H2 / 2 - 3, to = Math.sign(dx);
+        if (i === 0) return [cx, Math.round(h - 2 - o.hH - 7 - H2 / 2)];
+        if (Math.abs(dx) < 1 || (n === 9 && (i === 4 || i === 5))) return [Math.round(s.x), Math.round(under)];   // at the top: straight under the box
+        if (n === 9 && (i === 2 || i === 7)) return [Math.round(s.x + to * (sW / 2 + W / 2 + 8)), Math.round(s.plate)];   // at the sides: beside it
+        if (n === 9 && (i === 1 || i === 8)) return [Math.round(s.x), Math.round(over)];   // beside you: above their cards
+        return [Math.round(s.x + to * sW * .46), Math.round(dy > 0 ? under : over)];   // at the corners: diagonally, towards the middle
+      }
       // nine: the top players' chips under their boxes, everybody else's on the inner side: the two beside you off the corner of their cards, and the two in the middle have them beside
       // their cards, on the inner side, just above the board
-      if (n === 9 && h > w && (i === 1 || i === 8)) return [Math.round(s.x + Math.sign(dx) * (sW / 2 + 5)), Math.round(s.y - sH / 2 - H2 / 2 - 3)];
+      if (n === 9 && upright && (i === 1 || i === 8)) return [Math.round(s.x + Math.sign(dx) * (sW / 2 + 5)), Math.round(s.y - sH / 2 - H2 / 2 - 3)];
       if (middle(i)) return [Math.round(s.x + Math.sign(dx) * (sW / 2 + W / 2 + 9)), Math.round(o.board.t - o.bc * .12 - 3 - H2 / 2)];
       if (n === 6 && corner(i)) return [Math.round(s.x + Math.sign(dx) * sW * .46), Math.round(s.y + sH / 2 - strip(i) + H2 / 2 + 2)];   // the upper players at the sides: diagonally below the box
       if (lower(i)) return [Math.round(s.x + Math.sign(dx) * sW * .46), Math.round(s.y - sH / 2 - H2 / 2 - 3)];
@@ -545,7 +576,7 @@ function placeBets(o) {
       const by = small ? 2 : 3, at = orders[0].reduce((l, i) => (l[i] = [], l), []);
       for (const sh of z.shapes) {
         const [W, H2, row] = sh, want = orders[0].map(i => [i, ...ideal(i, sh)]);
-        for (const [i, x, y] of want) if (h > w && x + W / 2 <= cx - 1 && cx - x + W / 2 <= Math.min(o.feltHalf(y - H2 / 2), o.feltHalf(y + H2 / 2)) + 2 && free(x, y, W, H2) && free(w - x, y, W, H2) && mine(i, x, y, W, H2)) at[i].push([x, y, row ? 150 : 0, sh]);
+        for (const [i, x, y] of want) if ((upright || o.wide) && x + W / 2 <= cx - 1 && cx - x + W / 2 <= Math.min(o.feltHalf(y - H2 / 2), o.feltHalf(y + H2 / 2)) + 2 && free(x, y, W, H2) && free(w - x, y, W, H2) && mine(i, x, y, W, H2)) at[i].push([x, y, row ? 150 : 0, sh]);
         for (let y = Math.ceil(o.ft + H2 / 2); y + H2 / 2 <= o.fb; y += by) { const half = o.feltHalf(y), dry = y - H2 / 2 > o.ft + o.RAIL && y + H2 / 2 < o.fb - o.RAIL;
           for (let x = Math.ceil(cx - half - 2 + W / 2); x + W / 2 <= cx - 1; x += by) if (free(x, y, W, H2) && free(w - x, y, W, H2)) for (const [i, ix, iy] of want) { const d = Math.hypot(x - ix, y - iy) + (dry && cx - x + W / 2 <= half - o.RAIL ? 0 : 26) + (row ? 150 : 0) + (n === 6 && corner(i) && y - H2 / 2 < seats[i].y + sH / 2 - strip(i) - 4 ? 50 : 0);   // the amount belongs under the chips: beside them only where there is no other way
             if (d < reach + 226 && mine(i, x, y, W, H2)) at[i].push([x, y, d, sh]); } }
@@ -554,7 +585,7 @@ function placeBets(o) {
       let best = null;
       for (const order of orders) {
         const took = []; let sum = 0;
-        for (const i of order) { const p = at[i].find(p => took.every(q => Math.abs(p[0] - q[0]) >= (p[3][0] + q[3][0]) / 2 + 2 || Math.abs(p[1] - q[1]) >= (p[3][1] + q[3][1]) / 2 + 2)); if (p) { took.push(p); sum += p[2] * p[2] / 30; } else { took.push([-1e4, -1e4, 0, [0, 0]]); sum += 1e4; } }
+        for (const i of order) { const p = at[i].find(p => took.every(q => Math.abs(p[0] - q[0]) >= (p[3][0] + q[3][0]) / 2 + PLACE.apart || Math.abs(p[1] - q[1]) >= (p[3][1] + q[3][1]) / 2 + 2)); if (p) { took.push(p); sum += p[2] * p[2] / 30; } else { took.push([-1e4, -1e4, 0, [0, 0]]); sum += 1e4; } }
         if (!best || sum < best.sum) best = { sum, took: order.map((i, k) => [i, took[k]]) };
       }
       cost += best.sum;
@@ -562,7 +593,16 @@ function placeBets(o) {
     }
     if (!got || cost < got.cost) got = { bet, cost, ...z };
   }
+  blocks.length = solid;
+  // (what a long amount has to keep clear of, without the air around it)
+  PLACE.solid = blocks.map((k, j) => { const a = j && j < n ? small ? 2 : 6 : j === n + 1 ? 1 : j ? 3 : 8; return { ...k, l: k.l + a, r: k.r - a }; }); PLACE.letter = letter;
   Object.assign(PLACE, { bet: got.bet, cw: got.cw, tw: got.tw });
+}
+// sideways: the pot's name starts at `roof` at the earliest and the board ends at `floor`; between them it splits the free room 58 : 42, as below
+function centreWide(off, roof, floor, cy, above, below) {
+  const t0 = $('table').getBoundingClientRect().top, up = roof - ($('pot').getBoundingClientRect().top - t0 - potTop() + off), b = $('board').getBoundingClientRect(), down = floor - (b.bottom - t0 + off);
+  potLack = Math.max(0, up - down);
+  return +(cy + (up > down ? (up + down) / 2 : clamp(above + (below - above - b.height) * .58 - (b.top - t0 + off), up, down))).toFixed(2);
 }
 // The board's cards sit a little below halfway between the seats above them and the seats below them (the free room
 // splits 58 : 42, so the pot and level line above have room and the table looks balanced) (only seats the cards
@@ -570,7 +610,7 @@ function placeBets(o) {
 // any seat it reaches across.
 // `pile`: how much room stays free above the pot
 // `off` is how far the board still has to go to `cy`; returns where its middle should be
-const CARD_CAP = new Map();
+const CARD_CAP = new Map(), SMALLER = new Set();
 let potDown = 0;   // how far the pot and the level stand below their places while there are no side pots
 const potTop = () => parseFloat(getComputedStyle($('pot')).top) || 0;   // where they are now, also on the way
 let potLack = 0;   // how many px the pot is short of those 8, where the seats below leave no room for both
@@ -622,6 +662,15 @@ function settleChips() {
     sides: !h || (over && !revealing) ? [] : over ? h.pots : E.pots(h, true), due: Array(n).fill(0) };
   layBets();
 }
+// how wide an amount is under a bet, measured on the page itself (so the phone's own text size counts)
+let ruler = null; const widths = new Map();
+function textW(s) {
+  const k = s + PLACE.pf + '/' + TZ; if (widths.has(k)) return widths.get(k);
+  if (!ruler) { ruler = document.createElement('div'); ruler.className = 'bet'; ruler.setAttribute('aria-hidden', 'true'); ruler.append(document.createElement('b')); }
+  if (!ruler.isConnected) $('chips').append(ruler);
+  ruler.firstChild.textContent = s; const v = ruler.firstChild.getBoundingClientRect().width; ruler.remove();
+  if (widths.size > 300) widths.clear(); if (v && (!document.fonts || document.fonts.status === 'loaded')) widths.set(k, v); return v;
+}
 // the bets and the pot's chips, where layout() found room for them
 function layBets() {
   if (!PLACE || !PLACE.bet) return;
@@ -629,16 +678,33 @@ function layBets() {
   while (box.children.length > n) box.lastChild.remove();
   while (box.children.length < n) { const d = document.createElement('div'); d.className = 'bet'; d.innerHTML = '<span class="pile"></span><b></b>'; box.append(d); }
   if (st.getPropertyValue('--cw') !== cw + 'px') st.setProperty('--cw', cw + 'px');
+  // an amount with no room under its chips: 200.00 as 200, then in few letters, then smaller
+  const guess = s => [...s].reduce((a, c) => a + (/[.,]/.test(c) ? 2.8 : /[MBK]/.test(c) ? 8 : 6.2), 0) * PLACE.pf * TZ, long = s => guess(s) > tw + 2;
+  const texts = bet.map((p, i) => { const full = seen.bets[i] > 0 ? chip(seen.bets[i]) : '', whole = full.replace(/\.00$/, ''); return !long(full) ? full : long(whole) ? brief(full).replace(/\.00$/, '') : whole; });
+  const scale = texts.map(s => long(s) ? +(tw / guess(s)).toFixed(2) : 1), wide = texts.map((s, i) => s && bet[i] ? textW(s) * scale[i] + .5 : 0);
+  // where each amount really lies: higher under a low pile
+  const spot = bet.map((p, i) => { if (!p || !texts[i]) return null; CHIPS.draw(box.children[i].firstChild, seen.bets[i], 2, PLACE.high);
+    const e = PLACE.letter, t = p.row ? 0 : cw * Math.max(...[...box.children[i].firstChild.children].map(c => +c.style.getPropertyValue('--h'))), b = p.y + (p.row ? e : t + 1 + e) / 2; return { t: b - e, b, top: b - e - 1 - t }; });
   for (let i = 0; i < n; i++) {
     const d = box.children[i], p = bet[i], a = seen.bets[i] || 0;
     d.classList.toggle('on', a > 0 && !!p); d.classList.toggle('row', !!p && p.row);
     if (p) { d.style.left = p.x + 'px'; d.style.top = p.y + 'px'; }
-    CHIPS.draw(d.firstChild, p ? a : 0, 2, 4);
-    const full = a > 0 ? chip(a) : '', wide = s => [...s].reduce((a, c) => a + (/[.,]/.test(c) ? 2.8 : /[MBK]/.test(c) ? 8 : 6.2), 0) * PLACE.pf * TZ, long = s => wide(s) > tw + 2, whole = full.replace(/\.00$/, ''), s = !long(full) ? full : long(whole) ? brief(full).replace(/\.00$/, '') : whole;   // no room: 200.00 as 200
-    const b = d.lastChild, small = long(s) ? `calc(10px * var(--pf, 1) * ${(tw / wide(s)).toFixed(2)})` : '';
+    CHIPS.draw(d.firstChild, p ? a : 0, 2, PLACE.high);
+    // a wide one lies a little beside its chips where one side has more room than the other, 4px clear of everything
+    let size = 1, move = 0;
+    if (wide[i] > cw * 2 + 2) {
+      let l = tw / 2 + 1, r = l;
+      if (!p.row) { const me = spot[i]; l = p.x - 2; r = PLACE.w - 2 - p.x;
+        for (const k of PLACE.solid) if (k.t < me.b && k.b > me.t) { if (k.l >= p.x) r = Math.min(r, k.l - 4 - p.x); else if (k.r <= p.x) l = Math.min(l, p.x - k.r - 4); }
+        spot.forEach((q, j) => { if (!q || j === i || q.top >= me.b || q.b <= me.t) return; const dx = bet[j].x - p.x, far = Math.abs(dx), to = q.t < me.b && q.b > me.t ? Math.max(far / 2 - 2, far - wide[j] / 2 - 4) : far - cw - 3; if (dx > 0) r = Math.min(r, to); else if (dx < 0) l = Math.min(l, to); });
+        l = Math.max(l, tw / 2 - 1); r = Math.max(r, tw / 2 - 1); }
+      const has = Math.min(wide[i], l + r); size = Math.min(1, has / wide[i]); move = has / 2 > l ? has / 2 - l : has / 2 > r ? r - has / 2 : 0;
+    }
+    const s = texts[i], b = d.lastChild, small = size * scale[i] < 1 ? `calc(10px * var(--pf, 1) * ${(Math.floor(size * scale[i] * 100) / 100)})` : '', to = Math.abs(move) > .5 ? `translateX(${move.toFixed(1)}px)` : '';
     if (b.textContent !== s) b.textContent = s;
     if (b.dataset.fs !== small) b.style.fontSize = b.dataset.fs = small;
-    d.title = full;
+    if (b.dataset.to !== to) b.style.transform = b.dataset.to = to;
+    d.title = a > 0 ? chip(a) : '';
   }
   layPot();
 }
@@ -723,7 +789,7 @@ function chipsFollow(anim, from = 0) {
   return land + GATHER;
 }
 function writeStack(i) {
-  const e = seatNode(i).querySelector('.stk'), s = plain(shownStack(i));
+  const e = seatNode(i).querySelector('.stk'), s = chip(shownStack(i));
   if (e.dataset.cu) return;
   e.textContent = e.dataset.full = s; fitVal(e);
   if (i === 0) { const v = $('vCredit'); v.textContent = v.dataset.full = s; fitVal(v); }
@@ -803,12 +869,10 @@ function payoutMotion(h) {
 // a number that counts: the letters change, the text itself stays. A new text each time (textContent) made the browser go through the page's
 // style rules for every number, the largest part of the work on the finish screen
 function setNum(el, s) { const t = el.firstChild; if (t && t.nodeType === 3 && el.childNodes.length === 1) { if (t.data !== s) t.data = s; } else el.textContent = s; }
-// an amount in a player's box: cents only where there are some
-const plain = c => fmt(c).replace(/\.00$/, '');
-// chips in a Sit & Go or a tournament are whole; money, at the cash tables, always shows its cents
-const chip = c => sngMode() || mttMode() ? plain(c) : fmt(c);
+// chips in a Sit & Go or a tournament are whole numbers (an older saved game may still hold parts: they are shown); at a cash table they are money, with cents
+const whole = () => sngMode() || mttMode(), plain = c => fmt(c).replace(/\.00$/, ''), chip = c => whole() ? plain(c) : fmt(c);
 function countUp(el, from, to, delay) {
-  const token = String(Math.random()), box = el.matches('.stk'), put = c => { const s = el.dataset.now = box ? plain(c === to ? c : Math.floor(c / 100) * 100) : chip(c); setNum(el, el.dataset.brief ? brief(s) : s); };
+  const token = String(Math.random()), put = c => { const s = el.dataset.now = chip(whole() && c !== to ? Math.floor(c / 100) * 100 : c); setNum(el, el.dataset.brief ? brief(s) : s); };
   el.dataset.cu = token;
   const steps = 14;
   for (let k = 0; k <= steps; k++) setTimeout(() => {
@@ -915,7 +979,7 @@ function refreshSeats() {
     if (i) paintFace(i);
     const stk = el.querySelector('.stk');
     // written only when it changes, and fitted at once: else the whole number would stand there until the next fitting, too wide for its box
-    { const s = plain(shownStack(i)); if (stk.dataset.full !== s || stk.dataset.cu || !stk.textContent) { delete stk.dataset.cu; stk.textContent = stk.dataset.full = s; tags.push(stk); } }
+    { const s = chip(shownStack(i)); if (stk.dataset.full !== s || stk.dataset.cu || !stk.textContent) { delete stk.dataset.cu; stk.textContent = stk.dataset.full = s; tags.push(stk); } }
     el.classList.toggle('gone', !!(i && seat.out && h && !p));
     el.classList.toggle('toact', !!(h && h.phase === 'betting' && h.toAct === i));
     el.classList.toggle('folded', !!(p && p.folded));
@@ -923,21 +987,21 @@ function refreshSeats() {
     el.classList.toggle('won', !!(r && r.won > 0));
     const tag = el.querySelector('.tag');
     let text = '', cls = '';
-    el._two = r && r.won > 0 && r.shown ? [`Won ${plain(r.won)}`, SHORT(r.hand)] : null;
-    if (r && r.won > 0) { text = el._two ? el._two[turnsOf ? turnNo % 2 : 0] : `Won ${plain(r.won)}`; cls = 'win'; }
+    el._two = r && r.won > 0 && r.shown ? [`Won ${chip(r.won)}`, SHORT(r.hand)] : null;
+    if (r && r.won > 0) { text = el._two ? el._two[turnsOf ? turnNo % 2 : 0] : `Won ${chip(r.won)}`; cls = 'win'; }
     else if (final && seat.out && seat.place) { text = 'Out \u00b7 ' + ord(seat.place); cls = 'fold'; }   // their cards stay face up
     else if (r && r.shown) text = SHORT(r.hand);
     else if (p) { text = p.label; cls = p.folded ? 'fold' : p.allIn ? 'allin' : ''; if (p.allIn && !/All-in|all-in/.test(text)) text = 'All-in'; }
     else if (seat.out && seat.place) { text = 'Out \u00b7 ' + ord(seat.place); cls = 'fold'; }
     else if (h || seat.stack === 0) text = seat.stack === 0 ? 'Out of chips' : 'Sitting out';
-    text = text.replace('Raise to', 'Raise').replace(/\.00$/, '');   // the box is narrow
+    text = text.replace('Raise to', 'Raise').replace(/\d[\d,]*\.\d\d$/, a => chip(Math.round(a.replace(/,/g, '') * 100)));   // the box is narrow
     const changed = text && tag.dataset.full !== text;
     // a move is called out for a second and a half, with its amount. All-in, a win and the hands stay
     // (where a small table has no room for a player's chips, the amount is said here instead, as long as it lies in front)
     const told = p && p.bet > 0 && PLACE && PLACE.bet && !PLACE.bet[i];
     if (p && (!done || p.folded) && !told) text = /all-in/i.test(text) ? 'All-in' : !/^(SB|BB|Ante)/.test(text) && fresh(el, h, i) ? text : '';
     tag.textContent = tag.dataset.full = text; tag.className = 'tag' + (text ? ' on' : '') + (cls ? ' ' + cls : '');
-    el.classList.toggle('said', !!text); { const move = /^(Fold|Check|Call|Bet|Raise|All-in)\b/.exec(text); if (move) tag.classList.add('say', 'say-' + move[1].toLowerCase()); }   // each move has its own colour
+    el.classList.toggle('said', !!text); { const move = /^(Fold|Check|Call|Bet|Raise|All-in)\b/.exec(text); if (move) tag.classList.add('say', 'say-' + move[1].toLowerCase()); if (told) tag.dataset.told = 1; else delete tag.dataset.told; }   // each move has its own colour
     tags.push(tag);
     if (changed) popTag(tag);
     const marks = [];
@@ -1058,19 +1122,22 @@ function fitVal(b) {
   const actBox = b.parentElement.matches('.act') ? b.parentElement : null;
   const over = () => b.scrollWidth > b.clientWidth + .5 || (!!actBox && b.offsetHeight > actBox.clientHeight - 6), size = min => { b.style.fontSize = ''; shrink(b, parseFloat(getComputedStyle(b).fontSize), min, 60, over, () => Math.min(b.clientWidth / b.scrollWidth, actBox ? (actBox.clientHeight - 6) / b.offsetHeight : 1)); };
   // an amount that may be said in few letters (dataset.full: the whole text) keeps all its digits while they can be read
+  if (b.dataset.snug) delete b.dataset.snug;
   const full = b.textContent !== 'All-in' && b.dataset.full, few = full ? brief(full) : full;
   if (full && few !== full) {
-    b.textContent = full; b.style.fontSize = '';
-    size(b.closest('#panel') || b.matches('.tag.say') ? 8 : 9);   // your own credit stays exact the longest
-    const short = over();
-    if (short) { b.textContent = few; size(b.matches('.tag') ? 7 : 8);   // (a label on the smallest phones)
+    const say = b.matches('.tag.say') && !b.dataset.told;   // a move with its amount
+    b.textContent = full; size(b.closest('#panel') ? 8 : 9);   // your own credit stays exact the longest
+    if (over() && b.matches('.stk')) { b.dataset.snug = 1; size(9); }   // nearer to the edges of its box first
+    const short = over(); if (short) delete b.dataset.snug;
+    if (short) { b.textContent = few; size(say ? 9 : b.matches('.tag') ? 7 : 8);   // (a label on the smallest phones)
       b.dataset.brief = 1; b.title = full; } else if (b.dataset.brief) { delete b.dataset.brief; b.removeAttribute('title'); }
     if (b.dataset.cu) b.textContent = short ? brief(b.dataset.now) : b.dataset.now;   // it is counting up to that amount
   } else { if (b.dataset.brief) { delete b.dataset.brief; b.removeAttribute('title'); }
     // a button always says the exact amount: over two lines when one is too narrow
     const act = b.parentElement.matches('.act'); if (act) b.style.whiteSpace = '';
-    size(act ? 9 : full && b.matches('.tag.say') ? 7 : 8);
-    if (act && over()) { b.style.whiteSpace = 'normal'; size(8); } }
+    size(act || (full && b.matches('.tag.say')) ? 9 : 8); if (act && over()) { b.style.whiteSpace = 'normal'; size(8); } }
+  // a move is read in a second and a half: where its amount would need letters under 9px, the word alone; the amount lies under the player's chips
+  if (full && b.matches('.tag.say') && over()) { if (!b.dataset.told && / /.test(full)) b.textContent = /^\S+/.exec(full)[0]; size(b.dataset.told ? 7 : 8); }
   fitted(b, key);
 }
 // a line under the pot may be as wide as leaves 6px to the seats beside it (with their dealer and blind markers)
@@ -1078,6 +1145,8 @@ function fitVal(b) {
 function fitLevel(lv) {
   keepClear(lv); fitVal(lv);
   if (lv.scrollWidth > lv.clientWidth + .5 && / hands? left$/.test(lv.textContent)) { lv.textContent = lv.textContent.replace(/ hands? left$/, ' left'); fitVal(lv); }
+  if (lv.scrollWidth > lv.clientWidth + .5) { const few = brief(lv.textContent); if (few !== lv.textContent) { lv.textContent = few; fitVal(lv); } }   // blinds in the millions
+  if (lv.scrollWidth > lv.clientWidth + .5 && / \u00b7 ante /.test(lv.textContent)) { lv.textContent = lv.textContent.split(' \u00b7 ante ')[0]; fitVal(lv); }
 }
 function keepClear(line) {
   line.style.maxWidth = ''; line.style.fontSize = '';
@@ -1129,8 +1198,10 @@ function fitAll() {
   const labs = [...document.querySelectorAll('#panel small')];
   if (!labs.every(l => isFitted(l, fitKey(l)))) {
     for (const l of labs) { FITTED.delete(l); fitVal(l); }
-    const ls = Math.min(...labs.map(l => parseFloat(getComputedStyle(l).fontSize)));
-    for (const l of labs) { l.style.fontSize = ls / TZ + 'px'; fitted(l, fitKey(l)); }
+    let ls = Math.min(...labs.map(l => parseFloat(getComputedStyle(l).fontSize)));
+    const all = () => { for (const l of labs) l.style.fontSize = ls / TZ + 'px'; }; all();
+    while (ls > 6.5 && labs.some(l => l.scrollWidth > l.clientWidth)) { ls -= .5; all(); }   // whole words, whatever the phone does with the size
+    for (const l of labs) fitted(l, fitKey(l));
   }
   // the blinds line under the pot keeps clear of the seats beside it (with their dealer and blind markers): it gets smaller instead
   const lv = $('level');
@@ -1254,10 +1325,9 @@ function presetTo(kind, L) {
   const pot = L.pot + L.toCall;                         // the pot once you have called
   const x = kind === 'min' ? L.minTo : kind === 'all' ? L.maxTo
     : L.currentBet + (kind === 'half' ? pot / 2 : pot);
-  return clamp(wholeBet(x), L.minTo, L.maxTo);
+  return inSteps(x, L);
 }
-// a bet in a Sit & Go or a tournament is made of whole chips
-const wholeBet = x => sngMode() || mttMode() ? Math.round(x / 100) * 100 : Math.round(x);
+
 // while the others act you can choose your move ahead: what you would owe now, seen from your own seat
 function myView() {
   const t = T(), h = t.hand;
@@ -1280,6 +1350,7 @@ function actText(id, s) {
   const sp = $(id).firstElementChild; if (sp.textContent === s) return;
   const m = /^(.*) ([\d.,]+)$/.exec(s);
   if (m) sp.innerHTML = `<i>${m[1]}</i> <i>${m[2]}</i>`; else sp.textContent = s;
+  $(id).querySelector('small').style.visibility = m && m[2].length > 6 ? 'hidden' : '';   // the key's letter makes way for a long amount
   fitVal(sp);
 }
 // a line made of parts: it breaks only between them, and the dot stays at the end of its line
@@ -1295,7 +1366,7 @@ function levelNow() {
 // the level line takes turns, with the same soft fade as the winner's box: the level, its blinds, and the next ones
 let levelTexts = [], levelAt = 0, levelTimer = null;
 function setLevel(tag, now) {
-  const sum = b => `${fmt(b.sb)} / ${fmt(b.bb)}${b.ante ? ` \u00b7 ante ${fmt(b.ante)}` : ''}`.replace(/\.00\b/g, '');
+  const sum = b => `${chip(b.sb)} / ${chip(b.bb)}${b.ante ? ` \u00b7 ante ${chip(b.ante)}` : ''}`;
   const texts = !tag ? [] : !now ? [tag] : [tag, `Blinds ${sum(now.b)}`, ...(now.last ? [] : [`Next ${sum((mttMode() ? mBlinds : blindsAt)(now.k + 1))}`])];
   if (texts.join('|') !== levelTexts.join('|')) { levelTexts = texts; levelAt = 0; clearInterval(levelTimer); levelTimer = null; }
   const lv = $('level'), s = levelTexts[levelAt] || ''; if (lv.textContent !== s) lv.textContent = s;
@@ -1534,7 +1605,7 @@ function draw(anim) {
   clearTimeout(timer); timer = null;
   paying = false;
   if (!toastRoom()) hideToast(!anim || fast || RM.matches);
-  const d = renderTable(anim);
+  const d = renderTable(anim); renderPlaying();
   busy = true;
   refreshSeats(); renderControls(); message();
   const next = () => hold(() => {
@@ -1739,12 +1810,13 @@ function doAct(a) {
   actSound(a, t, 0, .7);
   after();
 }
+const unitNow = () => whole() ? 100 : STEP, inSteps = (x, L) => clamp(Math.round(x / unitNow()) * unitNow(), L.minTo, L.maxTo);
 function setAmt(x) {
   const t = T(), h = t.hand;
   if (busy || !h || h.phase !== 'betting' || h.toAct !== 0) return;
   const L = E.legal(t);
   if (!L.canRaise) return;
-  amt = clamp(wholeBet(x), L.minTo, L.maxTo);
+  amt = inSteps(x, L);
   // only what the amount changes: everything else was drawn when your turn came
   const s = amt === L.maxTo ? `All-in ${chip(amt)}` : L.isBet ? `Bet ${chip(amt)}` : `Raise to ${chip(amt)}`;
   $('amt').value = amt;
@@ -1796,7 +1868,7 @@ function deal() {
     if (moved.length) notes.push(`${list(moved)} ${moved.length > 1 ? 'move' : 'moves'} in from other tables`);
     if (!g.final && !g.field.st.length) { g.final = true; notes.push(`Final table: ${mLeft(g)} players left`); play('rise', .6); }
     const k = mLevel(g), b = mBlinds(k);
-    t.blinds = b; t.unit = 100;   // whole chips only
+    t.blinds = b; t.unit = 100;
     if (g.hands > 0 && k > mLevelNow(g)) {
       play('rise', .6);
       notes.push(`Blinds up: level ${k + 1}, ${chip(b.sb)} / ${chip(b.bb)}${b.ante ? ', ante ' + chip(b.ante) : ''}`);
@@ -1820,6 +1892,7 @@ function deal() {
   say(notes);
   play('shuffle', .6);
   save();
+  if (!whole()) t.unit = STEP;
   const gone = cardsGo();
   dealLead = newcomers.length ? 560 : gone ? 170 : 0;
   pump();
@@ -1844,7 +1917,7 @@ function renderCreditMenu(confirming = false) {
   const tour = sngMode() || mttMode(), run = sngMode() ? S.sng : S.mtt, me = tour ? credit() - (revealing && run.state === 'done' ? run.prize : 0) : shownStack(0);   // (a prize is not said before the cards)
   $('credNow').textContent = fmt(me);
   $('credNote').textContent = cashPlaying
-    ? 'Finish the hand first' + (H().players[0] && H().players[0].total ? `: ${fmt(H().players[0].total)} of yours is in the pot.` : '.')
+    ? 'Finish the hand first' + (H().players[0] && H().players[0].total ? `: ${chip(H().players[0].total)} of yours is in the pot.` : '.')
     : `Resetting sets your credit to ${fmt(START)}.` + (tour ? ' Your tournament chips stay as they are.' : " Your opponents' stacks stay as they are.");
   $('credAsk').textContent = `Set your credit from ${fmt(me)} to ${fmt(START)}?`;
 }
@@ -1894,9 +1967,27 @@ function back() {
   go('home');
 }
 const sizeName = n => n === 2 ? 'heads-up' : n + '-max';
+// the second line of the title, at the table: what is being played here (not what is chosen for the next game). Sideways, where the title has no room,
+// it stands in two short lines between the buttons
+let playingKey = '';
+function renderPlaying() {
+  const el = $('playing'); el.hidden = view !== 'table'; if (el.hidden || app.classList.contains('lobby')) { playingKey = ''; return; }   // (the page is not switched yet)
+  const t = T(), bl = inPlay() && H().blinds ? H().blinds : E.blindsOf(t), seats = `${t.seats.length} players`;
+  const two = !document.querySelector('.brand').offsetParent, k = mttMode() ? S.mtt.entries / 1000 + 'K' : '';
+  const [a, b, ...less] = mttMode() ? ['Tournament', num(S.mtt.entries) + ' players', ...(two ? [k + ' players'] : []), k] : sngMode() ? ['Sit & Go', `${S.sng.size} players`] : ['Cash', `${plain(bl.sb)} / ${plain(bl.bb)} \u00b7 ${seats}`, `${plain(bl.sb)} / ${plain(bl.bb)}`];
+  const key = [a, b, innerWidth, innerHeight, TZ, document.fonts?.status].join('|'); if (key === playingKey) return; playingKey = key;
+  const tl = $('back').getBoundingClientRect(), tr = $('rulesBtn').getBoundingClientRect();
+  const mid = (tl.left + tr.right) / 2, room = two ? tr.left - tl.right - 8 : 2 * Math.min(mid - tl.right, tr.left - mid) - 12;
+  el.classList.toggle('two', two); el.style.fontSize = '';
+  const [x, dot, y] = el.children, base = parseFloat(getComputedStyle(el).fontSize), wide = () => Math.max(el.getBoundingClientRect().width, el.scrollWidth) > room;
+  // smaller down to 10px, then in fewer words (10K for 10,000 players; cash without the players): never cut
+  for (const last of [b, ...less]) { x.textContent = a; y.textContent = last; dot.textContent = last ? ' \u00b7 ' : ''; for (let fs = base; ; fs = Math.max(10, fs - .5)) { el.style.fontSize = fs / TZ + 'px'; if (!wide()) return; if (fs <= 10) break; } }
+  y.textContent = dot.textContent = '';
+}
 function renderLobby() {
   const app = $('app');
   app.classList.toggle('lobby', view !== 'table'); app.classList.toggle('home', view === 'home');
+  renderPlaying();
   $('home').hidden = view !== 'home'; $('setup').hidden = view !== 'setup';
   if (view === 'table') return;
   const c = credit(), dot = '\u00a0\u00b7 ', st = stake(), g = S.sng, m = S.mtt;
@@ -2288,7 +2379,7 @@ function renderTableCard() {
 function renderOpponents() {
   put('oppList', T().seats.slice(1).map((s, i) => {
     const sk = E.SKILLS[s.skill] || E.SKILLS.regular, out = !revealing && (s.out || (!inPlay() && s.stack === 0));
-    return `<li${out ? ' class="out"' : ''} style="--dot:${hueOf(s.name)}"><span class="av" data-mood="${out ? 'off' : 'idle'}" style="--hue:${hueOf(s.name)}" aria-hidden="true">${FACE}</span><span class="who"><b>${s.name} <span class="dots" data-n="${sk.pips}" aria-hidden="true"><i></i><i></i><i></i></span></b><small>${(E.STYLES[s.style] || E.STYLES.solid).label}, ${sk.label}</small></span><span class="has">${out ? 'Out' : fmt(shownStack(i + 1))}</span></li>`;
+    return `<li${out ? ' class="out"' : ''} style="--dot:${hueOf(s.name)}"><span class="av" data-mood="${out ? 'off' : 'idle'}" style="--hue:${hueOf(s.name)}" aria-hidden="true">${FACE}</span><span class="who"><b>${s.name} <span class="dots" data-n="${sk.pips}" aria-hidden="true"><i></i><i></i><i></i></span></b><small>${(E.STYLES[s.style] || E.STYLES.solid).label}, ${sk.label}</small></span><span class="has">${out ? 'Out' : chip(shownStack(i + 1))}</span></li>`;
   }).join(''));
 }
 function renderVisit() {
@@ -2348,6 +2439,7 @@ addEventListener('resize', () => { layout(); fitFinale(); });
 
 applyTheme();
 pump(false);
+$('stepRule').textContent = fmt(STEP);
 go(inPlay() ? 'table' : 'home');   // the lobby first, unless a hand was left in play
 $('app').classList.remove('boot');
 
